@@ -28,6 +28,7 @@ import {
   listThreads,
   setResolved,
 } from "@/features/comments/store"
+import { withEdit } from "@/features/drawing-edits/apply"
 import { type DrawingEdit, drawingEdits } from "@/features/drawing-edits/store"
 import { insertDrawing } from "@/features/drawings/create"
 import { listDrawings } from "@/features/drawings/list"
@@ -747,13 +748,16 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
       const current = live ?? stored?.elements ?? []
       const plan = planEdit(current, { add, change, remove })
       const library = await planLibraryPlacements(db, libraryItems, add.length)
-      // Library copies can be large; the Room would refuse an edit over its cap.
-      const bytes = Buffer.byteLength(
-        JSON.stringify([...current, ...plan.elements, ...library.elements]),
+      const elements = plan.elements.concat(library.elements)
+      // Copies grow the scene, and the Room refuses growth past its caps.
+      const merged = withEdit(current, elements)
+      if (
+        library.elements.length &&
+        (merged.length > MAX_ROOM_ELEMENTS ||
+          Buffer.byteLength(JSON.stringify(merged)) > MAX_ROOM_SCENE_BYTES)
       )
-      if (bytes > MAX_ROOM_SCENE_BYTES)
         throw new SceneInputError(
-          `The drawing would be over ${MAX_ROOM_SCENE_BYTES / 1024 / 1024} MB.`,
+          `The drawing would be over ${MAX_ROOM_ELEMENTS.toLocaleString("en")} elements or ${MAX_ROOM_SCENE_BYTES / 1024 / 1024} MB.`,
         )
       const edit = drawingEdits.propose({
         drawingId: id,
@@ -761,7 +765,7 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
         client: member.client,
         summary,
         base: plan.base,
-        elements: plan.elements.concat(library.elements),
+        elements,
         changes: plan.changes.concat(library.changes),
       })
       listUpdates.notify(EDITS_CHANGED)

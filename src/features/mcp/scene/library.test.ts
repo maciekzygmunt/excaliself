@@ -240,6 +240,10 @@ test.each<[string, unknown]>([
   ["a blank id", [shape("")]],
   ["duplicate element ids", [shape("box"), shape("box")]],
   ["only deleted elements", [shape("box", { isDeleted: true })]],
+  [
+    "only empty strokes",
+    [shape("stroke", { type: "freedraw", points: [], pressures: [] })],
+  ],
   ["non-finite coordinates", [shape("box", { x: Infinity })]],
   ["non-finite width", [shape("box", { width: Number.NaN })]],
   [

@@ -39,9 +39,13 @@ const box = (source: Source) => {
   return elementBounds(element, generateShape(element, "#ffffff"))
 }
 
-/** The live elements' bounds, or null when none is left. */
+/** The live elements' bounds, or null when none has a box. */
 function bounds(elements: Source[]) {
-  const boxes = elements.filter((el) => !el.isDeleted).map(box)
+  // An element with no points, such as an empty freedraw, has no box.
+  const boxes = elements
+    .filter((el) => !el.isDeleted)
+    .map(box)
+    .filter((b) => b.every(Number.isFinite))
   if (boxes.length === 0) return null
   const left = Math.min(...boxes.map((b) => b[0]))
   const top = Math.min(...boxes.map((b) => b[1]))
@@ -82,7 +86,7 @@ export function instantiateLibraryItem(
   for (const { id, isDeleted } of all) if (isDeleted) ids.delete(id as string)
   const sources = all.filter((element) => !element.isDeleted)
   const found = bounds(sources)
-  if (!found) throw invalid("every element is deleted.")
+  if (!found) throw invalid("nothing in it can be drawn.")
   const { left, top } = found
   const groups = new Map<string, string>()
   const group = (id: string) =>
