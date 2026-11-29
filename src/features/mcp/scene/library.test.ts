@@ -233,6 +233,12 @@ test("measures and places items as drawn, with curves and rotation", () => {
   expect(curved?.width).toBeGreaterThan(100)
 })
 
+test("measures a stroke with more points than a call takes arguments", () => {
+  const points = Array.from({ length: 200_000 }, (_, i) => [i % 10, 0])
+  const stroke = shape("stroke", { type: "freedraw", points, pressures: [] })
+  expect(libraryItemSize([stroke])).toEqual({ width: 9, height: 0 })
+})
+
 test.each<[string, unknown]>([
   ["a non-array", null],
   ["an empty item", []],
