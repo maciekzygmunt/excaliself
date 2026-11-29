@@ -74,7 +74,9 @@ export async function planLibraryPlacements(
         "The expanded library items exceed the scene size limit.",
       )
     elements.push(...copies)
-    changes.push(`Add library item ${item.name || id} at (${x}, ${y})`)
+    // Names can be long, and each placement repeats it.
+    const name = item.name?.slice(0, 200) || id
+    changes.push(`Add library item ${name} at (${x}, ${y})`)
   }
   return { elements, changes }
 }
