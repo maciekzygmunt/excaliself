@@ -29,6 +29,7 @@ import {
 import { useDrawingViewport } from "@/features/drawings/use-drawing-viewport"
 import type { SharePermission } from "@/features/shares/access"
 import { useBlockClearCanvasShortcut } from "@/hooks/use-block-clear-canvas-shortcut"
+import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 import { getLocale } from "@/paraglide/runtime"
 import { GuestAttribution } from "./GuestAttribution"
@@ -43,6 +44,8 @@ const NAME_PILL_CLASS = "@max-[86rem]/canvas:hidden"
 const NAME_MENU_ROW_CLASS = "@min-[86rem]/canvas:hidden!"
 const PRESENCE_CLASS = "@max-[72rem]/canvas:hidden"
 const PRESENCE_MENU_ROW_CLASS = "@min-[72rem]/canvas:hidden!"
+// On a phone, view mode shows a button to leave it, which a viewer can't do.
+const VIEW_ONLY_CLASS = "[&_button.disable-view-mode]:hidden!"
 
 type Props = {
   drawing: { id: string; name: string; data: string }
@@ -117,7 +120,12 @@ export function SharedCanvas({
   const canEdit = room.canEdit ?? permission === "edit"
 
   return (
-    <div className="@container/canvas relative h-dvh w-full">
+    <div
+      className={cn(
+        "@container/canvas relative h-dvh w-full",
+        !canEdit && VIEW_ONLY_CLASS,
+      )}
+    >
       <Excalidraw
         initialData={getInitialData}
         initialState={initialState}
