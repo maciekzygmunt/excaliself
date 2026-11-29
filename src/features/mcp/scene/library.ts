@@ -36,9 +36,16 @@ const invalid = (reason: string) =>
 
 /** An element's [left, top, right, bottom], from its points for lines. Ignores rotation. */
 const box = ({ x, y, width = 0, height = 0, points }: Source) => {
-  const xs = points?.length ? points.map(([px]) => x + px) : [x, x + width]
-  const ys = points?.length ? points.map(([, py]) => y + py) : [y, y + height]
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+  if (!points?.length) return [x, y, x + width, y + height]
+  // A loop, not a spread: a freedraw can have more points than call arguments.
+  const found = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const [px, py] of points) {
+    found[0] = Math.min(found[0], x + px)
+    found[1] = Math.min(found[1], y + py)
+    found[2] = Math.max(found[2], x + px)
+    found[3] = Math.max(found[3], y + py)
+  }
+  return found
 }
 
 /** The live elements' bounds, or null when none is left. */
@@ -80,6 +87,8 @@ export function instantiateLibraryItem(
       throw invalid(`elements[${index}] is nested too deep.`)
     ids.set(id, newId())
   })
+  // Deleted elements aren't copied, so links to them are dropped too.
+  for (const { id, isDeleted } of all) if (isDeleted) ids.delete(id as string)
   const sources = all.filter((element) => !element.isDeleted)
   const found = bounds(sources)
   if (!found) throw invalid("every element is deleted.")

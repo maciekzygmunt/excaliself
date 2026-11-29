@@ -63,11 +63,11 @@ export async function planLibraryPlacements(
       throw new SceneInputError(
         `Library item "${id}" has an image. Images in library items are not supported.`,
       )
-    if (added + elements.length + item.elements.length > MAX_ELEMENTS)
+    const copies = instantiateLibraryItem(item.elements, x, y)
+    if (added + elements.length + copies.length > MAX_ELEMENTS)
       throw new SceneInputError(
         `Add at most ${MAX_ELEMENTS} elements, including library contents.`,
       )
-    const copies = instantiateLibraryItem(item.elements, x, y)
     bytes += Buffer.byteLength(JSON.stringify(copies))
     if (bytes > MAX_ROOM_SCENE_BYTES)
       throw new SceneInputError(

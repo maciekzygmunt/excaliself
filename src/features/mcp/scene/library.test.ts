@@ -145,8 +145,8 @@ test("clones an item without changing its art, order, or internal relationships"
   }
 })
 
-test("detaches valid references to elements outside the item", () => {
-  const [text, arrow, box] = instantiateLibraryItem(
+test("detaches references to elements outside the item or deleted", () => {
+  const [text, arrow, box, caption] = instantiateLibraryItem(
     [
       shape("text", {
         type: "text",
@@ -169,6 +169,8 @@ test("detaches valid references to elements outside the item", () => {
           { id: "arrow", type: "arrow" },
         ],
       }),
+      shape("gone", { isDeleted: true }),
+      shape("caption", { type: "text", text: "Hi", containerId: "gone" }),
     ],
     0,
     0,
@@ -179,6 +181,7 @@ test("detaches valid references to elements outside the item", () => {
     endBinding: { elementId: box.id },
   })
   expect(box.boundElements).toEqual([{ id: arrow.id, type: "arrow" }])
+  expect(caption).toMatchObject({ text: "Hi", containerId: null })
 })
 
 test("places the leftmost and topmost point at the given position", () => {
