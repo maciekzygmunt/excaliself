@@ -34,6 +34,7 @@ const admitted: RoomJoin = {
     sessionId: "session-1",
     displayName: "Ada",
     image: null,
+    canEdit: true,
   },
 }
 const refused: RoomJoin = { status: "refused" }

@@ -27,6 +27,7 @@ import {
   type PersistedFile,
 } from "@/features/drawings/scene"
 import { useDrawingViewport } from "@/features/drawings/use-drawing-viewport"
+import type { SharePermission } from "@/features/shares/access"
 import { useBlockClearCanvasShortcut } from "@/hooks/use-block-clear-canvas-shortcut"
 import { m } from "@/paraglide/messages"
 import { getLocale } from "@/paraglide/runtime"
@@ -47,6 +48,8 @@ type Props = {
   drawing: { id: string; name: string; data: string }
   files: PersistedFile[]
   token: string
+  /** The link's permission at load; the Room's answer replaces it. */
+  permission: SharePermission
   onRoomFull: () => void
   onLinkDead: () => void
   onSceneUnreadable: () => void
@@ -56,6 +59,7 @@ export function SharedCanvas({
   drawing,
   files,
   token,
+  permission,
   onRoomFull,
   onLinkDead,
   onSceneUnreadable,
@@ -110,6 +114,7 @@ export function SharedCanvas({
   const isGuest = room.self?.isGuest ?? true
   // Guests show the local name so the server's stand-in pseudonym never flashes.
   const shownName = isGuest ? name : (room.self?.name ?? name)
+  const canEdit = room.canEdit ?? permission === "edit"
 
   return (
     <div className="@container/canvas relative h-dvh w-full">
@@ -118,6 +123,7 @@ export function SharedCanvas({
         initialState={initialState}
         onExcalidrawAPI={setExcalidrawAPI}
         theme="light"
+        viewModeEnabled={!canEdit}
         langCode={getLocale()}
         onChange={handleSceneChange}
         onPointerUpdate={room.onPointerUpdate}
