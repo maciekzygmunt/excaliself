@@ -553,6 +553,8 @@
   "share_description_team_shared_view": "Anyone with this link can watch, live. No account needed.",
   "share_description_shared_view": "Everyone with this link can watch, live.",
   "share_description": "Create a link that lets others edit this drawing with you, live.",
+  "share_description_team_view": "Create a guest link that lets people outside this instance watch this drawing live.",
+  "share_description_view": "Create a link that lets others watch this drawing live.",
   "share_creating": "Creating…",
   "share_create_guest_link": "Create guest link",
   "share_create_link": "Create share link",

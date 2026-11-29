@@ -553,6 +553,8 @@
   "share_description_team_shared_view": "Alle mit diesem Link können live zusehen. Kein Konto nötig.",
   "share_description_shared_view": "Alle mit diesem Link können live zusehen.",
   "share_description": "Erstelle einen Link, mit dem andere die Zeichnung live mit dir bearbeiten.",
+  "share_description_team_view": "Erstelle einen Gast-Link, mit dem Personen außerhalb dieser Instanz der Zeichnung live zusehen.",
+  "share_description_view": "Erstelle einen Link, mit dem andere der Zeichnung live zusehen.",
   "share_creating": "Wird erstellt…",
   "share_create_guest_link": "Gast-Link erstellen",
   "share_create_link": "Freigabe-Link erstellen",

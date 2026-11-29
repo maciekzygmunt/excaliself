@@ -102,6 +102,34 @@ test("unshared: audience cards are pickable before the link exists and seed the 
   )
 })
 
+test("unshared: picking Can view says so and seeds the create call", async () => {
+  vi.mocked(createShare).mockResolvedValue({ ...SHARE, permission: "view" })
+  renderDialog(null)
+
+  fireEvent.click(
+    screen.getByRole("combobox", { name: "People with the link" }),
+  )
+  // Base UI commits a selection on the full press-release-click sequence
+  const option = await screen.findByRole("option", { name: "Can view" })
+  fireEvent.pointerDown(option)
+  fireEvent.pointerUp(option)
+  fireEvent.click(option)
+
+  await waitFor(() =>
+    expect(
+      screen.getByText(
+        "Create a link that lets others watch this drawing live.",
+      ),
+    ).toBeDefined(),
+  )
+  fireEvent.click(screen.getByRole("button", { name: /create share link/i }))
+  await waitFor(() =>
+    expect(createShare).toHaveBeenCalledWith({
+      data: { drawingId: "d1", audience: "members", permission: "view" },
+    }),
+  )
+})
+
 test("shared: picking Can view sets the live link's permission", async () => {
   vi.mocked(setSharePermission).mockResolvedValue({
     ...SHARE,

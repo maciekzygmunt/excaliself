@@ -251,18 +251,22 @@ export function ShareDialog({
 
   const shared = share !== null
   const url = shared ? `${window.location.origin}/share/${share.token}` : null
-  const viewOnly = shared && share.permission === "view"
+  const viewOnly = (shared ? share.permission : draftPermission) === "view"
   const description = isTeam
     ? shared
       ? viewOnly
         ? m.share_description_team_shared_view()
         : m.share_description_team_shared()
-      : m.share_description_team()
+      : viewOnly
+        ? m.share_description_team_view()
+        : m.share_description_team()
     : shared
       ? viewOnly
         ? m.share_description_shared_view()
         : m.share_description_shared()
-      : m.share_description()
+      : viewOnly
+        ? m.share_description_view()
+        : m.share_description()
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
