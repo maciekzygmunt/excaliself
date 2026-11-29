@@ -123,7 +123,8 @@ export function SharedCanvas({
         initialState={initialState}
         onExcalidrawAPI={setExcalidrawAPI}
         theme="light"
-        viewModeEnabled={!canEdit}
+        // Undefined, not false, keeps Excalidraw's own view-mode toggle.
+        viewModeEnabled={canEdit ? undefined : true}
         langCode={getLocale()}
         onChange={handleSceneChange}
         onPointerUpdate={room.onPointerUpdate}
