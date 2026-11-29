@@ -56,12 +56,20 @@ function bounds(elements: Source[]) {
 
 /** An item's size, rounded, or null if it can't be copied. */
 export function libraryItemSize(elements: unknown) {
-  const parsed = item.safeParse({ elements })
-  const found =
-    parsed.success && bounds(parsed.data.elements as unknown as Source[])
-  return found
-    ? { width: Math.round(found.width), height: Math.round(found.height) }
-    : null
+  try {
+    // Measures a real copy, so a size means placement works.
+    const copies = instantiateLibraryItem(elements, 0, 0)
+    const found = bounds(copies as unknown as Source[])
+    return (
+      found && {
+        width: Math.round(found.width),
+        height: Math.round(found.height),
+      }
+    )
+  } catch (error) {
+    if (error instanceof SceneInputError) return null
+    throw error
+  }
 }
 
 /** Copies one item with its top-left at (x, y). */

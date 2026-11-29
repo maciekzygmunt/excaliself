@@ -276,4 +276,5 @@ test.each<[string, unknown]>([
   ["malformed groups", [shape("box", { groupIds: [45] })]],
 ])("rejects %s instead of cloning a partial item", (_, input) => {
   expect(() => instantiateLibraryItem(input, 0, 0)).toThrow(SceneInputError)
+  expect(libraryItemSize(input)).toBeNull()
 })
