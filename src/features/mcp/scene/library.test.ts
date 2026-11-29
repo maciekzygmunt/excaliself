@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, test } from "vitest"
-import { instantiateLibraryItem } from "./library"
+import { instantiateLibraryItem, libraryItemSize } from "./library"
 import { SceneInputError } from "./skeleton"
 
 const shape = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -210,6 +210,27 @@ test("places the leftmost and topmost point at the given position", () => {
     ],
   })
   expect(box).toMatchObject({ x: 150, y: 225 })
+})
+
+test("measures and places items as drawn, with curves and rotation", () => {
+  const turned = shape("box", { width: 100, height: 20, angle: Math.PI / 2 })
+  expect(libraryItemSize([turned])).toEqual({ width: 20, height: 100 })
+  // Drawn from (40, -40): moving that corner to (0, 0) shifts x and y.
+  expect(instantiateLibraryItem([turned], 0, 0)[0]).toMatchObject({
+    x: -40,
+    y: 40,
+  })
+
+  const points = [
+    [0, 0],
+    [100, 0],
+    [100, 100],
+    [0, 100],
+  ]
+  const line = shape("line", { type: "line", points, roughness: 0 })
+  const curved = libraryItemSize([{ ...line, roundness: { type: 2 } }])
+  expect(libraryItemSize([line])).toEqual({ width: 100, height: 100 })
+  expect(curved?.width).toBeGreaterThan(100)
 })
 
 test.each<[string, unknown]>([

@@ -744,12 +744,17 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
       const stored = live ? null : parseStoredScene(drawing.data)
       if (stored && !stored.readable)
         throw new Error("This drawing's data is damaged and can't be changed.")
-      const plan = planEdit(live ?? stored?.elements ?? [], {
-        add,
-        change,
-        remove,
-      })
+      const current = live ?? stored?.elements ?? []
+      const plan = planEdit(current, { add, change, remove })
       const library = await planLibraryPlacements(db, libraryItems, add.length)
+      // Library copies can be large; the Room would refuse an edit over its cap.
+      const bytes = Buffer.byteLength(
+        JSON.stringify([...current, ...plan.elements, ...library.elements]),
+      )
+      if (bytes > MAX_ROOM_SCENE_BYTES)
+        throw new SceneInputError(
+          `The drawing would be over ${MAX_ROOM_SCENE_BYTES / 1024 / 1024} MB.`,
+        )
       const edit = drawingEdits.propose({
         drawingId: id,
         userId: member.id,

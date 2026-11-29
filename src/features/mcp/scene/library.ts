@@ -8,6 +8,8 @@ import {
   nestedDeeperThan,
   type SceneElement,
 } from "@/features/collab/protocol"
+import { readElement } from "../export/elements"
+import { elementBounds, generateShape } from "../export/shape"
 import { describeIssues, sceneElement } from "./element-input"
 import { newId } from "./elements"
 import { SceneInputError } from "./skeleton"
@@ -19,10 +21,7 @@ type Source = {
   id?: unknown
   x: number
   y: number
-  width?: number
-  height?: number
   isDeleted?: boolean
-  points?: [number, number][]
   groupIds?: string[]
   frameId?: string | null
   containerId?: string | null
@@ -34,18 +33,10 @@ type Source = {
 const invalid = (reason: string) =>
   new SceneInputError(`Invalid library item: ${reason}`)
 
-/** An element's [left, top, right, bottom], from its points for lines. Ignores rotation. */
-const box = ({ x, y, width = 0, height = 0, points }: Source) => {
-  if (!points?.length) return [x, y, x + width, y + height]
-  // A loop, not a spread: a freedraw can have more points than call arguments.
-  const found = [Infinity, Infinity, -Infinity, -Infinity]
-  for (const [px, py] of points) {
-    found[0] = Math.min(found[0], x + px)
-    found[1] = Math.min(found[1], y + py)
-    found[2] = Math.max(found[2], x + px)
-    found[3] = Math.max(found[3], y + py)
-  }
-  return found
+/** An element's [left, top, right, bottom] as Excalidraw draws it: curves and rotation included. */
+const box = (source: Source) => {
+  const element = readElement(source)
+  return elementBounds(element, generateShape(element, "#ffffff"))
 }
 
 /** The live elements' bounds, or null when none is left. */
