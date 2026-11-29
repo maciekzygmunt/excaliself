@@ -499,7 +499,7 @@ Elements: shapes ("rectangle", "ellipse", "diamond") with an optional label; "te
 
 Mermaid: a "flowchart"/"graph" diagram, with node shapes, edge labels, dotted and thick edges, subgraphs (drawn as titled boxes), and node colors from "style id fill:#a5d8ff,stroke:#1971c2" lines (hex or named colors) (classDef and class are ignored). Other Mermaid diagram types are not supported. Simple elements and Mermaid are laid out together; arrows may join flowchart nodes by their Mermaid ids.
 
-Library items: place copies of reusable Team library items, including images and multi-element drawings. Get their ids with list_library_items; x/y position each copy's top-left corner. Library copies are not part of auto-layout. The ${MAX_ELEMENTS}-element limit includes Mermaid nodes, edges, and subgraphs and all copied library elements.
+Library items: place copies of reusable Team library items, such as icons, UI mockup parts, or multi-element drawings. Get their ids and sizes with list_library_items; x/y position each copy's top-left corner. Library copies are not part of auto-layout. The ${MAX_ELEMENTS}-element limit includes Mermaid nodes, edges, and subgraphs and all copied library elements.
 
 Colors: Excalidraw's palette reads best, e.g. backgrounds "#a5d8ff" (blue), "#b2f2bb" (green), "#ffec99" (yellow), "#ffc9c9" (red), "#d0bfff" (violet), "#e9ecef" (gray).`,
       inputSchema: z.object({
@@ -547,33 +547,18 @@ Colors: Excalidraw's palette reads best, e.g. backgrounds "#a5d8ff" (blue), "#b2
         db,
         input.libraryItems,
         skeletons.length + flowchart.clusters.length,
-        "saved",
       )
       const elements = withIndices([...built, ...library.elements])
       if (Buffer.byteLength(JSON.stringify(elements)) > MAX_ROOM_SCENE_BYTES)
         throw new SceneInputError(
           `The elements are over ${MAX_ROOM_SCENE_BYTES / 1024 / 1024} MB.`,
         )
-      const destination = {
+      const created = await insertDrawing(db, member.id, {
         name: input.name,
         folderId: input.folderId ?? null,
         space: input.space,
-      }
-      // Only importDrawing stores image files with the scene.
-      const created = library.files.length
-        ? await importDrawing(db, member.id, {
-            ...destination,
-            lastModified: Date.now(),
-            content: {
-              elements,
-              appState: {},
-              files: Object.fromEntries(
-                library.files.map((file) => [file.id, file]),
-              ),
-              filesFailedToEmbed: [],
-            },
-          })
-        : await insertDrawing(db, member.id, { ...destination, elements })
+        elements,
+      })
       listUpdates.notify()
       const folder = input.folderId
         ? folderPaths(await listFolders(db, member.id)).get(input.folderId)
@@ -691,7 +676,7 @@ Up to ${MAX_ROOM_ELEMENTS.toLocaleString("en")} elements and ${MAX_ROOM_SCENE_BY
     {
       title: "List Team library items",
       description:
-        "Find reusable items in the member's Team library, newest first. Use their ids with libraryItems in create_drawing or edit_drawing. For the next page, pass nextOffset as offset.",
+        "Lists reusable items in the Team library, newest first: name, element types, a text sample, and size in pixels (null for a malformed item). Items with images can't be placed. Use their ids with libraryItems in create_drawing or edit_drawing. For the next page, pass nextOffset as offset.",
       inputSchema: z.object({
         limit: limit(50),
         offset: z.number().int().nonnegative().default(0),
@@ -714,7 +699,7 @@ Up to ${MAX_ROOM_ELEMENTS.toLocaleString("en")} elements and ${MAX_ROOM_SCENE_BY
 
 Read the drawing with read_drawing first, and refer to its elements by the [id â€¦] it shows.
 - add: new elements, in create_drawing's format. Arrows may join existing shapes by element id ("from", "to"). Give new shapes x/y next to the shapes they relate to (read_drawing gives positions); without x/y they are laid out beside the drawing.
-- libraryItems: place copies of Team library items (shapes, images with files, or multi-element drawings). Get item ids with list_library_items; x/y position each copy's top-left corner. This accepts library item ids, not drawing ids.
+- libraryItems: place copies of Team library items. Get item ids and sizes with list_library_items; x/y position each copy's top-left corner. This accepts library item ids, not drawing ids.
 - change: by element id. Shapes take label, x/y (move), width/height, colors, and strokeStyle; text takes text, x/y, and strokeColor; arrows take label, strokeColor, and strokeStyle. Arrows bound to a moved shape follow it. To attach an arrow to other shapes, remove it and add a new one.
 - remove: element ids. A shape's label goes with it; arrows bound to it stay, unattached.`,
       inputSchema: z.object({
@@ -764,12 +749,7 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
         change,
         remove,
       })
-      const library = await planLibraryPlacements(
-        db,
-        libraryItems,
-        add.length,
-        "pending",
-      )
+      const library = await planLibraryPlacements(db, libraryItems, add.length)
       const edit = drawingEdits.propose({
         drawingId: id,
         userId: member.id,
@@ -778,7 +758,6 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
         base: plan.base,
         elements: plan.elements.concat(library.elements),
         changes: plan.changes.concat(library.changes),
-        files: library.files,
       })
       listUpdates.notify(EDITS_CHANGED)
       const decided = await drawingEdits.wait(edit.id, member.id, EDIT_WAIT_MS)

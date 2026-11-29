@@ -6,95 +6,93 @@ import { expect, test, vi } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import { createPreviewDb } from "@/db/preview"
 import { drawings, libraryItems } from "@/db/schema"
-import { loadImageFiles } from "./export/scene-data"
 import { listLibraryItems, planLibraryPlacements } from "./library"
 import { createMcpServer } from "./tools"
 
 // No live rooms in this test; don't initialize the app's database singleton.
 vi.mock("@/db", () => ({ db: undefined }))
 
-// Imported libraries can use the same file id for unrelated images.
-const imageItem = (id: string, bytes: string) => ({
+const row = (id: string, elements: Record<string, unknown>[]) => ({
   id,
   item: {
     id,
     status: "published",
     created: 1,
-    elements: [
-      {
-        id: "i",
-        type: "image",
-        fileId: "logo",
-        status: "saved",
-        x: 0,
-        y: 0,
-        width: 20,
-        height: 20,
-      },
-    ],
-    files: {
-      logo: {
-        id: "logo",
-        dataURL: `data:image/png;base64,${bytes}`,
-        mimeType: "image/png",
-        created: 1,
-      },
-    },
+    elements,
   } as unknown as LibraryItem,
 })
 
-test("copies repeated and conflicting image references without leaking or replacing bytes", async () => {
+// A labeled button: a box with its text inside.
+const button = row("button", [
+  {
+    id: "box",
+    type: "rectangle",
+    x: 10,
+    y: 20,
+    width: 120,
+    height: 40,
+    boundElements: [{ id: "label", type: "text" }],
+  },
+  {
+    id: "label",
+    type: "text",
+    x: 30,
+    y: 30,
+    width: 80,
+    height: 20,
+    text: "Sign in",
+    containerId: "box",
+  },
+])
+const photo = row("photo", [
+  { id: "i", type: "image", fileId: "f", x: 0, y: 0, width: 20, height: 20 },
+])
+
+test("lists items with their size and places independent copies", async () => {
   const db = await createPreviewDb()
-  await db
-    .insert(libraryItems)
-    .values([imageItem("first", "AQID"), imageItem("second", "BAUG")])
-  const items = await listLibraryItems(db, 1, 1)
-  expect(items).toEqual([
+  await db.insert(libraryItems).values([photo, button])
+
+  expect(await listLibraryItems(db, 10, 0)).toEqual([
     {
-      id: "first",
+      id: "button",
       name: null,
-      types: ["image"],
-      elementCount: 1,
-      sampleText: null,
+      elementCount: 2,
+      types: ["rectangle", "text"],
+      sampleText: "Sign in",
+      size: { width: 120, height: 40 },
     },
+    expect.objectContaining({ id: "photo", types: ["image"] }),
   ])
-  const placements = ["first", "second", "first"].map((id, x) => ({
-    id,
-    x,
-    y: 0,
-  }))
-  const { elements, files } = await planLibraryPlacements(
+
+  const { elements, changes } = await planLibraryPlacements(
     db,
-    placements,
+    [
+      { id: "button", x: 0, y: 0 },
+      { id: "button", x: 200, y: 0 },
+    ],
     0,
-    "pending",
   )
-  expect(files).toHaveLength(2)
-  const byId = new Map<string, string>(
-    files.map((file) => [file.id, file.dataURL]),
-  )
-  expect(elements.map((el) => byId.get(String(el.fileId)))).toEqual(
-    ["AQID", "BAUG", "AQID"].map((b) => `data:image/png;base64,${b}`),
-  )
-  expect(
-    elements.every((el) => el.fileId !== "logo" && el.status === "pending"),
-  ).toBe(true)
+  expect(changes).toHaveLength(2)
+  expect(new Set(elements.map(({ id }) => id)).size).toBe(4)
+  const [, firstLabel, secondBox, secondLabel] = elements
+  expect(secondBox).toMatchObject({ x: 200, y: 0 })
+  expect(secondLabel.containerId).toBe(secondBox.id)
+  expect(firstLabel.containerId).not.toBe(secondBox.id)
+
   await expect(
-    planLibraryPlacements(db, placements, 499, "pending"),
-  ).rejects.toThrow(/at most/)
+    planLibraryPlacements(db, [{ id: "photo", x: 0, y: 0 }], 0),
+  ).rejects.toThrow(/has an image/)
   await expect(
-    planLibraryPlacements(
-      db,
-      [...placements, { id: "gone", x: 0, y: 0 }],
-      0,
-      "pending",
-    ),
+    planLibraryPlacements(db, [{ id: "gone", x: 0, y: 0 }], 0),
   ).rejects.toThrow(/gone/)
+  await expect(
+    planLibraryPlacements(db, [{ id: "button", x: 0, y: 0 }], 499),
+  ).rejects.toThrow(/at most/)
 }, 30_000)
 
-test("creates a drawing from just a library image, ready for export without an editor", async () => {
+test("create_drawing stores library copies at the given position", async () => {
   const db = await createPreviewDb()
-  await db.insert(libraryItems).values(imageItem("badge", "AQID"))
+  await db.insert(libraryItems).values(button)
   const origin = "http://localhost"
   const server = createMcpServer(db, { ...demoAdmin, client: "test" }, origin)
   const transport = new WebStandardStreamableHTTPServerTransport({
@@ -117,8 +115,8 @@ test("creates a drawing from just a library image, ready for export without an e
           params: {
             name: "create_drawing",
             arguments: {
-              name: "Badge",
-              libraryItems: [{ id: "badge", x: 90, y: -20 }],
+              name: "Login",
+              libraryItems: [{ id: "button", x: 90, y: -20 }],
             },
           },
         }),
@@ -133,12 +131,10 @@ test("creates a drawing from just a library image, ready for export without an e
       .where(eq(drawings.id, id))
     const { elements } = JSON.parse(drawing.data ?? "null")
     expect(elements).toMatchObject([
-      { type: "image", x: 90, y: -20, status: "saved" },
+      { type: "rectangle", x: 90, y: -20 },
+      { type: "text", x: 110, y: -10, text: "Sign in" },
     ])
-    const files = await loadImageFiles(db, id, elements)
-    expect(files.get(elements[0].fileId)?.dataURL).toBe(
-      "data:image/png;base64,AQID",
-    )
+    expect(drawing.searchText).toContain("Sign in")
   } finally {
     await server.close()
   }

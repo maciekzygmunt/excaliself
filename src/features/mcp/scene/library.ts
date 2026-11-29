@@ -19,6 +19,8 @@ type Source = {
   id?: unknown
   x: number
   y: number
+  width?: number
+  height?: number
   isDeleted?: boolean
   points?: [number, number][]
   groupIds?: string[]
@@ -32,11 +34,33 @@ type Source = {
 const invalid = (reason: string) =>
   new SceneInputError(`Invalid library item: ${reason}`)
 
-/** The origin, or a line's leftmost and topmost point. Ignores rotation. */
-const topLeft = ({ x, y, points = [] }: Source) => [
-  points.reduce((min, [px]) => Math.min(min, x + px), x),
-  points.reduce((min, [, py]) => Math.min(min, y + py), y),
-]
+/** An element's [left, top, right, bottom], from its points for lines. Ignores rotation. */
+const box = ({ x, y, width = 0, height = 0, points }: Source) => {
+  const xs = points?.length ? points.map(([px]) => x + px) : [x, x + width]
+  const ys = points?.length ? points.map(([, py]) => y + py) : [y, y + height]
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+
+/** The live elements' bounds, or null when none is left. */
+function bounds(elements: Source[]) {
+  const boxes = elements.filter((el) => !el.isDeleted).map(box)
+  if (boxes.length === 0) return null
+  const left = Math.min(...boxes.map((b) => b[0]))
+  const top = Math.min(...boxes.map((b) => b[1]))
+  const width = Math.max(...boxes.map((b) => b[2])) - left
+  const height = Math.max(...boxes.map((b) => b[3])) - top
+  return { left, top, width, height }
+}
+
+/** An item's size, rounded, or null if it can't be copied. */
+export function libraryItemSize(elements: unknown) {
+  const parsed = item.safeParse({ elements })
+  const found =
+    parsed.success && bounds(parsed.data.elements as unknown as Source[])
+  return found
+    ? { width: Math.round(found.width), height: Math.round(found.height) }
+    : null
+}
 
 /** Copies one item with its top-left at (x, y). */
 export function instantiateLibraryItem(
@@ -57,11 +81,9 @@ export function instantiateLibraryItem(
     ids.set(id, newId())
   })
   const sources = all.filter((element) => !element.isDeleted)
-  if (sources.length === 0) throw invalid("every element is deleted.")
-
-  const corners = sources.map(topLeft)
-  const left = Math.min(...corners.map(([cx]) => cx))
-  const top = Math.min(...corners.map(([, cy]) => cy))
+  const found = bounds(sources)
+  if (!found) throw invalid("every element is deleted.")
+  const { left, top } = found
   const groups = new Map<string, string>()
   const group = (id: string) =>
     groups.get(id) ?? (groups.set(id, newId()).get(id) as string)

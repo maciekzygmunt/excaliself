@@ -5,7 +5,6 @@ dist-ssr
 *.local
 count.txt
 .env
-/mcp.json
 .nitro
 .tanstack
 .wrangler

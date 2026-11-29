@@ -1,47 +1,48 @@
-import { randomUUID } from "node:crypto"
-import type { FileId } from "@excalidraw/excalidraw/element/types"
-import type { BinaryFileData } from "@excalidraw/excalidraw/types"
-import { desc, inArray, sql } from "drizzle-orm"
+import type { LibraryItem } from "@excalidraw/excalidraw/types"
+import { desc, inArray } from "drizzle-orm"
 import type { Db } from "@/db"
 import { libraryItems } from "@/db/schema"
 import type { SceneElement } from "@/features/collab/protocol"
 import { MAX_ROOM_SCENE_BYTES } from "@/features/collab/room-session"
-import { libraryImageFiles } from "@/features/library/image-files"
-import { instantiateLibraryItem } from "./scene/library"
+import { instantiateLibraryItem, libraryItemSize } from "./scene/library"
 import { MAX_ELEMENTS, SceneInputError } from "./scene/skeleton"
 
-/** Return enough to distinguish unnamed items without sending geometry or image bytes. */
-export function listLibraryItems(db: Db, limit: number, offset: number) {
-  const elements = sql`${libraryItems.item}->'elements'`
-  return db
-    .select({
-      id: libraryItems.id,
-      name: sql<string | null>`left(${libraryItems.item}->>'name', 200)`,
-      elementCount: sql<number>`jsonb_array_length(${elements})`,
-      types: sql<
-        string[]
-      >`array(select distinct el->>'type' from jsonb_array_elements(${elements}) el order by 1)`,
-      sampleText: sql<
-        string | null
-      >`(select left(el->>'text', 120) from jsonb_array_elements(${elements}) el where el->>'type' = 'text' limit 1)`,
-    })
+/** Enough to tell unnamed items apart and lay them out, without geometry. */
+function describeItem(id: string, item: LibraryItem) {
+  const live = item.elements.filter((element) => !element.isDeleted)
+  // Saves check only an element's id and type, so text may be missing.
+  const text = (
+    live.find((el) => el.type === "text") as { text?: unknown } | undefined
+  )?.text
+  return {
+    id,
+    name: item.name?.slice(0, 200) || null,
+    elementCount: live.length,
+    types: [...new Set(live.map(({ type }) => type))].sort(),
+    sampleText: typeof text === "string" ? text.slice(0, 120) : null,
+    // null: malformed elements.
+    size: libraryItemSize(item.elements),
+  }
+}
+
+/** Newest first, as the Library panel shows them. */
+export async function listLibraryItems(db: Db, limit: number, offset: number) {
+  const rows = await db
+    .select({ id: libraryItems.id, item: libraryItems.item })
     .from(libraryItems)
     .orderBy(desc(libraryItems.seq))
     .limit(limit)
     .offset(offset)
+  return rows.map(({ id, item }) => describeItem(id, item))
 }
 
 type Placement = { id: string; x: number; y: number }
 
-/**
- * `imageStatus`: "pending" for an edit proposal, whose Room writer uploads
- * the images on Apply; "saved" for a new drawing, stored with its files.
- */
+/** Copies of the placed items; `added` elements already count toward the cap. */
 export async function planLibraryPlacements(
   db: Db,
   placements: Placement[],
   added: number,
-  imageStatus: "pending" | "saved",
 ) {
   const ids = [...new Set(placements.map(({ id }) => id))]
   const rows = ids.length
@@ -49,15 +50,18 @@ export async function planLibraryPlacements(
     : []
   const sources = new Map(rows.map(({ id, item }) => [id, item]))
   const elements: SceneElement[] = []
-  const files: BinaryFileData[] = []
   const changes: string[] = []
-  const fileIdsByItem = new Map<string, Map<string, string>>()
   let bytes = 0
   for (const { id, x, y } of placements) {
     const item = sources.get(id)
     if (!item)
       throw new SceneInputError(
         `Unknown Team library id "${id}". Use list_library_items.`,
+      )
+    // Excalidraw's library keeps no image files, so a copy would be blank.
+    if (item.elements.some((el) => el.type === "image" && !el.isDeleted))
+      throw new SceneInputError(
+        `Library item "${id}" has an image. Images in library items are not supported.`,
       )
     if (added + elements.length + item.elements.length > MAX_ELEMENTS)
       throw new SceneInputError(
@@ -69,30 +73,8 @@ export async function planLibraryPlacements(
       throw new SceneInputError(
         "The expanded library items exceed the scene size limit.",
       )
-    let fileIds = fileIdsByItem.get(id)
-    if (!fileIds) {
-      fileIds = new Map()
-      for (const file of libraryImageFiles(item)) {
-        // Imported ids are not necessarily content hashes. Never overwrite a destination file.
-        const fileId = randomUUID() as FileId
-        fileIds.set(file.id, fileId)
-        files.push({ ...file, id: fileId })
-      }
-      fileIdsByItem.set(id, fileIds)
-    }
-    for (const copy of copies) {
-      if (copy.type === "image") {
-        const fileId = fileIds.get(String(copy.fileId))
-        if (!fileId)
-          throw new SceneInputError(
-            `Missing image file in library item "${id}".`,
-          )
-        copy.fileId = fileId
-        copy.status = imageStatus
-      }
-      elements.push(copy)
-    }
+    elements.push(...copies)
     changes.push(`Add library item ${item.name || id} at (${x}, ${y})`)
   }
-  return { elements, changes, files }
+  return { elements, changes }
 }
