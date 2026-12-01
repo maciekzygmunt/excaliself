@@ -32,6 +32,10 @@ COPY --from=builder /app/node_modules/@electric-sql/pglite ./node_modules/@elect
 COPY --from=builder /app/node_modules/@resvg/resvg-wasm ./node_modules/@resvg/resvg-wasm
 COPY --from=builder /app/node_modules/wawoff2 ./node_modules/wawoff2
 
+# The app runs plain node. npm, npx and corepack only bring their own CVEs.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+
 USER node
 
 EXPOSE 3000
