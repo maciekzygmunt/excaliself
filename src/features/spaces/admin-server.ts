@@ -65,7 +65,7 @@ export const createSpace = createServerFn({ method: "POST" })
   })
 
 export const renameSpace = createServerFn({ method: "POST" })
-  .middleware([adminMiddleware])
+  .middleware([adminMiddleware, listsChangedMiddleware])
   .validator(z.object({ id: z.string(), name: spaceName }))
   .handler(async ({ data }) => {
     await db
@@ -76,7 +76,7 @@ export const renameSpace = createServerFn({ method: "POST" })
 
 /** Only an empty space, and never Team, so no drawing is ever orphaned. */
 export const deleteSpace = createServerFn({ method: "POST" })
-  .middleware([adminMiddleware])
+  .middleware([adminMiddleware, listsChangedMiddleware])
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
     if (data.id === TEAM_SPACE) throw new Error("Team can't be deleted")
@@ -107,7 +107,13 @@ export const addSpaceMember = createServerFn({ method: "POST" })
   .middleware([adminMiddleware, listsChangedMiddleware])
   .validator(membership)
   .handler(async ({ data }) => {
-    await db.insert(spaceMembers).values(data).onConflictDoNothing()
+    const added = await db
+      .insert(spaceMembers)
+      .values(data)
+      .onConflictDoNothing()
+      .returning({ userId: spaceMembers.userId })
+    // A seat from a view link rejoins as a member, who can edit.
+    if (added.length > 0) await rejoinUser(rooms, data.userId)
   })
 
 /** The member leaves the space's open drawings at once. */

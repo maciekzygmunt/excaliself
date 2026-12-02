@@ -865,8 +865,8 @@ export async function evictUser(
 }
 
 /**
- * A member left a shared space: closes all their seats. Each rejoin reads
- * their spaces again, so no seat keeps a stale copy (even on a members link).
+ * A member joined or left a shared space: closes all their seats. Each rejoin
+ * reads their spaces again, so no seat keeps a stale copy or permission.
  */
 export async function rejoinUser(
   registry: RoomRegistry,
