@@ -168,7 +168,8 @@ export function CommentsLayer({
     setDraft(null)
   }, [placing])
 
-  // C starts comment mode, like Excalidraw's own tool keys.
+  // C starts comment mode, like Excalidraw's own tool keys. Not in dialogs
+  // and popovers: Excalidraw's color picker uses C to pick a color.
   useEffect(() => {
     if (readOnly || !excalidrawAPI) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -180,7 +181,8 @@ export function CommentsLayer({
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
+          target.isContentEditable ||
+          target.closest('[role="dialog"]'))
       )
         return
       excalidrawAPI.setActiveTool(COMMENT_TOOL)

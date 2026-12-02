@@ -624,7 +624,13 @@ export function DrawingCanvas({
           </FooterRightPortal>
         )}
       </Excalidraw>
-      <DrawingPaletteContext drawingId={drawingId} onAddComment={addComment} />
+      {/* Trashed: the banner's palette section stands in. */}
+      {!readOnly && (
+        <DrawingPaletteContext
+          drawingId={drawingId}
+          onAddComment={addComment}
+        />
+      )}
       <CommentsLayer
         drawingId={drawingId}
         excalidrawAPI={excalidrawAPI}
