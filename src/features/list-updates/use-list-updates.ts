@@ -1,5 +1,5 @@
 // Client half of the lists socket: refetches the drawing, folder, and trash
-// lists, the team library, proposed drawing edits, or comments, when the
+// lists, the member's spaces, the team library, proposed drawing edits, or comments, when the
 // server says they changed. Reconnects forever.
 
 import { type QueryClient, useQueryClient } from "@tanstack/react-query"
@@ -25,6 +25,9 @@ const LIST_KEYS = [
   // Key literal, not trashQueryOptions(): importing the trash feature here
   // would drag its server module into the app shell.
   ["trash"],
+  // Same: matches currentUserQueryOptions(). Carries the member's spaces,
+  // which an admin can change at any time.
+  ["account", "currentUser"],
 ]
 // Same: matches libraryQueryOptions().
 const LIBRARY_KEY = ["library"]

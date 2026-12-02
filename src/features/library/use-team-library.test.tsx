@@ -64,3 +64,27 @@ test("an install waits for the team library, so showing it can't replace the ins
     { libraryItems: [item("installed")], merge: true },
   ])
 })
+
+test("leaving Team clears the library shown in an open editor", async () => {
+  const updateLibrary = vi.fn()
+  const excalidrawAPI = { updateLibrary } as unknown as ExcalidrawImperativeAPI
+  const queryClient = new QueryClient()
+  const { rerender } = renderHook(
+    ({ inTeam }) => useTeamLibrary(excalidrawAPI, inTeam),
+    {
+      initialProps: { inTeam: true },
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      ),
+    },
+  )
+  await act(async () => answerLoad([item("team")]))
+  await waitFor(() => expect(updateLibrary).toHaveBeenCalled())
+
+  rerender({ inTeam: false })
+
+  expect(updateLibrary).toHaveBeenLastCalledWith({ libraryItems: [] })
+  expect(queryClient.getQueryData(["library"])).toBeUndefined()
+})

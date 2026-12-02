@@ -84,6 +84,10 @@ const drawings = ["a", "b", "c", "d"].map(
   }),
 )
 
+// The gallery lazy-loads the bar. Load it up front, so the first wait for
+// the bar does not race the import on a busy test run.
+await import("./SelectionBar")
+
 function renderGallery() {
   const client = new QueryClient()
   const ui = (shown: Drawing[]) => (

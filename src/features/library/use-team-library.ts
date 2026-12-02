@@ -1,7 +1,7 @@
 import { useHandleLibrary } from "@excalidraw/excalidraw"
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { toast } from "sonner"
 import { m } from "@/paraglide/messages"
 import {
@@ -48,6 +48,16 @@ export function useTeamLibrary(
   useEffect(() => {
     if (sync && data) sync.receive(data)
   }, [sync, data])
+
+  // Leaving Team takes the items off an open editor too.
+  const wasEnabled = useRef(enabled)
+  useEffect(() => {
+    if (wasEnabled.current && !enabled) {
+      queryClient.removeQueries({ queryKey: libraryQueryOptions().queryKey })
+      void excalidrawAPI?.updateLibrary({ libraryItems: [] })
+    }
+    wasEnabled.current = enabled
+  }, [enabled, excalidrawAPI, queryClient])
 
   // Installs from "Browse libraries": the site sends a tab back with an
   // `#addLibrary` link, Excalidraw adds the items, and the change saves them.

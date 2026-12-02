@@ -57,6 +57,14 @@ function renderListUpdates() {
   return { ...view, queryClient, invalidate, invalidatedKeys }
 }
 
+// The lists a change refetches, the member's spaces among them.
+const LIST_KEYS = [
+  ["drawings"],
+  ["folders"],
+  ["trash"],
+  ["account", "currentUser"],
+]
+
 const waitOutBackoff = () =>
   act(() => {
     vi.advanceTimersByTime(RECONNECT_MAX_DELAY_MS)
@@ -73,13 +81,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test("a change refetches the drawing, folder, and trash lists", () => {
+test("a change refetches the drawing, folder, and trash lists and the member's spaces", () => {
   const { invalidate, invalidatedKeys } = renderListUpdates()
   act(() => sockets[0].open())
   invalidate.mockClear()
 
   act(() => sockets[0].receive(LISTS_CHANGED))
-  expect(invalidatedKeys()).toEqual([["drawings"], ["folders"], ["trash"]])
+  expect(invalidatedKeys()).toEqual(LIST_KEYS)
 })
 
 test("a library change refetches only the library", () => {
@@ -134,19 +142,19 @@ test("a change during this tab's own mutation waits for it to settle", async () 
     await settled
   })
   await waitFor(() => expect(invalidatedKeys()).not.toEqual([]))
-  expect(invalidatedKeys()).toEqual([["drawings"], ["folders"], ["trash"]])
+  expect(invalidatedKeys()).toEqual(LIST_KEYS)
 })
 
 test("each open catches up on changes the tab missed", () => {
   const { invalidate } = renderListUpdates()
   act(() => sockets[0].open())
-  expect(invalidate).toHaveBeenCalledTimes(6)
+  expect(invalidate).toHaveBeenCalledTimes(7)
   act(() => sockets[0].close(1006))
 
   waitOutBackoff()
   expect(sockets).toHaveLength(2)
   act(() => sockets[1].open())
-  expect(invalidate).toHaveBeenCalledTimes(12)
+  expect(invalidate).toHaveBeenCalledTimes(14)
 })
 
 test("a signed-out close stops dialing", () => {
