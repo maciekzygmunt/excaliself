@@ -1,13 +1,19 @@
 // The shared spaces a member's UI shows: the ones they belong to, Team first.
 // Kept out of server.ts so tests can drive it with a fake db.
 
-import { asc, eq } from "drizzle-orm"
+import { asc } from "drizzle-orm"
 import type { Db } from "@/db"
-import { spaceMembers, spaces, TEAM_SPACE } from "@/db/schema"
+import { spaces, TEAM_SPACE } from "@/db/schema"
+import { memberOf } from "./access"
+import type { SpaceIcon } from "./space-ids"
 import { isTeamEnabled } from "./team-enabled"
 
 /** A shared space as the client sees it. `name` is null for an unrenamed Team. */
-export type SharedSpace = { id: string; name: string | null }
+export type SharedSpace = {
+  id: string
+  name: string | null
+  icon: SpaceIcon | null
+}
 
 /**
  * `userId`'s shared spaces, Team first, then by name. Team is left out while
@@ -19,10 +25,9 @@ export async function sharedSpacesOf(
 ): Promise<SharedSpace[]> {
   const [rows, teamEnabled] = await Promise.all([
     db
-      .select({ id: spaces.id, name: spaces.name })
-      .from(spaceMembers)
-      .innerJoin(spaces, eq(spaceMembers.spaceId, spaces.id))
-      .where(eq(spaceMembers.userId, userId))
+      .select({ id: spaces.id, name: spaces.name, icon: spaces.icon })
+      .from(spaces)
+      .where(memberOf(userId))
       .orderBy(asc(spaces.name)),
     isTeamEnabled(db),
   ])

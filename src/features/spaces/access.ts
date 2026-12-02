@@ -1,5 +1,6 @@
 // The access rule: a member can see and act on a drawing or folder iff it is
-// in their own Private space or in a shared space they are a member of. Every
+// in their own Private space or in a shared space they are a member of.
+// Admins are members of every shared space. Every
 // server module that reads or writes drawings or folders goes through here;
 // none checks createdBy or space itself.
 
@@ -11,14 +12,21 @@ import {
   PRIVATE_SPACE,
   type Space,
   spaceMembers,
+  spaces,
   TEAM_SPACE,
+  users,
 } from "@/db/schema"
 
 type SpacedTable = typeof drawings | typeof folders
 
+/** Where condition on `spaces`: the shared spaces `userId` is a member of. */
+export function memberOf(userId: string): SQL {
+  return sql`(${spaces.id} in (select ${spaceMembers.spaceId} from ${spaceMembers} where ${spaceMembers.userId} = ${userId}) or exists (select 1 from ${users} where ${users.id} = ${userId} and ${users.role} = 'admin'))`
+}
+
 /** Where condition: rows of `table` that `userId` can see and act on. */
 export function accessibleTo(table: SpacedTable, userId: string): SQL {
-  return sql`(${inPrivateSpaceOf(table, userId)} or ${table.space} in (select ${spaceMembers.spaceId} from ${spaceMembers} where ${spaceMembers.userId} = ${userId}))`
+  return sql`(${inPrivateSpaceOf(table, userId)} or ${table.space} in (select ${spaces.id} from ${spaces} where ${memberOf(userId)}))`
 }
 
 /** Where condition: `userId`'s own Private rows, the ones only they can see. */
@@ -47,10 +55,10 @@ export async function memberSpaces(
   userId: string,
 ): Promise<Set<string>> {
   const rows = await db
-    .select({ spaceId: spaceMembers.spaceId })
-    .from(spaceMembers)
-    .where(eq(spaceMembers.userId, userId))
-  return new Set(rows.map((row) => row.spaceId))
+    .select({ id: spaces.id })
+    .from(spaces)
+    .where(memberOf(userId))
+  return new Set(rows.map((row) => row.id))
 }
 
 export async function loadSpaceMember(
@@ -71,11 +79,9 @@ export async function requireSpaceMember(
 ): Promise<void> {
   if (space === PRIVATE_SPACE) return
   const [row] = await db
-    .select({ spaceId: spaceMembers.spaceId })
-    .from(spaceMembers)
-    .where(
-      and(eq(spaceMembers.spaceId, space), eq(spaceMembers.userId, userId)),
-    )
+    .select({ id: spaces.id })
+    .from(spaces)
+    .where(and(eq(spaces.id, space), memberOf(userId)))
   if (!row) throw new Error("Space not found")
 }
 

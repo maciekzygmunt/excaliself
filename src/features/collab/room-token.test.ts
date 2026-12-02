@@ -13,7 +13,7 @@ let spaces = ["team"]
 const db = {
   select: () => ({
     from: () => ({
-      where: async () => spaces.map((spaceId) => ({ spaceId })),
+      where: async () => spaces.map((id) => ({ id })),
     }),
   }),
 } as unknown as Parameters<typeof resolveRoomForToken>[0]

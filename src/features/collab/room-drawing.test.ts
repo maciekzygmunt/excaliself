@@ -30,7 +30,7 @@ const dbWith = (row: Row | null, spaces = ["team"]) => {
   const where = vi
     .fn()
     .mockResolvedValueOnce(row ? [row] : [])
-    .mockResolvedValueOnce(spaces.map((spaceId) => ({ spaceId })))
+    .mockResolvedValueOnce(spaces.map((id) => ({ id })))
   const db = {
     select: () => ({ from: () => ({ where }) }),
   } as unknown as Parameters<typeof resolveRoomForDrawing>[0]

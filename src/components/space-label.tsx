@@ -1,16 +1,13 @@
 import { useQuery } from "@tanstack/react-query"
-import { Building2, Lock, type LucideIcon, Users } from "lucide-react"
+import { Lock, type LucideIcon, Users } from "lucide-react"
 import { useCallback } from "react"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import type { SharedSpace } from "@/features/spaces/shared-spaces"
-import {
-  PRIVATE_SPACE,
-  type Space,
-  TEAM_SPACE,
-} from "@/features/spaces/space-ids"
+import { PRIVATE_SPACE, type Space } from "@/features/spaces/space-ids"
 import { sharedSpaceName } from "@/features/spaces/space-name"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
+import { spaceIcon } from "./space-icon"
 
 const NO_SPACES: SharedSpace[] = []
 
@@ -43,11 +40,10 @@ export function useSpaceInfo(): (space: Space) => SpaceInfo {
       if (space === PRIVATE_SPACE)
         return { label: m.spaces_private(), icon: Lock }
       const found = spaces.find((shared) => shared.id === space)
-      return {
-        // Only Team can be hidden from the list (a solo instance).
-        label: found ? sharedSpaceName(found) : m.spaces_team(),
-        icon: space === TEAM_SPACE ? Users : Building2,
-      }
+      // Only Team can be missing from the list (a solo instance).
+      return found
+        ? { label: sharedSpaceName(found), icon: spaceIcon(found) }
+        : { label: m.spaces_team(), icon: Users }
     },
     [spaces],
   )

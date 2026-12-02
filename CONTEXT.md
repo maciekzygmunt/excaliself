@@ -21,7 +21,7 @@ One member's own Space. Only that member sees it. Works the way the app did befo
 The Shared space every new member joins, unless their invite names another. Every member of Team sees and can do everything with every Team Drawing and folder, with no sharing step. It can be renamed, never deleted. Only Team members get the Team library and "Members of this instance" Share links.
 
 ### Shared space
-Any Space that is not Private: Team, or one an admin makes under Settings → Spaces for a group such as a client. An admin picks its members; being an admin does not put you in it. Works as Team does: always a Room (ADR 0002), moves in one-way from Private. Deleted only while empty. In code `isSharedSpace`; never shortened to "Shared", which means "has a Share link".
+Any Space that is not Private: Team, or one an admin makes under Settings → Spaces for a group such as a client. An admin picks its members; admins are members of every shared space by role, with no member row. Works as Team does: always a Room (ADR 0002), moves in one-way from Private. Deleted only while empty. In code `isSharedSpace`; never shortened to "Shared", which means "has a Share link".
 
 ### Creator
 The member who created a Drawing or folder. For a Private item, the only member who can see it. A Shared-space item outlives its Creator: when that member is deleted, the item stays with no Creator ("Former member").

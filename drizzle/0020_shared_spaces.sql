@@ -7,6 +7,7 @@ CREATE TABLE "space_members" (
 CREATE TABLE "spaces" (
 	"id" text PRIMARY KEY NOT NULL,
 	"name" text,
+	"icon" text,
 	"createdAt" timestamp NOT NULL,
 	CONSTRAINT "spaces_named_unless_team" CHECK ("spaces"."id" = 'team' OR "spaces"."name" IS NOT NULL)
 );

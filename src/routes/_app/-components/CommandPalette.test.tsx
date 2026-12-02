@@ -109,7 +109,7 @@ function makeClient({
     role: "user",
     image: null,
     hasPassword: true,
-    sharedSpaces: teamEnabled ? [{ id: "team", name: null }] : [],
+    sharedSpaces: teamEnabled ? [{ id: "team", name: null, icon: null }] : [],
     inTeam: teamEnabled,
   })
   return client

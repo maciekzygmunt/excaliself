@@ -54,8 +54,8 @@ function renderSection() {
   const queryClient = new QueryClient()
   queryClient.setQueryData(pendingInvitesQueryOptions().queryKey, invites)
   queryClient.setQueryData(adminSpacesQueryOptions().queryKey, [
-    { id: "team", name: null, memberIds: [], itemCount: 0 },
-    { id: "acme", name: "Acme", memberIds: [], itemCount: 0 },
+    { id: "team", name: null, icon: null, memberIds: [], itemCount: 0 },
+    { id: "acme", name: "Acme", icon: null, memberIds: [], itemCount: 0 },
   ])
   render(
     <QueryClientProvider client={queryClient}>

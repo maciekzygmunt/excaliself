@@ -7,3 +7,28 @@ export const PRIVATE_SPACE = "private"
 export const TEAM_SPACE = "team"
 
 export const isSharedSpace = (space: Space) => space !== PRIVATE_SPACE
+
+/** The icons an admin can give a shared space, in picker order. */
+export const SPACE_ICONS = [
+  "users",
+  "building",
+  "briefcase",
+  "rocket",
+  "palette",
+  "pen",
+  "code",
+  "flask",
+  "lightbulb",
+  "target",
+  "megaphone",
+  "chart",
+  "book",
+  "camera",
+  "music",
+  "heart",
+  "globe",
+  "home",
+  "star",
+  "zap",
+] as const
+export type SpaceIcon = (typeof SPACE_ICONS)[number]

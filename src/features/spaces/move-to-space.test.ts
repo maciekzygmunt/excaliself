@@ -1,13 +1,7 @@
 import type { SQL } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { expect, test } from "vitest"
-import {
-  drawings,
-  folders,
-  shareRedirects,
-  shares,
-  spaceMembers,
-} from "@/db/schema"
+import { drawings, folders, shareRedirects, shares, spaces } from "@/db/schema"
 import { inPrivateSpaceOf } from "./access"
 import { expectCondition } from "./expect-condition"
 import { moveToSpace } from "./move-to-space"
@@ -46,7 +40,7 @@ function fakeDb(
     select: () => ({
       from: (table: unknown) => ({
         where: (where: SQL) => {
-          if (table === spaceMembers)
+          if (table === spaces)
             return Promise.resolve(inSpace ? [{ spaceId: "team" }] : [])
           reads.push({ table, where })
           const rows = Promise.resolve(queues.get(table)?.shift() ?? [])

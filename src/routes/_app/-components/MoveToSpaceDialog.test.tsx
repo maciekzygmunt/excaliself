@@ -86,7 +86,9 @@ function renderOpener(
     image: null,
     hasPassword: true,
     sharedSpaces:
-      (options.teamEnabled ?? true) ? [{ id: "team", name: null }] : [],
+      (options.teamEnabled ?? true)
+        ? [{ id: "team", name: null, icon: null }]
+        : [],
     inTeam: options.teamEnabled ?? true,
   })
   client.setQueryData(drawingsQueryOptions().queryKey, drawings)

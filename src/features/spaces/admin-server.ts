@@ -4,7 +4,7 @@
 
 import { randomUUID } from "node:crypto"
 import { createServerFn } from "@tanstack/react-start"
-import { and, asc, count, eq, sql } from "drizzle-orm"
+import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import {
@@ -13,10 +13,12 @@ import {
   spaceMembers,
   spaces,
   TEAM_SPACE,
+  users,
 } from "@/db/schema"
 import { rooms } from "@/features/collab/room-registry"
 import { rejoinUser } from "@/features/collab/room-session"
 import { lockFolderTree } from "@/features/folders/tree-lock"
+import { SPACE_ICONS } from "@/features/spaces/space-ids"
 import { adminMiddleware } from "@/middleware/admin"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
 
@@ -26,52 +28,105 @@ const spaceName = z.string().trim().min(1).max(60)
 export const listSpaces = createServerFn({ method: "GET" })
   .middleware([adminMiddleware])
   .handler(async () => {
-    const [rows, members, drawingCounts, folderCounts] = await Promise.all([
-      // Team first, then by name.
-      db
-        .select({ id: spaces.id, name: spaces.name })
-        .from(spaces)
-        .orderBy(sql`${spaces.id} <> ${TEAM_SPACE}`, asc(spaces.name)),
-      db.select().from(spaceMembers),
-      db
-        .select({ space: drawings.space, count: count() })
-        .from(drawings)
-        .groupBy(drawings.space),
-      db
-        .select({ space: folders.space, count: count() })
-        .from(folders)
-        .groupBy(folders.space),
-    ])
+    const [rows, members, admins, drawingCounts, folderCounts] =
+      await Promise.all([
+        // Team first, then by name.
+        db
+          .select({ id: spaces.id, name: spaces.name, icon: spaces.icon })
+          .from(spaces)
+          .orderBy(sql`${spaces.id} <> ${TEAM_SPACE}`, asc(spaces.name)),
+        db.select().from(spaceMembers),
+        db.select({ id: users.id }).from(users).where(eq(users.role, "admin")),
+        db
+          .select({ space: drawings.space, count: count() })
+          .from(drawings)
+          .groupBy(drawings.space),
+        db
+          .select({ space: folders.space, count: count() })
+          .from(folders)
+          .groupBy(folders.space),
+      ])
     const countIn = (list: { space: string; count: number }[], id: string) =>
       list.find((row) => row.space === id)?.count ?? 0
     return rows.map((space) => ({
       ...space,
-      memberIds: members
-        .filter((member) => member.spaceId === space.id)
-        .map((member) => member.userId),
+      // Admins are in every space, with or without a row.
+      memberIds: [
+        ...new Set([
+          ...admins.map((admin) => admin.id),
+          ...members
+            .filter((member) => member.spaceId === space.id)
+            .map((member) => member.userId),
+        ]),
+      ],
       // Trashed rows count: they come back into the space on restore.
       itemCount:
         countIn(drawingCounts, space.id) + countIn(folderCounts, space.id),
     }))
   })
 
-export const createSpace = createServerFn({ method: "POST" })
-  .middleware([adminMiddleware])
-  .validator(z.object({ name: spaceName }))
-  .handler(async ({ data }) => {
-    const id = randomUUID()
-    await db.insert(spaces).values({ id, name: data.name })
-    return { id }
-  })
-
-export const renameSpace = createServerFn({ method: "POST" })
+/**
+ * Creates a space (no `id`) or updates one: its name, icon, and members.
+ * Admins are in every space, so their rows are left as they are.
+ */
+export const saveSpace = createServerFn({ method: "POST" })
   .middleware([adminMiddleware, listsChangedMiddleware])
-  .validator(z.object({ id: z.string(), name: spaceName }))
+  .validator(
+    z.object({
+      id: z.string().optional(),
+      // Null keeps Team's translated default name; the db check refuses it
+      // for any other space.
+      name: spaceName.nullable(),
+      icon: z.enum(SPACE_ICONS),
+      memberIds: z.array(z.string()),
+    }),
+  )
   .handler(async ({ data }) => {
-    await db
-      .update(spaces)
-      .set({ name: data.name })
-      .where(eq(spaces.id, data.id))
+    const changed = await db.transaction(async (tx) => {
+      const id = data.id ?? randomUUID()
+      if (data.id) {
+        const updated = await tx
+          .update(spaces)
+          .set({ name: data.name, icon: data.icon })
+          .where(eq(spaces.id, id))
+          .returning({ id: spaces.id })
+        if (updated.length === 0) throw new Error("Space not found")
+      } else {
+        await tx.insert(spaces).values({ id, name: data.name, icon: data.icon })
+      }
+      const [nonAdmins, rows] = await Promise.all([
+        tx.select({ id: users.id }).from(users).where(ne(users.role, "admin")),
+        tx
+          .select({ userId: spaceMembers.userId })
+          .from(spaceMembers)
+          .where(eq(spaceMembers.spaceId, id)),
+      ])
+      const wanted = new Set(data.memberIds)
+      const current = new Set(rows.map((row) => row.userId))
+      const added = nonAdmins
+        .map((user) => user.id)
+        .filter((userId) => wanted.has(userId) && !current.has(userId))
+      const removed = nonAdmins
+        .map((user) => user.id)
+        .filter((userId) => !wanted.has(userId) && current.has(userId))
+      if (added.length > 0)
+        await tx
+          .insert(spaceMembers)
+          .values(added.map((userId) => ({ spaceId: id, userId })))
+      if (removed.length > 0)
+        await tx
+          .delete(spaceMembers)
+          .where(
+            and(
+              eq(spaceMembers.spaceId, id),
+              inArray(spaceMembers.userId, removed),
+            ),
+          )
+      return [...added, ...removed]
+    })
+    // Each member who joined or left rejoins their open drawings, so no seat
+    // keeps a stale copy of their spaces.
+    await Promise.all(changed.map((userId) => rejoinUser(rooms, userId)))
   })
 
 /** Only an empty space, and never Team, so no drawing is ever orphaned. */
@@ -99,36 +154,4 @@ export const deleteSpace = createServerFn({ method: "POST" })
       if (drawing || folder) throw new Error("The space is not empty")
       await tx.delete(spaces).where(eq(spaces.id, data.id))
     })
-  })
-
-const membership = z.object({ spaceId: z.string(), userId: z.string() })
-
-export const addSpaceMember = createServerFn({ method: "POST" })
-  .middleware([adminMiddleware, listsChangedMiddleware])
-  .validator(membership)
-  .handler(async ({ data }) => {
-    const added = await db
-      .insert(spaceMembers)
-      .values(data)
-      .onConflictDoNothing()
-      .returning({ userId: spaceMembers.userId })
-    // A seat from a view link rejoins as a member, who can edit.
-    if (added.length > 0) await rejoinUser(rooms, data.userId)
-  })
-
-/** The member leaves the space's open drawings at once. */
-export const removeSpaceMember = createServerFn({ method: "POST" })
-  .middleware([adminMiddleware, listsChangedMiddleware])
-  .validator(membership)
-  .handler(async ({ data }) => {
-    const removed = await db
-      .delete(spaceMembers)
-      .where(
-        and(
-          eq(spaceMembers.spaceId, data.spaceId),
-          eq(spaceMembers.userId, data.userId),
-        ),
-      )
-      .returning({ userId: spaceMembers.userId })
-    if (removed.length > 0) await rejoinUser(rooms, data.userId)
   })

@@ -17,14 +17,20 @@ shared space, the second half of the switch is a menu: pick the space to show.
 
 ## Manage shared spaces
 
-Admins manage spaces in **Settings**, then **Spaces**:
+Admins manage spaces in **Settings**, then **Spaces**. **New space** opens a
+dialog, and so does a click on a space:
 
-- **Create** a space with a name. It starts with no members.
-- **Members** adds or removes members. An admin is not in a space until they
-  add themselves.
-- The pencil renames a space. You can rename Team, but not delete it.
-- The bin deletes a space. Only an empty space can be deleted: move or delete
-  its drawings and folders first, and empty them from the trash.
+- Give the space a **name** and pick an **icon**. The icon shows in the
+  sidebar and in the space menu.
+- Under **Members**, search for members and tick the ones who are in the
+  space. Changes apply when you click **Save**.
+- Admins are in every space. They are always ticked, and they get every new
+  space at once. A member who stops being an admin keeps only the spaces they
+  were added to.
+- You can rename Team and change its icon, but you cannot delete it.
+- **Delete space** deletes the space. Only an empty space can be deleted:
+  move or delete its drawings and folders first, and empty them from the
+  trash.
 
 A member who is taken out of a space loses its drawings at once, also in a
 drawing they have open. Their own drawings in the space stay in it.

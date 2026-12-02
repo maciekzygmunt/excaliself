@@ -1,0 +1,300 @@
+import { useMutation } from "@tanstack/react-query"
+import { Search } from "lucide-react"
+import { type FormEvent, useState } from "react"
+import { toast } from "sonner"
+import { SPACE_ICON_COMPONENTS, spaceIconKey } from "@/components/space-icon"
+import { sharedSpaceName } from "@/components/space-label"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { UserAvatar } from "@/components/user-avatar"
+import { userDisplayName, userInitials } from "@/features/account/display-name"
+import type { AdminUser } from "@/features/admin/queries"
+import type { AdminSpace } from "@/features/spaces/admin-queries"
+import { deleteSpace, saveSpace } from "@/features/spaces/admin-server"
+import {
+  SPACE_ICONS,
+  type SpaceIcon,
+  TEAM_SPACE,
+} from "@/features/spaces/space-ids"
+import { cn } from "@/lib/utils"
+import { m } from "@/paraglide/messages"
+
+const MAX_SPACE_NAME = 60
+
+/**
+ * Creates a space (`space` null) or edits one: icon, name, and members in one
+ * form that saves on Save. Admins are in every space, so they stay checked.
+ */
+export function SpaceDialog({
+  open,
+  space,
+  users,
+  onOpenChange,
+  onSaved,
+}: {
+  open: boolean
+  space: AdminSpace | null
+  users: AdminUser[]
+  onOpenChange: (open: boolean) => void
+  onSaved: () => Promise<unknown>
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="gap-5 sm:max-w-md">
+        {/* Keyed so each open starts from the space as it is now. */}
+        {open && (
+          <SpaceForm
+            key={space?.id ?? "new"}
+            space={space}
+            users={users}
+            onDone={() => onOpenChange(false)}
+            onSaved={onSaved}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function SpaceForm({
+  space,
+  users,
+  onDone,
+  onSaved,
+}: {
+  space: AdminSpace | null
+  users: AdminUser[]
+  onDone: () => void
+  onSaved: () => Promise<unknown>
+}) {
+  const isTeam = space?.id === TEAM_SPACE
+  const defaultName = space ? sharedSpaceName(space) : ""
+  const [name, setName] = useState(defaultName)
+  const [icon, setIcon] = useState<SpaceIcon>(
+    space ? spaceIconKey(space) : "building",
+  )
+  const [memberIds, setMemberIds] = useState(
+    () =>
+      new Set([
+        ...(space?.memberIds ?? []),
+        ...users.filter((user) => user.role === "admin").map((u) => u.id),
+      ]),
+  )
+  const [query, setQuery] = useState("")
+
+  const save = useMutation({
+    mutationFn: () =>
+      saveSpace({
+        data: {
+          id: space?.id,
+          // An unrenamed Team keeps its translated default.
+          name:
+            isTeam && space.name === null && name.trim() === defaultName
+              ? null
+              : name.trim(),
+          icon,
+          memberIds: [...memberIds],
+        },
+      }),
+    onSuccess: onDone,
+    onError: () => toast.error(m.settings_spaces_failed()),
+    onSettled: onSaved,
+  })
+  const remove = useMutation({
+    mutationFn: (id: string) => deleteSpace({ data: { id } }),
+    onSuccess: onDone,
+    onError: () => toast.error(m.settings_spaces_failed()),
+    onSettled: onSaved,
+  })
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    if (name.trim()) save.mutate()
+  }
+  const toggle = (userId: string, checked: boolean) =>
+    setMemberIds((ids) => {
+      const next = new Set(ids)
+      if (checked) next.add(userId)
+      else next.delete(userId)
+      return next
+    })
+
+  const needle = query.trim().toLowerCase()
+  const shown = needle
+    ? users.filter((user) =>
+        `${user.name} ${user.email}`.toLowerCase().includes(needle),
+      )
+    : users
+  const empty = !space || space.itemCount === 0
+
+  return (
+    <form onSubmit={onSubmit} className="grid gap-5">
+      <DialogHeader>
+        <DialogTitle>
+          {space ? m.settings_spaces_edit() : m.settings_spaces_new()}
+        </DialogTitle>
+      </DialogHeader>
+
+      <div className="grid gap-2">
+        <label
+          htmlFor="space-name"
+          className="text-xs font-medium text-muted-foreground"
+        >
+          {m.settings_spaces_name()}
+        </label>
+        <Input
+          id="space-name"
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={MAX_SPACE_NAME}
+          className="h-8"
+        />
+      </div>
+
+      <fieldset className="grid gap-2">
+        <legend className="mb-2 text-xs font-medium text-muted-foreground">
+          {m.settings_spaces_icon()}
+        </legend>
+        <div className="grid grid-cols-10 gap-1">
+          {SPACE_ICONS.map((key, index) => {
+            const Icon = SPACE_ICON_COMPONENTS[key]
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-label={m.settings_spaces_icon_option({
+                  number: index + 1,
+                })}
+                aria-pressed={icon === key}
+                onClick={() => setIcon(key)}
+                className={cn(
+                  "flex aspect-square items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-iris-ring",
+                  icon === key &&
+                    "bg-iris-muted text-iris ring-1 ring-iris-ring hover:bg-iris-muted hover:text-iris",
+                )}
+              >
+                <Icon className="size-4" strokeWidth={2} />
+              </button>
+            )
+          })}
+        </div>
+      </fieldset>
+
+      <fieldset className="grid gap-2">
+        <legend className="mb-2 flex w-full items-baseline justify-between text-xs font-medium text-muted-foreground">
+          <span>
+            {m.settings_spaces_members()}
+            <span className="ml-1.5 text-muted-foreground/60 tabular-nums">
+              {memberIds.size}
+            </span>
+          </span>
+          <span className="font-normal text-muted-foreground/60">
+            {m.settings_spaces_admins_note()}
+          </span>
+        </legend>
+        <div className="relative">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/60"
+          />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={m.settings_spaces_search()}
+            aria-label={m.settings_spaces_search()}
+            className="h-8 pl-8"
+          />
+        </div>
+        <ul className="-mx-1 max-h-60 overflow-y-auto">
+          {shown.map((user) => {
+            const admin = user.role === "admin"
+            return (
+              <li key={user.id}>
+                <label
+                  className={cn(
+                    "flex items-center gap-3 rounded-md px-1 py-1.5",
+                    admin ? "cursor-default" : "cursor-pointer hover:bg-accent",
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    className="size-3.5 accent-iris"
+                    checked={memberIds.has(user.id)}
+                    disabled={admin}
+                    onChange={(e) => toggle(user.id, e.target.checked)}
+                  />
+                  <UserAvatar
+                    initials={userInitials(user)}
+                    image={user.image}
+                    className="size-6"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm text-foreground">
+                      {userDisplayName(user)}
+                    </span>
+                    <span className="block truncate text-[11px] text-muted-foreground">
+                      {user.email}
+                    </span>
+                  </span>
+                  {admin && (
+                    <span className="shrink-0 text-[11px] text-muted-foreground/70">
+                      {m.settings_spaces_admin_always()}
+                    </span>
+                  )}
+                </label>
+              </li>
+            )
+          })}
+          {shown.length === 0 && (
+            <li className="px-1 py-3 text-center text-xs text-muted-foreground">
+              {m.settings_spaces_no_match()}
+            </li>
+          )}
+        </ul>
+      </fieldset>
+
+      <DialogFooter className="items-center sm:justify-between">
+        {!space || isTeam ? (
+          <span />
+        ) : empty ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate(space.id)}
+            className="text-destructive hover:text-destructive"
+          >
+            {m.settings_spaces_delete()}
+          </Button>
+        ) : (
+          // A disabled button shows no tooltip, so the reason is plain text.
+          <span className="text-[11px] text-muted-foreground/70">
+            {m.settings_spaces_delete_not_empty()}
+          </span>
+        )}
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={onDone}>
+            {m.dialog_cancel()}
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={!name.trim() || save.isPending}
+          >
+            {m.settings_spaces_save()}
+          </Button>
+        </div>
+      </DialogFooter>
+    </form>
+  )
+}

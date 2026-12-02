@@ -15,6 +15,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core"
+import type { SpaceIcon } from "@/features/spaces/space-ids"
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -199,6 +200,8 @@ export const spaces = pgTable(
   {
     id: text("id").primaryKey(),
     name: text("name"),
+    // A SpaceIcon key. Null: the default icon (see components/space-icon.tsx).
+    icon: text("icon").$type<SpaceIcon>(),
     createdAt: timestamp("createdAt")
       .notNull()
       .$defaultFn(() => new Date()),

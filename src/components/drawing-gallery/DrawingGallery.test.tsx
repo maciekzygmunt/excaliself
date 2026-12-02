@@ -52,7 +52,7 @@ const render = (ui: React.ReactElement) => {
     role: "user",
     image: null,
     hasPassword: true,
-    sharedSpaces: [{ id: "team", name: null }],
+    sharedSpaces: [{ id: "team", name: null, icon: null }],
     inTeam: true,
   })
   const wrap = (node: React.ReactElement) => (

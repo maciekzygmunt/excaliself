@@ -94,7 +94,7 @@ test("with Team on, the card says Team drawings stay", () => {
   renderSection({
     user: {
       ...viewer,
-      sharedSpaces: [{ id: "team", name: null }],
+      sharedSpaces: [{ id: "team", name: null, icon: null }],
       inTeam: true,
     },
   })

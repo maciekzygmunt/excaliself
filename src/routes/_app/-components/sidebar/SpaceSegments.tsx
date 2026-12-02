@@ -4,7 +4,8 @@
 // With more than one shared space, a menu on the shared side picks which.
 
 import { useQuery } from "@tanstack/react-query"
-import { ChevronDown } from "lucide-react"
+import { Check, ChevronDown } from "lucide-react"
+import { spaceIcon } from "@/components/space-icon"
 import {
   sharedSpaceName,
   useSharedSpaces,
@@ -13,8 +14,7 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { liveDrawingsQueryOptions } from "@/features/collab/queries"
@@ -82,16 +82,22 @@ function SpacePicker({ sharedSpace }: { sharedSpace: string }) {
         <ChevronDown className="h-3 w-3" strokeWidth={2.25} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuRadioGroup
-          value={sharedSpace}
-          onValueChange={(space) => setActiveSpace(space)}
-        >
-          {sharedSpaces.map((space) => (
-            <DropdownMenuRadioItem key={space.id} value={space.id}>
-              <span className="truncate">{sharedSpaceName(space)}</span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        {sharedSpaces.map((space) => {
+          const Icon = spaceIcon(space)
+          const current = space.id === sharedSpace
+          return (
+            <DropdownMenuItem
+              key={space.id}
+              aria-current={current || undefined}
+              onClick={() => setActiveSpace(space.id)}
+              className={cn(current && "bg-accent/60")}
+            >
+              <Icon className="text-muted-foreground" strokeWidth={2.25} />
+              <span className="flex-1 truncate">{sharedSpaceName(space)}</span>
+              {current && <Check className="text-iris" strokeWidth={2.5} />}
+            </DropdownMenuItem>
+          )
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   )
