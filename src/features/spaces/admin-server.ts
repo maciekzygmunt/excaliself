@@ -28,37 +28,31 @@ const spaceName = z.string().trim().min(1).max(60)
 export const listSpaces = createServerFn({ method: "GET" })
   .middleware([adminMiddleware])
   .handler(async () => {
-    const [rows, members, admins, drawingCounts, folderCounts] =
-      await Promise.all([
-        // Team first, then by name.
-        db
-          .select({ id: spaces.id, name: spaces.name, icon: spaces.icon })
-          .from(spaces)
-          .orderBy(sql`${spaces.id} <> ${TEAM_SPACE}`, asc(spaces.name)),
-        db.select().from(spaceMembers),
-        db.select({ id: users.id }).from(users).where(eq(users.role, "admin")),
-        db
-          .select({ space: drawings.space, count: count() })
-          .from(drawings)
-          .groupBy(drawings.space),
-        db
-          .select({ space: folders.space, count: count() })
-          .from(folders)
-          .groupBy(folders.space),
-      ])
+    const [rows, members, drawingCounts, folderCounts] = await Promise.all([
+      // Team first, then by name.
+      db
+        .select({ id: spaces.id, name: spaces.name, icon: spaces.icon })
+        .from(spaces)
+        .orderBy(sql`${spaces.id} <> ${TEAM_SPACE}`, asc(spaces.name)),
+      db.select().from(spaceMembers),
+      db
+        .select({ space: drawings.space, count: count() })
+        .from(drawings)
+        .groupBy(drawings.space),
+      db
+        .select({ space: folders.space, count: count() })
+        .from(folders)
+        .groupBy(folders.space),
+    ])
     const countIn = (list: { space: string; count: number }[], id: string) =>
       list.find((row) => row.space === id)?.count ?? 0
     return rows.map((space) => ({
       ...space,
-      // Admins are in every space, with or without a row.
-      memberIds: [
-        ...new Set([
-          ...admins.map((admin) => admin.id),
-          ...members
-            .filter((member) => member.spaceId === space.id)
-            .map((member) => member.userId),
-        ]),
-      ],
+      // Member rows only. Admins are in every space without one; the client
+      // adds them from the current roles.
+      memberIds: members
+        .filter((member) => member.spaceId === space.id)
+        .map((member) => member.userId),
       // Trashed rows count: they come back into the space on restore.
       itemCount:
         countIn(drawingCounts, space.id) + countIn(folderCounts, space.id),

@@ -93,7 +93,9 @@ function SpaceRow({
   onOpen: () => void
 }) {
   const Icon = spaceIcon(space)
-  const members = users.filter((user) => space.memberIds.includes(user.id))
+  const members = users.filter(
+    (user) => user.role === "admin" || space.memberIds.includes(user.id),
+  )
 
   return (
     <button
@@ -108,7 +110,7 @@ function SpaceRow({
         </span>
         <span className="block text-[11px] text-muted-foreground/70">
           {m.settings_spaces_counts({
-            members: space.memberIds.length,
+            members: members.length,
             items: space.itemCount,
           })}
         </span>
