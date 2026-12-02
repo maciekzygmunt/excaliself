@@ -66,8 +66,9 @@ export const listSpaces = createServerFn({ method: "GET" })
   })
 
 /**
- * Creates a space (no `id`) or updates one: its name, icon, and members.
- * Admins are in every space, so their rows are left as they are.
+ * Creates a space (no `id`) or updates one: its name, icon, and the members
+ * the admin ticked or unticked. Only those change, so a member who joined
+ * meanwhile stays. Admins are in every space, so their rows are left alone.
  */
 export const saveSpace = createServerFn({ method: "POST" })
   .middleware([adminMiddleware, listsChangedMiddleware])
@@ -78,7 +79,8 @@ export const saveSpace = createServerFn({ method: "POST" })
       // for any other space.
       name: spaceName.nullable(),
       icon: z.enum(SPACE_ICONS),
-      memberIds: z.array(z.string()),
+      add: z.array(z.string()),
+      remove: z.array(z.string()),
     }),
   )
   .handler(async ({ data }) => {
@@ -94,35 +96,41 @@ export const saveSpace = createServerFn({ method: "POST" })
       } else {
         await tx.insert(spaces).values({ id, name: data.name, icon: data.icon })
       }
-      const [nonAdmins, rows] = await Promise.all([
-        tx.select({ id: users.id }).from(users).where(ne(users.role, "admin")),
-        tx
-          .select({ userId: spaceMembers.userId })
-          .from(spaceMembers)
-          .where(eq(spaceMembers.spaceId, id)),
+      const nonAdmins = (userIds: string[]) =>
+        userIds.length === 0
+          ? []
+          : tx
+              .select({ id: users.id })
+              .from(users)
+              .where(and(inArray(users.id, userIds), ne(users.role, "admin")))
+      const [toAdd, toRemove] = await Promise.all([
+        nonAdmins(data.add),
+        nonAdmins(data.remove),
       ])
-      const wanted = new Set(data.memberIds)
-      const current = new Set(rows.map((row) => row.userId))
-      const added = nonAdmins
-        .map((user) => user.id)
-        .filter((userId) => wanted.has(userId) && !current.has(userId))
-      const removed = nonAdmins
-        .map((user) => user.id)
-        .filter((userId) => !wanted.has(userId) && current.has(userId))
-      if (added.length > 0)
-        await tx
-          .insert(spaceMembers)
-          .values(added.map((userId) => ({ spaceId: id, userId })))
-      if (removed.length > 0)
-        await tx
-          .delete(spaceMembers)
-          .where(
-            and(
-              eq(spaceMembers.spaceId, id),
-              inArray(spaceMembers.userId, removed),
-            ),
-          )
-      return [...added, ...removed]
+      const added =
+        toAdd.length === 0
+          ? []
+          : await tx
+              .insert(spaceMembers)
+              .values(toAdd.map((user) => ({ spaceId: id, userId: user.id })))
+              .onConflictDoNothing()
+              .returning({ userId: spaceMembers.userId })
+      const removed =
+        toRemove.length === 0
+          ? []
+          : await tx
+              .delete(spaceMembers)
+              .where(
+                and(
+                  eq(spaceMembers.spaceId, id),
+                  inArray(
+                    spaceMembers.userId,
+                    toRemove.map((user) => user.id),
+                  ),
+                ),
+              )
+              .returning({ userId: spaceMembers.userId })
+      return [...added, ...removed].map((row) => row.userId)
     })
     // Each member who joined or left rejoins their open drawings, so no seat
     // keeps a stale copy of their spaces.

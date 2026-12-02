@@ -47,7 +47,7 @@ export function SpaceDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-5 sm:max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto sm:max-w-md">
         {/* Keyed so each open starts from the space as it is now. */}
         {open && (
           <SpaceForm
@@ -80,13 +80,16 @@ function SpaceForm({
   const [icon, setIcon] = useState<SpaceIcon>(
     space ? spaceIconKey(space) : "building",
   )
-  const [memberIds, setMemberIds] = useState(
+  // Admins are always ticked and can't be toggled, so only what the admin
+  // changes in the list is sent.
+  const [initial] = useState(
     () =>
       new Set([
         ...(space?.memberIds ?? []),
         ...users.filter((user) => user.role === "admin").map((u) => u.id),
       ]),
   )
+  const [memberIds, setMemberIds] = useState(initial)
   const [query, setQuery] = useState("")
 
   const save = useMutation({
@@ -100,7 +103,8 @@ function SpaceForm({
               ? null
               : name.trim(),
           icon,
-          memberIds: [...memberIds],
+          add: [...memberIds].filter((id) => !initial.has(id)),
+          remove: [...initial].filter((id) => !memberIds.has(id)),
         },
       }),
     onSuccess: onDone,
