@@ -188,16 +188,16 @@ export function useDrawingScene(id: string) {
  */
 export function useReloadSceneAfterRoom(
   drawingId: string,
-  isShared: boolean,
+  isSharedSpace: boolean,
   excalidrawAPI: ExcalidrawImperativeAPI | null,
 ) {
   const queryClient = useQueryClient()
-  const [wasShared, setWasShared] = useState(isShared)
+  const [wasShared, setWasShared] = useState(isSharedSpace)
   const [reloading, setReloading] = useState(false)
   // Set during render, so the same commit already holds autosave.
-  if (wasShared !== isShared) {
-    setWasShared(isShared)
-    if (!isShared) setReloading(true)
+  if (wasShared !== isSharedSpace) {
+    setWasShared(isSharedSpace)
+    if (!isSharedSpace) setReloading(true)
   }
 
   useEffect(() => {

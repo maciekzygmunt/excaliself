@@ -22,6 +22,10 @@ export type PreviewUser = {
 export async function insertPreviewUser(db: Db, user: PreviewUser) {
   const { password, ...row } = user
   await db.insert(schema.users).values({ ...row, emailVerified: true })
+  // As Better Auth's create hook does for every other new member.
+  await db
+    .insert(schema.spaceMembers)
+    .values({ spaceId: schema.TEAM_SPACE, userId: user.id })
   await db.insert(schema.accounts).values({
     id: `${user.id}-credential`,
     userId: user.id,

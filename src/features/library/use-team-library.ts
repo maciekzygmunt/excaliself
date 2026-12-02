@@ -14,14 +14,19 @@ import { createLibrarySync } from "./sync"
 
 /**
  * Shows the team library in the editor's Library panel and saves its edits.
- * Returns the `onLibraryChange` handler.
+ * Returns the `onLibraryChange` handler. Off for members outside Team: their
+ * panel is the editor's own, as for guests.
  */
-export function useTeamLibrary(excalidrawAPI: ExcalidrawImperativeAPI | null) {
+export function useTeamLibrary(
+  excalidrawAPI: ExcalidrawImperativeAPI | null,
+  enabled: boolean,
+) {
   const queryClient = useQueryClient()
-  const { data, isPending } = useQuery(libraryQueryOptions())
+  const { data, isPending } = useQuery({ ...libraryQueryOptions(), enabled })
 
   const sync = useMemo(
     () =>
+      enabled &&
       excalidrawAPI &&
       createLibrarySync({
         save: async (change) =>
@@ -38,7 +43,7 @@ export function useTeamLibrary(excalidrawAPI: ExcalidrawImperativeAPI | null) {
               error instanceof LibraryChangeRefused ? error.message : undefined,
           }),
       }),
-    [excalidrawAPI, queryClient],
+    [enabled, excalidrawAPI, queryClient],
   )
   useEffect(() => {
     if (sync && data) sync.receive(data)
@@ -48,7 +53,9 @@ export function useTeamLibrary(excalidrawAPI: ExcalidrawImperativeAPI | null) {
   // `#addLibrary` link, Excalidraw adds the items, and the change saves them.
   // Held until the team library is shown, which would replace the install;
   // declared after the effect above so it runs second in the same commit.
-  useHandleLibrary({ excalidrawAPI: isPending ? null : excalidrawAPI })
+  useHandleLibrary({
+    excalidrawAPI: enabled && !isPending ? excalidrawAPI : null,
+  })
 
-  return sync?.change
+  return sync ? sync.change : undefined
 }

@@ -10,15 +10,19 @@ import {
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { pendingInvitesQueryOptions } from "@/features/invites/queries"
 import { deleteInvite } from "@/features/invites/server"
+import { adminSpacesQueryOptions } from "@/features/spaces/admin-queries"
 import { InvitesSection } from "./InvitesSection"
 
 // The query module imports the server functions, which import the db — stub
 // the server-function edge (the cache is seeded, so they are never called).
+// Space labels read the shared spaces off the current user.
+vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 vi.mock("@/features/invites/server", () => ({
   createInvite: vi.fn(),
   deleteInvite: vi.fn(),
   getPendingInvites: vi.fn(),
 }))
+vi.mock("@/features/spaces/admin-server", () => ({ listSpaces: vi.fn() }))
 
 const invites = ["aaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbb"].map(
   (token, index) => ({
@@ -27,6 +31,7 @@ const invites = ["aaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbb"].map(
     invitedBy: "admin",
     usedBy: null,
     usedAt: null,
+    spaceIds: index === 1 ? ["acme"] : null,
     expiresAt: new Date("2099-01-01"),
     createdAt: new Date("2026-01-01"),
   }),
@@ -48,6 +53,10 @@ afterEach(() => {
 function renderSection() {
   const queryClient = new QueryClient()
   queryClient.setQueryData(pendingInvitesQueryOptions().queryKey, invites)
+  queryClient.setQueryData(adminSpacesQueryOptions().queryKey, [
+    { id: "team", name: null, memberIds: [], itemCount: 0 },
+    { id: "acme", name: "Acme", memberIds: [], itemCount: 0 },
+  ])
   render(
     <QueryClientProvider client={queryClient}>
       <InvitesSection />
@@ -123,4 +132,10 @@ test("copy is labeled as the resend affordance", () => {
   // Copy doubles as resend — one labeled Copy action per pending row.
   expect(screen.getAllByRole("button", { name: /copy/i })).toHaveLength(2)
   expect(screen.queryByRole("button", { name: /resend/i })).toBeNull()
+})
+
+test("an invite that names a space says which one the new member joins", () => {
+  renderSection()
+  expect(within(row(invites[0].token)).queryByText(/Joins/)).toBeNull()
+  expect(within(row(invites[1].token)).getByText(/Joins Acme/)).toBeDefined()
 })

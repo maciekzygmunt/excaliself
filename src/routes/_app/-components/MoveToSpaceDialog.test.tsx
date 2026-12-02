@@ -11,15 +11,15 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import { type Drawing, drawingsQueryOptions } from "@/features/drawings/queries"
 import { type Folder, foldersQueryOptions } from "@/features/folders/queries"
-import type { MoveItem } from "@/features/spaces/move-to-team"
-import { moveToTeam } from "@/features/spaces/server"
-import { MoveToTeamProvider, useMoveToTeamDialog } from "./MoveToTeamDialog"
+import type { MoveItem } from "@/features/spaces/move-to-space"
+import { moveToSpace } from "@/features/spaces/server"
+import { MoveToSpaceProvider, useMoveToSpaceDialog } from "./MoveToSpaceDialog"
 
 vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 vi.mock("@/features/drawings/server", () => ({ getDrawings: vi.fn() }))
 vi.mock("@/features/folders/server", () => ({ getFolders: vi.fn() }))
 vi.mock("@/features/shares/server", () => ({ getDrawingShare: vi.fn() }))
-vi.mock("@/features/spaces/server", () => ({ moveToTeam: vi.fn() }))
+vi.mock("@/features/spaces/server", () => ({ moveToSpace: vi.fn() }))
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -60,14 +60,14 @@ function Opener({
 }) {
   const name =
     [...drawings, ...folders].find((row) => row.id === item.id)?.name ?? ""
-  const { requestMoveToTeam, registerFlush } = useMoveToTeamDialog()
+  const { requestMoveToSpace, registerFlush } = useMoveToSpaceDialog()
   useEffect(
     () => (flush ? registerFlush(flush) : undefined),
     [flush, registerFlush],
   )
-  if (!requestMoveToTeam) return <p>No Team</p>
+  if (!requestMoveToSpace) return <p>No Team</p>
   return (
-    <button type="button" onClick={() => requestMoveToTeam(item, name)}>
+    <button type="button" onClick={() => requestMoveToSpace(item, name)}>
       Open
     </button>
   )
@@ -85,15 +85,17 @@ function renderOpener(
     role: "user",
     image: null,
     hasPassword: true,
-    teamEnabled: options.teamEnabled ?? true,
+    sharedSpaces:
+      (options.teamEnabled ?? true) ? [{ id: "team", name: null }] : [],
+    inTeam: options.teamEnabled ?? true,
   })
   client.setQueryData(drawingsQueryOptions().queryKey, drawings)
   client.setQueryData(foldersQueryOptions().queryKey, folders)
   render(
     <QueryClientProvider client={client}>
-      <MoveToTeamProvider>
+      <MoveToSpaceProvider>
         <Opener item={item} flush={options.flush} />
-      </MoveToTeamProvider>
+      </MoveToSpaceProvider>
     </QueryClientProvider>,
   )
 }
@@ -109,7 +111,7 @@ test("a drawing's confirm says everyone can edit it and it can't come back", () 
 
   expect(title()).toBe("Move “Retro board” to Team?")
   expect(body()).toBe(
-    "All members can see and edit it. You can't move it back to Private.",
+    "All members of Team can see and edit it. You can't move it back to Private.",
   )
   screen.getByRole("button", { name: "Move to Team" })
   screen.getByRole("button", { name: "Cancel" })
@@ -121,7 +123,7 @@ test("a folder's confirm counts every drawing and folder inside it", () => {
 
   expect(title()).toBe("Move “Projects” to Team?")
   expect(body()).toBe(
-    "All members can see and edit it. You can't move it back to Private. This also moves the 3 drawings and 2 folders inside it.",
+    "All members of Team can see and edit it. You can't move it back to Private. This also moves the 3 drawings and 2 folders inside it.",
   )
 })
 
@@ -130,7 +132,7 @@ test("a folder's counts are singular for one", () => {
   open()
 
   expect(body()).toBe(
-    "All members can see and edit it. You can't move it back to Private. This also moves the 1 drawing and 1 folder inside it.",
+    "All members of Team can see and edit it. You can't move it back to Private. This also moves the 1 drawing and 1 folder inside it.",
   )
 })
 
@@ -143,7 +145,7 @@ test.each([
   open()
 
   expect(body()).toBe(
-    `All members can see and edit it. You can't move it back to Private.${sentence}`,
+    `All members of Team can see and edit it. You can't move it back to Private.${sentence}`,
   )
 })
 
@@ -152,7 +154,7 @@ test("confirming flushes the open canvas, then moves to Team root", async () => 
   const flush = vi.fn(async () => {
     order.push("flush")
   })
-  vi.mocked(moveToTeam).mockImplementation(async () => {
+  vi.mocked(moveToSpace).mockImplementation(async () => {
     order.push("move")
     return ["d-loose"]
   })
@@ -162,8 +164,12 @@ test("confirming flushes the open canvas, then moves to Team root", async () => 
   fireEvent.click(screen.getByRole("button", { name: "Move to Team" }))
 
   await waitFor(() => expect(order).toEqual(["flush", "move"]))
-  expect(vi.mocked(moveToTeam).mock.calls[0][0]).toEqual({
-    data: { item: { type: "drawing", id: "d-loose" }, folderId: null },
+  expect(vi.mocked(moveToSpace).mock.calls[0][0]).toEqual({
+    data: {
+      item: { type: "drawing", id: "d-loose" },
+      space: "team",
+      folderId: null,
+    },
   })
 })
 
@@ -173,7 +179,7 @@ test("Cancel moves nothing", () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
 
-  expect(moveToTeam).not.toHaveBeenCalled()
+  expect(moveToSpace).not.toHaveBeenCalled()
 })
 
 test("no entry point can open the confirm while Team is hidden", () => {

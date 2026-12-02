@@ -14,6 +14,10 @@ Open **Settings**, then **Invites**, and click **Generate link**. Each link is
 single-use and expires after 7 days. Send it to the person. They create their
 account from it.
 
+A new member joins [Team](/docs/team-space/). If the instance has other shared
+spaces, pick one next to **Generate link**: the new member then joins only that
+space, and not Team. Use this for a client who must not see Team drawings.
+
 ## Roles
 
 A member is either an admin or a member. Change the role in **Settings**, then
@@ -31,7 +35,7 @@ If no admin can sign in, see [Recover admin access](/docs/admin-recovery/).
 ## Delete a member
 
 Deleting a member permanently deletes their account and their private drawings
-and folders. This cannot be undone. Their Team drawings stay, and their
+and folders. This cannot be undone. Their drawings in Team and other shared spaces stay, and their
 [access tokens and connected apps](/docs/mcp/#access) stop working. If they
 can sign in with [single sign-on](/docs/single-sign-on/#who-gets-in), remove
 them in your provider too, or they can come back.

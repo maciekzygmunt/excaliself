@@ -12,16 +12,19 @@ Drawings ordered by when they were last edited (not created, not opened). Editin
 A single Excalidraw document created by a member, living in a Space, identified by id, in that Space's folder tree shown in the sidebar.
 
 ### Space
-Where a Drawing or folder lives: Private or Team. A folder's whole subtree is always in one Space. A member can see and act on an item iff they are its Creator or it is in Team; this one rule replaces every per-item ownership check.
+Where a Drawing or folder lives: Private, Team, or another Shared space. A folder's whole subtree is always in one Space. A member can see and act on an item iff it is their own Private item or it is in a Shared space they are a member of; this one rule replaces every per-item ownership check.
 
 ### Private
 One member's own Space. Only that member sees it. Works the way the app did before Team existed, Share links included. Every Drawing and folder made before Team is Private.
 
 ### Team
-The instance's one shared Space. Every member sees and can do everything with every Team Drawing and folder, with no sharing step. Never called "Shared": "shared" means "has a Share link".
+The Shared space every new member joins, unless their invite names another. Every member of Team sees and can do everything with every Team Drawing and folder, with no sharing step. It can be renamed, never deleted. Only Team members get the Team library and "Members of this instance" Share links.
+
+### Shared space
+Any Space that is not Private: Team, or one an admin makes under Settings → Spaces for a group such as a client. An admin picks its members; being an admin does not put you in it. Works as Team does: always a Room (ADR 0002), moves in one-way from Private. Deleted only while empty. In code `isSharedSpace`; never shortened to "Shared", which means "has a Share link".
 
 ### Creator
-The member who created a Drawing or folder. For a Private item, the only member who can see it. A Team item outlives its Creator: when that member is deleted, the item stays with no Creator ("Former member").
+The member who created a Drawing or folder. For a Private item, the only member who can see it. A Shared-space item outlives its Creator: when that member is deleted, the item stays with no Creator ("Former member").
 
 ### Canvas area
 The inset region to the right of the sidebar. Shows either an open Drawing or Home.
@@ -72,7 +75,7 @@ What a member sees on a Drawing they can see that has a Room with someone *else*
 An image on a Drawing's canvas, stored as bytes under a content-addressed file id that the image element on the scene points at. Bytes and elements travel separately in a Room: the element syncs like any other element, while the bytes go over a room-scoped HTTP endpoint the same Share link opens. An image is *saved* once its bytes are stored — which is the signal other Participants use to fetch them — *pending* until then, and *errored* when the store refused it (too large, or too many uploads), in which case nobody fetches it and everyone sees a placeholder.
 
 ### Team library
-The instance's one set of reusable shapes and icons, shown in the editor's Library panel in every Drawing, Private or Team. Every member sees and edits the same items, stored on the server; a member's add or remove reaches teammates' open editors live. Guests on a Share link neither see nor change it. Not tied to the Team Space despite the name: it is the team's, not a Space's.
+The instance's one set of reusable shapes and icons, shown in the editor's Library panel in every Drawing, Private or Team. Every Team member sees and edits the same items, stored on the server; a member's add or remove reaches teammates' open editors live. Guests on a Share link, and members outside Team, neither see nor change it. Shown in every Drawing, whatever its Space.
 
 ### Access token
 A secret a member makes under Settings so their own AI client can use the instance over MCP (`/api/mcp`). It acts as that member under the same Space rule: it can find, read, and create Drawings, create folders, and move Drawings between folders of one Space. It never writes a Drawing's scene: it makes a Proposal, which only the member's Apply writes. It can read and write Comments directly, marked with its name. It never deletes anything for good. Shown once, when made. Revoking it, or deleting its member, ends it at once. Not a Share link: it opens no Room and has no Audience.

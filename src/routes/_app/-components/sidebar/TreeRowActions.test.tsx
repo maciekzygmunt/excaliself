@@ -1,4 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  cleanup,
+  fireEvent,
+  render as renderInDom,
+  screen,
+} from "@testing-library/react"
+import type { ReactElement, ReactNode } from "react"
 import { afterEach, expect, test, vi } from "vitest"
 import {
   Collapsible,
@@ -6,6 +13,18 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import { TreeRowActions } from "./TreeRowActions"
+
+// The move label reads the shared spaces off the current user.
+vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
+
+const render = (ui: ReactElement) => {
+  const client = new QueryClient()
+  return renderInDom(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  })
+}
 
 // Auto-cleanup needs vitest globals, which this repo leaves off; without it
 // Radix portals from the previous test linger in document.body.

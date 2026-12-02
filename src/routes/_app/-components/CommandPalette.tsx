@@ -184,9 +184,9 @@ export function CommandPalette({
 
   const { data: drawings } = useQuery(drawingsQueryOptions())
   const { data: folders } = useQuery(foldersQueryOptions())
-  const { data: teamEnabled = false } = useQuery({
+  const { data: spacesEnabled = false } = useQuery({
     ...currentUserQueryOptions(),
-    select: (user) => user.teamEnabled,
+    select: (user) => user.sharedSpaces.length > 0,
   })
 
   // Fuzzy matching: "rdmap" finds "Roadmap". Static sections (Context, Go to,
@@ -240,7 +240,7 @@ export function CommandPalette({
     id: `drawing-${d.id}`,
     label: d.name,
     detail: snippet,
-    space: teamEnabled ? d.space : undefined,
+    space: spacesEnabled ? d.space : undefined,
     icon: File,
     to: "/draw/$id",
     params: { id: d.id },

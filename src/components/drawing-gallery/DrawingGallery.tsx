@@ -16,7 +16,7 @@ import {
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { LiveAvatarStack } from "@/components/live-badge"
 import { RenameDialog } from "@/components/rename-dialog"
-import { SpaceLabel } from "@/components/space-label"
+import { SpaceLabel, useMoveLabel } from "@/components/space-label"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,7 +42,8 @@ import {
   drawingSceneQueryOptions,
 } from "@/features/drawings/queries"
 import type { Folder } from "@/features/folders/queries"
-import type { MoveItem } from "@/features/spaces/move-to-team"
+import type { MoveItem } from "@/features/spaces/move-to-space"
+import { isSharedSpace } from "@/features/spaces/space-ids"
 import { useDelayedVisible } from "@/hooks/use-delayed-visible"
 import { formatAgo } from "@/lib/relative-time"
 import { cn } from "@/lib/utils"
@@ -90,7 +91,7 @@ export function DrawingGallery({
   spaceLabels = false,
   loadingLabel,
   onTrash,
-  onMoveToTeam,
+  onMoveToSpace,
   selectable = false,
   empty,
 }: {
@@ -116,8 +117,8 @@ export function DrawingGallery({
    * card optimistically and shows the undo toast itself. No confirm dialog. */
   onTrash: (drawing: Drawing) => void
   /** Card overflow action "Move to Team" on private cards — pages pass
-   * `requestMoveToTeam`, which is null while Team is hidden. */
-  onMoveToTeam?: ((item: MoveItem, name: string) => void) | null
+   * `requestMoveToSpace`, which is null without shared spaces. */
+  onMoveToSpace?: ((item: MoveItem, name: string) => void) | null
   /** Cards get select boxes and the grid a bulk action bar. */
   selectable?: boolean
   /** Rendered when loading settles on zero drawings. */
@@ -166,7 +167,7 @@ export function DrawingGallery({
             }
             spaceLabel={spaceLabels}
             onTrash={() => onTrash(drawing)}
-            onMoveToTeam={onMoveToTeam}
+            onMoveToSpace={onMoveToSpace}
             selection={
               selectable
                 ? {
@@ -229,14 +230,14 @@ function DrawingCard({
   folder,
   spaceLabel,
   onTrash,
-  onMoveToTeam,
+  onMoveToSpace,
   selection,
 }: {
   drawing: Drawing
   folder?: Folder
   spaceLabel: boolean
   onTrash: () => void
-  onMoveToTeam?: ((item: MoveItem, name: string) => void) | null
+  onMoveToSpace?: ((item: MoveItem, name: string) => void) | null
   selection?: {
     checked: boolean
     selecting: boolean
@@ -292,7 +293,7 @@ function DrawingCard({
         )}
       </div>
       <div className="flex items-center gap-2 px-3 py-2.5">
-        {drawing.space === "team" && (
+        {isSharedSpace(drawing.space) && (
           <CreatorAvatar creator={drawing.creator} />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -324,10 +325,10 @@ function DrawingCard({
         <CardActions
           drawing={drawing}
           onTrash={onTrash}
-          onMoveToTeam={
-            onMoveToTeam && drawing.space === "private"
+          onMoveToSpace={
+            onMoveToSpace && !isSharedSpace(drawing.space)
               ? () =>
-                  onMoveToTeam(
+                  onMoveToSpace(
                     { type: "drawing", id: drawing.id },
                     drawing.name,
                   )
@@ -382,13 +383,14 @@ function CreatorAvatar({ creator }: { creator: Drawing["creator"] }) {
 function CardActions({
   drawing,
   onTrash,
-  onMoveToTeam,
+  onMoveToSpace,
 }: {
   drawing: Drawing
   onTrash: () => void
-  onMoveToTeam?: () => void
+  onMoveToSpace?: () => void
 }) {
   const name = drawing.name
+  const moveLabel = useMoveLabel()
   const starMutation = useToggleStarDrawing()
   const duplicateMutation = useDuplicateDrawing()
   const [renameOpen, setRenameOpen] = useState(false)
@@ -439,12 +441,12 @@ function CardActions({
             <Download className="mr-2 h-4 w-4" />
             {m.drawings_action_export()}
           </DropdownMenuItem>
-          {onMoveToTeam && (
+          {onMoveToSpace && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={onMoveToTeam}>
+              <DropdownMenuItem onClick={onMoveToSpace}>
                 <Users className="mr-2 h-4 w-4" />
-                {m.drawings_action_move_to_team()}
+                {moveLabel}
               </DropdownMenuItem>
             </>
           )}

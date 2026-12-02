@@ -3,10 +3,10 @@
 import { randomBytes, randomUUID } from "node:crypto"
 import { createServerFn } from "@tanstack/react-start"
 import { getRequestHeaders } from "@tanstack/react-start/server"
-import { and, eq, gt, isNull } from "drizzle-orm"
+import { and, eq, gt, inArray, isNull } from "drizzle-orm"
 import z from "zod"
 import { db } from "@/db"
-import { invites, users } from "@/db/schema"
+import { invites, spaceMembers, spaces, TEAM_SPACE, users } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { translateAuthError } from "@/features/auth/api-error"
 import { registerFieldsSchema } from "@/features/auth/schema"
@@ -56,7 +56,7 @@ export const registerWithInvite = createServerFn({ method: "POST" })
       .update(invites)
       .set({ usedAt: new Date() })
       .where(usableInvite(data.token))
-      .returning({ id: invites.id })
+      .returning({ id: invites.id, spaceIds: invites.spaceIds })
     if (!invite) {
       throw new Error(m.auth_invite_error_invalid_link())
     }
@@ -93,11 +93,54 @@ export const registerWithInvite = createServerFn({ method: "POST" })
       .update(invites)
       .set({ usedBy: result.user.id })
       .where(eq(invites.id, invite.id))
+    if (invite.spaceIds)
+      await joinInvitedSpaces(result.user.id, invite.spaceIds)
   })
 
+/**
+ * Swaps the Team membership every new member gets for the invite's spaces.
+ * Spaces deleted since the invite was made are skipped.
+ */
+async function joinInvitedSpaces(userId: string, spaceIds: string[]) {
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(spaceMembers)
+      .where(
+        and(
+          eq(spaceMembers.userId, userId),
+          eq(spaceMembers.spaceId, TEAM_SPACE),
+        ),
+      )
+    const live = spaceIds.length
+      ? await tx
+          .select({ id: spaces.id })
+          .from(spaces)
+          .where(inArray(spaces.id, spaceIds))
+      : []
+    if (live.length > 0)
+      await tx
+        .insert(spaceMembers)
+        .values(live.map((space) => ({ spaceId: space.id, userId })))
+        .onConflictDoNothing()
+  })
+}
+
+/** `spaceIds` null: the invitee joins Team, like any new member. */
 export const createInvite = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
-  .handler(async ({ context }) => {
+  .validator(
+    z.object({ spaceIds: z.array(z.string()).min(1).nullable() }).optional(),
+  )
+  .handler(async ({ data, context }) => {
+    const spaceIds = data?.spaceIds ?? null
+    if (spaceIds) {
+      const found = await db
+        .select({ id: spaces.id })
+        .from(spaces)
+        .where(inArray(spaces.id, spaceIds))
+      if (found.length !== new Set(spaceIds).size)
+        throw new Error("Space not found")
+    }
     const id = randomUUID()
     const token = randomBytes(32).toString("hex")
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
@@ -107,6 +150,7 @@ export const createInvite = createServerFn({ method: "POST" })
       token,
       invitedBy: context.session.user.id,
       expiresAt,
+      spaceIds,
       createdAt: new Date(),
     })
 

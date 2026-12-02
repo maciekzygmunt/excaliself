@@ -106,7 +106,7 @@ test("an anyone-link visit carries no deleted elements or their images", async (
   )
   if (!link) throw new Error("no link")
 
-  const visit = await resolveShareVisit(db, link.token, async () => false)
+  const visit = await resolveShareVisit(db, link.token, async () => "anonymous")
 
   if (visit.status !== "ok") throw new Error(visit.status)
   expect(ids(JSON.parse(visit.drawing.data).elements)).toEqual([
@@ -126,6 +126,7 @@ test("SCENE_INIT leaves out month-old tombstones but keeps recent ones", async (
     displayName: "g",
     image: null,
     canEdit: true,
+    spaces: new Set<string>(),
   })
 
   const init = guest.sent.find((m) => m.type === "SCENE_INIT")
@@ -153,6 +154,7 @@ test("a tab with a pre-delete copy is corrected after a save and reload", async 
     displayName: null,
     image: null,
     canEdit: true,
+    spaces: new Set(["team"]),
   })
 
   const stale = ["recent", "old"].map((id) => ({
@@ -195,6 +197,7 @@ test("a guest with a pre-delete copy gets only recent tombstones back", async ()
     displayName: "g",
     image: null,
     canEdit: true,
+    spaces: new Set<string>(),
   })
 
   const stale = ["recent", "old"].map((id) => ({

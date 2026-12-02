@@ -32,8 +32,11 @@ const ownedByOwner: SceneLoader = async () => ({
 const registryOf = (load: SceneLoader = ownedByOwner) =>
   createRoomRegistry(load, async () => {})
 
+/** Every test member is in Team. */
+const teamMember = (id: string) => ({ id, spaces: new Set(["team"]) })
+
 const liveDrawingsFor = (registry: RoomRegistry, userId: string) =>
-  liveFor(registry, userId).drawings
+  liveFor(registry, teamMember(userId)).drawings
 
 const member = (userId: string, displayName: string) => ({
   userId,
@@ -41,6 +44,7 @@ const member = (userId: string, displayName: string) => ({
   displayName,
   image: null,
   canEdit: true,
+  spaces: new Set(["team"]),
 })
 const guest = (displayName: string) => ({
   userId: null,
@@ -48,6 +52,7 @@ const guest = (displayName: string) => ({
   displayName,
   image: null,
   canEdit: true,
+  spaces: new Set<string>(),
 })
 
 test("a room with someone else in it becomes one badge", async () => {
@@ -179,7 +184,7 @@ test("two members who share a name are two people", async () => {
   expect(badge.participants).toHaveLength(2)
 })
 
-test("the Team count is people across all Team rooms, once each, minus the caller", async () => {
+test("a space's count is people across its rooms, once each, minus the caller", async () => {
   const registry = registryOf(async (roomId) => ({
     elements: [],
     access: {
@@ -196,9 +201,11 @@ test("the Team count is people across all Team rooms, once each, minus the calle
   await joinRoom(registry, "t2", fakePeer("p6"), member(OWNER, "Owner"))
   await joinRoom(registry, "private", fakePeer("p7"), member("u:cy", "Cy"))
 
-  expect(liveFor(registry, OWNER).teamCount).toBe(3)
+  expect(liveFor(registry, teamMember(OWNER)).spaceCounts).toEqual({ team: 3 })
   // Owner, Bob and the guest; not Ada's own tabs.
-  expect(liveFor(registry, "u:ada").teamCount).toBe(3)
+  expect(liveFor(registry, teamMember("u:ada")).spaceCounts).toEqual({
+    team: 3,
+  })
 })
 
 test("the stack caps at four avatars while the count stays true", async () => {

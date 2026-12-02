@@ -10,6 +10,12 @@ import {
 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
+import { SpaceChoice } from "@/components/space-choice"
+import {
+  sharedSpaceName,
+  useMoveLabel,
+  useSharedSpaces,
+} from "@/components/space-label"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -27,10 +33,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { currentUserQueryOptions } from "@/features/account/queries"
 import {
   useBulkMoveToFolder,
-  useBulkMoveToTeam,
+  useBulkMoveToSpace,
   useBulkStar,
   useBulkTrash,
 } from "@/features/drawings/bulk-mutations"
@@ -38,6 +43,7 @@ import { exportDrawings } from "@/features/drawings/export"
 import type { Drawing } from "@/features/drawings/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { folderPaths } from "@/features/folders/subtree"
+import { PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 
@@ -64,16 +70,18 @@ export function SelectionBar({
   const space = selected.every((d) => d.space === selected[0]?.space)
     ? selected[0]?.space
     : undefined
-  const { data: teamEnabled = false } = useQuery({
-    ...currentUserQueryOptions(),
-    select: (user) => user.teamEnabled,
-  })
+  const sharedSpaces = useSharedSpaces()
+  const moveLabel = useMoveLabel()
 
   const star = useBulkStar()
   const moveToFolder = useBulkMoveToFolder()
-  const moveToTeam = useBulkMoveToTeam()
+  const moveToSpace = useBulkMoveToSpace()
   const trash = useBulkTrash()
-  const [confirmTeam, setConfirmTeam] = useState(false)
+  const [confirmMove, setConfirmMove] = useState(false)
+  // The target; the dialog asks when there is more than one shared space.
+  const [moveTarget, setMoveTarget] = useState<string | null>(null)
+  const target = sharedSpaces.find((shared) => shared.id === moveTarget)
+  const targetName = target ? sharedSpaceName(target) : ""
   const [exporting, setExporting] = useState(false)
 
   const allStarred = selected.every((d) => d.starred)
@@ -164,10 +172,15 @@ export function SelectionBar({
             />
           )}
 
-          {teamEnabled && space === "private" && (
+          {sharedSpaces.length > 0 && space === PRIVATE_SPACE && (
             <BarButton
-              label={m.drawings_action_move_to_team()}
-              onClick={() => setConfirmTeam(true)}
+              label={moveLabel}
+              onClick={() => {
+                setMoveTarget(
+                  sharedSpaces.length === 1 ? sharedSpaces[0].id : null,
+                )
+                setConfirmMove(true)
+              }}
             >
               <Users />
             </BarButton>
@@ -192,27 +205,47 @@ export function SelectionBar({
             <Trash2 />
           </BarButton>
 
-          <AlertDialog open={confirmTeam} onOpenChange={setConfirmTeam}>
+          <AlertDialog open={confirmMove} onOpenChange={setConfirmMove}>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>
-                  {m.gallery_selection_team_title({ count })}
+                  {target
+                    ? m.gallery_selection_team_title({
+                        count,
+                        space: targetName,
+                      })
+                    : m.gallery_selection_pick_title({ count })}
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  {m.gallery_selection_team_description()}
+                  {target
+                    ? m.gallery_selection_team_description({
+                        space: targetName,
+                      })
+                    : m.move_pick_description()}
                 </AlertDialogDescription>
               </AlertDialogHeader>
+              {sharedSpaces.length > 1 && (
+                <SpaceChoice
+                  spaces={sharedSpaces}
+                  value={moveTarget}
+                  onChange={setMoveTarget}
+                />
+              )}
               <AlertDialogFooter>
                 <AlertDialogCancel>{m.gallery_cancel()}</AlertDialogCancel>
                 <Button
                   variant="primary"
+                  disabled={!target}
                   onClick={() => {
-                    moveToTeam.mutate({ data: ids })
-                    setConfirmTeam(false)
+                    if (!target) return
+                    moveToSpace.mutate({ data: { ids, space: target.id } })
+                    setConfirmMove(false)
                     onClear()
                   }}
                 >
-                  {m.drawings_action_move_to_team()}
+                  {target
+                    ? m.move_confirm({ space: targetName })
+                    : m.move_confirm_unpicked()}
                 </Button>
               </AlertDialogFooter>
             </AlertDialogContent>

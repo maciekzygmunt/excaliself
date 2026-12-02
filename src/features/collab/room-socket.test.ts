@@ -41,6 +41,7 @@ const admitted: RoomJoin = {
     displayName: "Ada",
     image: null,
     canEdit: true,
+    spaces: new Set(["team"]),
   },
 }
 const refused: RoomJoin = { status: "refused" }

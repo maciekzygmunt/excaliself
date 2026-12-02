@@ -12,7 +12,7 @@ import type { Drawing } from "@/features/drawings/queries"
 import { DrawingGallery } from "./DrawingGallery"
 
 vi.mock("@/features/collab/server", () => ({
-  getLiveDrawings: vi.fn(async () => ({ drawings: [], teamCount: 0 })),
+  getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
 }))
 vi.mock("@/features/drawings/server", () => ({
   getDrawingScene: vi.fn(async () => "{}"),
@@ -25,10 +25,10 @@ vi.mock("@/features/drawings/bulk-server", () => ({
   restoreDrawings: vi.fn(),
   setDrawingsStarred: vi.fn(),
   moveDrawingsToFolder: vi.fn(),
-  moveDrawingsToTeam: vi.fn(),
+  moveDrawingsToSpace: vi.fn(),
 }))
 vi.mock("@/features/account/server", () => ({
-  getCurrentUser: vi.fn(async () => ({ teamEnabled: false })),
+  getCurrentUser: vi.fn(async () => ({ sharedSpaces: [], inTeam: false })),
 }))
 vi.mock("@/features/shares/server", () => ({}))
 vi.mock("@/features/folders/server", () => ({

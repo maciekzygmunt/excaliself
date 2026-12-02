@@ -16,15 +16,17 @@ import {
   TeamEmpty,
 } from "@/components/drawing-gallery/GalleryEmpty"
 import { IllustratedEmptyState } from "@/components/illustrated-empty-state"
+import { useSpaceInfo } from "@/components/space-label"
 import { useTrashDrawing } from "@/features/drawings/mutations"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
 import type { Folder } from "@/features/folders/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { inBrowsedSpace, useBrowsedSpace } from "@/features/spaces/browse"
+import { isSharedSpace } from "@/features/spaces/space-ids"
 import { useDocumentTitle } from "@/lib/document-title"
 import { m } from "@/paraglide/messages"
 import { useCreateDialog } from "./CreateDialog"
-import { useMoveToTeamDialog } from "./MoveToTeamDialog"
+import { useMoveToSpaceDialog } from "./MoveToSpaceDialog"
 
 // The browse surface: every drawing of the browsed space, in Home's card
 // language, under the toolbar (on-page search, folder chips, sort — spec §5.2).
@@ -43,7 +45,8 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
   )
   const { openCreateDrawingDialog } = useCreateDialog()
   const trashDrawing = useTrashDrawing()
-  const { requestMoveToTeam } = useMoveToTeamDialog()
+  const { requestMoveToSpace } = useMoveToSpaceDialog()
+  const spaceInfo = useSpaceInfo()
   useDocumentTitle(m.sidebar_all_drawings(), { chrome: true })
 
   const [query, setQuery] = useState("")
@@ -106,7 +109,7 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
           spaceLabels={searchesBothSpaces}
           loadingLabel={m.gallery_loading()}
           onTrash={trashDrawing}
-          onMoveToTeam={requestMoveToTeam}
+          onMoveToSpace={requestMoveToSpace}
           selectable
           empty={
             hasAnyDrawings ? (
@@ -118,8 +121,11 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
                   openCreateDrawingDialog({ id: folder.id, name: folder.name })
                 }
               />
-            ) : space === "team" ? (
-              <TeamEmpty onCreate={openCreateDrawingDialog} />
+            ) : space && isSharedSpace(space) ? (
+              <TeamEmpty
+                space={spaceInfo(space).label}
+                onCreate={openCreateDrawingDialog}
+              />
             ) : (
               <IllustratedEmptyState
                 isAdmin={isAdmin}

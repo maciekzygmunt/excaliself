@@ -127,9 +127,9 @@ client still works, but you can't open the app.
 - `export_drawing` exports a drawing as a PNG or SVG image, for example to put
   it in your documentation. `export_scene` exports it as an `.excalidraw`
   file. See [Export a drawing](#export-a-drawing).
-- `create_drawing` makes a new drawing in your private space or in Team,
-  optionally in a folder. Use Team library items on their own or combine them
-  with shapes, arrows, and a Mermaid flowchart.
+- `create_drawing` makes a new drawing in your private space or in a
+  [shared space](/docs/team-space/) you are in, optionally in a folder. Use
+  Team library items on their own or combine them with shapes, arrows, and a Mermaid flowchart.
   Mermaid `style` lines color the nodes (`fill` and `stroke`, as hex or named colors).
 - `import_scene` makes a new drawing from a `.excalidraw` file, as
   Excalidraw's **Save to file** writes it, with its images. It takes an
@@ -137,7 +137,8 @@ client still works, but you can't open the app.
   be up to 4 MB. The server refuses a scene that Excalidraw can't open, and
   tells the client why. Images that the file does not carry show as
   placeholders.
-- `list_library_items` lists the items in your [Team library](/docs/team-library/):
+- `list_library_items` lists the items in your [Team library](/docs/team-library/),
+  if you are in Team:
   each item's ID, name, element types, a text sample, and size. To place copies,
   pass `libraryItems: [{ id, x, y }]` to `create_drawing` or `edit_drawing`.
   `x` and `y` set the top-left corner of each copy. Items with images can't
@@ -146,10 +147,10 @@ client still works, but you can't open the app.
   arrows to add, change, or remove. Nothing changes until you click **Apply**.
   See [Change a drawing](#change-a-drawing). `get_drawing_edit` tells the
   client whether you applied it.
-- `create_folder` makes a folder in your private space or in Team, optionally
-  inside another folder.
+- `create_folder` makes a folder in your private space or in a shared space
+  you are in, optionally inside another folder.
 - `move_drawing` moves a drawing into a folder, or to the top of its space. A
-  drawing cannot move between your private space and Team.
+  drawing cannot move to another space.
 - `trash_drawing` and `trash_folder` move a drawing, or a folder with
   everything in it, to the trash. `restore_drawing` and `restore_folder` take
   them out again.

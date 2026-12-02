@@ -8,7 +8,15 @@ const { getSession, resolveShareForRoom } = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession } } }))
 vi.mock("@/features/shares/store", () => ({ resolveShareForRoom }))
 
-const db = {} as Parameters<typeof resolveRoomForToken>[0]
+// The signed-in member's spaces.
+let spaces = ["team"]
+const db = {
+  select: () => ({
+    from: () => ({
+      where: async () => spaces.map((spaceId) => ({ spaceId })),
+    }),
+  }),
+} as unknown as Parameters<typeof resolveRoomForToken>[0]
 const drawing = {
   id: "drawing-1",
   space: "private",
@@ -26,6 +34,7 @@ const resolve = () => resolveRoomForToken(db, "token", new Headers())
 
 beforeEach(() => {
   vi.clearAllMocks()
+  spaces = ["team"]
   getSession.mockResolvedValue(null)
   resolveShareForRoom.mockResolvedValue({
     audience: "anyone",
@@ -46,6 +55,7 @@ test("a member joins the drawing's room under their session name", async () => {
       displayName: "Ada Lovelace",
       image: "https://idp.example/ada.png",
       canEdit: true,
+      spaces: new Set(["team"]),
     },
   })
 })
@@ -60,6 +70,7 @@ test("a guest joins an anyone link with no identity of its own", async () => {
       displayName: null,
       image: null,
       canEdit: true,
+      spaces: new Set(),
     },
   })
 })
@@ -93,6 +104,18 @@ test("a members-only link refuses a guest", async () => {
     permission: "edit",
     drawing,
   })
+
+  expect(await resolve()).toEqual({ status: "refused" })
+})
+
+test("a members-only link refuses a member outside Team", async () => {
+  resolveShareForRoom.mockResolvedValue({
+    audience: "members",
+    permission: "edit",
+    drawing,
+  })
+  getSession.mockResolvedValue({ user: ada, session: { id: "session-ada" } })
+  spaces = ["acme"]
 
   expect(await resolve()).toEqual({ status: "refused" })
 })

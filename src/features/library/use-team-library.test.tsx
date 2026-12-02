@@ -48,7 +48,7 @@ test("an install waits for the team library, so showing it can't replace the ins
   const updateLibrary = vi.fn()
   const excalidrawAPI = { updateLibrary } as unknown as ExcalidrawImperativeAPI
   const queryClient = new QueryClient()
-  renderHook(() => useTeamLibrary(excalidrawAPI), {
+  renderHook(() => useTeamLibrary(excalidrawAPI, true), {
     wrapper: ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),

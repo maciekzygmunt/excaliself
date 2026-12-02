@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Check, Copy, Link2, RefreshCw, Users } from "lucide-react"
 import { useState } from "react"
+import { useSpaceInfo } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -24,6 +25,7 @@ import {
   useStopSharing,
 } from "@/features/shares/mutations"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
+import { isSharedSpace, type Space } from "@/features/spaces/space-ids"
 import { useCopy } from "@/hooks/use-copy"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
@@ -114,8 +116,8 @@ function LinkRow({ url }: { url: string }) {
   )
 }
 
-/** Team drawings only: every member already has access, so this just copies. */
-function MemberLinkRow({ url }: { url: string }) {
+/** Shared spaces only: the space's members already have access, so this just copies. */
+function MemberLinkRow({ url, space }: { url: string; space: string }) {
   const { copied, copy } = useCopy()
   return (
     <div className="flex items-center gap-3 rounded-lg border border-border/60 p-3">
@@ -125,7 +127,7 @@ function MemberLinkRow({ url }: { url: string }) {
           {m.share_members_have_access()}
         </span>
         <span className="text-xs text-muted-foreground">
-          {m.share_members_find_in_team()}
+          {m.share_members_find_in_team({ space })}
         </span>
       </span>
       <Button
@@ -202,8 +204,8 @@ function AudienceCards({
 
 type Props = {
   drawingId: string
-  /** A Team drawing takes only a guest link: members already have access. */
-  isTeam: boolean
+  /** The drawing's space. A shared space's drawing takes only a guest link. */
+  space: Space
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Flushes autosave; once shared, the server refuses classic writes. */
@@ -212,7 +214,7 @@ type Props = {
 
 export function ShareDialog({
   drawingId,
-  isTeam,
+  space,
   open,
   onOpenChange,
   onBeforeCreate,
@@ -221,6 +223,8 @@ export function ShareDialog({
   const createMutation = useCreateShare(drawingId, {
     beforeCreate: onBeforeCreate,
   })
+  const isTeam = isSharedSpace(space)
+  const spaceLabel = useSpaceInfo()(space).label
   const stopMutation = useStopSharing(drawingId, { isTeam })
   const regenerateMutation = useRegenerateShare(drawingId)
   const audienceMutation = useSetShareAudience(drawingId)
@@ -321,6 +325,7 @@ export function ShareDialog({
           {isTeam && (
             <MemberLinkRow
               url={`${window.location.origin}/draw/${drawingId}`}
+              space={spaceLabel}
             />
           )}
         </div>

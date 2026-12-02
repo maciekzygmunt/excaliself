@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm"
 import { beforeAll, expect, test } from "vitest"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
-import { drawings, users } from "@/db/schema"
+import { drawings, spaceMembers, users } from "@/db/schema"
 import { hardDeleteUser } from "@/features/admin/delete-user"
 import { MAX_COMMENT_LENGTH } from "./limits"
 import {
@@ -24,6 +24,9 @@ let db: Db
 beforeAll(async () => {
   db = await createPreviewDb()
   await db.insert(users).values([ada, bo])
+  await db
+    .insert(spaceMembers)
+    .values([ada, bo].map(({ id }) => ({ spaceId: "team", userId: id })))
   await db.insert(drawings).values([
     { id: "team", name: "Team", space: "team", createdBy: ada.id },
     { id: "adas", name: "Ada's", space: "private", createdBy: ada.id },
@@ -152,6 +155,7 @@ test("bodies are trimmed and limited", async () => {
 test("a deleted member's Team comments stay, with no author", async () => {
   const carl = { id: "carl", email: "carl@example.com", name: "Carl" }
   await db.insert(users).values(carl)
+  await db.insert(spaceMembers).values({ spaceId: "team", userId: carl.id })
   const thread = await start(carl.id, "team")
   await hardDeleteUser(db, carl.id)
 

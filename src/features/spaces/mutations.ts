@@ -8,39 +8,42 @@ import { foldersQueryOptions } from "@/features/folders/queries"
 import { collectFolderSubtreeIds } from "@/features/folders/subtree"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { m } from "@/paraglide/messages"
-import type { MoveItem } from "./move-to-team"
-import { moveToTeam } from "./server"
+import type { MoveItem } from "./move-to-space"
+import { moveToSpace } from "./server"
+import { cachedSpaceName } from "./space-name"
 
 type MoveVars = {
   item: MoveItem
+  /** A shared space the member is in. */
+  space: string
   folderId: string | null
   /** Flushes the open canvas's last solo save, as share creation does. */
   beforeMove?: () => Promise<void>
 }
 
-/** Private → Team, after the confirm. */
-export function useMoveToTeam() {
+/** Private → a shared space, after the confirm. */
+export function useMoveToSpace() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ item, folderId, beforeMove }: MoveVars) => {
+    mutationFn: async ({ item, space, folderId, beforeMove }: MoveVars) => {
       await beforeMove?.()
-      return moveToTeam({ data: { item, folderId } })
+      return moveToSpace({ data: { item, space, folderId } })
     },
-    onSuccess: (drawingIds, { item, folderId }) => {
+    onSuccess: (drawingIds, { item, space, folderId }) => {
       const moved = new Set(drawingIds)
       // The open canvas reads its space from here, so it joins the Room by
       // id before the share refetch below can drop its link.
       for (const id of drawingIds)
         queryClient.setQueryData(
           drawingQueryOptions(id).queryKey,
-          (drawing) => drawing && { ...drawing, space: "team" as const },
+          (drawing) => drawing && { ...drawing, space },
         )
       queryClient.setQueryData(drawingsQueryOptions().queryKey, (list) =>
         list?.map((drawing) =>
           moved.has(drawing.id)
             ? {
                 ...drawing,
-                space: "team" as const,
+                space,
                 folderId: drawing.id === item.id ? folderId : drawing.folderId,
               }
             : drawing,
@@ -53,7 +56,7 @@ export function useMoveToTeam() {
           subtree.has(folder.id)
             ? {
                 ...folder,
-                space: "team" as const,
+                space,
                 parentId: folder.id === item.id ? folderId : folder.parentId,
               }
             : folder,
@@ -69,8 +72,11 @@ export function useMoveToTeam() {
         exact: true,
       })
       void queryClient.invalidateQueries(foldersQueryOptions())
-      toast(m.spaces_moved())
+      toast(m.spaces_moved({ space: cachedSpaceName(queryClient, space) }))
     },
-    onError: () => toast.error(m.spaces_move_failed()),
+    onError: (_error, { space }) =>
+      toast.error(
+        m.spaces_move_failed({ space: cachedSpaceName(queryClient, space) }),
+      ),
   })
 }

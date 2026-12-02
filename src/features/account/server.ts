@@ -15,18 +15,20 @@ import {
 import { isLastAdmin } from "@/features/admin/roles"
 import { endRooms, rooms } from "@/features/collab/room-registry"
 import { evictUser } from "@/features/collab/room-session"
-import { isTeamEnabled } from "@/features/spaces/team-enabled"
+import { isTeamMember } from "@/features/spaces/access"
+import { sharedSpacesOf } from "@/features/spaces/shared-spaces"
 import { auth } from "@/lib/auth"
 import { authMiddleware } from "@/middleware/auth"
 import { compareSessions } from "./sessions"
 
-// The caller's users row, plus teamEnabled, the instance-wide gate on every
-// Team UI element. hasPassword is false for members who only use SSO.
+// The caller's users row, plus sharedSpaces, the shared spaces the UI shows
+// (none: no space switch), and inTeam, which gates the team library.
+// hasPassword is false for members who only use SSO.
 export const getCurrentUser = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
     const userId = context.session.user.id
-    const [[user], [password], teamEnabled] = await Promise.all([
+    const [[user], [password], sharedSpaces, inTeam] = await Promise.all([
       db
         .select({
           id: users.id,
@@ -46,10 +48,16 @@ export const getCurrentUser = createServerFn({ method: "GET" })
             eq(accounts.providerId, "credential"),
           ),
         ),
-      isTeamEnabled(db),
+      sharedSpacesOf(db, userId),
+      isTeamMember(db, userId),
     ])
     if (!user) throw new Error("User not found")
-    return { ...user, hasPassword: password !== undefined, teamEnabled }
+    return {
+      ...user,
+      hasPassword: password !== undefined,
+      sharedSpaces,
+      inTeam,
+    }
   })
 
 export type ChangeEmailResult =

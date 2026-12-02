@@ -212,7 +212,7 @@ test("createShareLink refuses a members link on a Team drawing, without insertin
 
   await expect(
     createShareLink(db, "user-2", "d1", "members", "edit"),
-  ).rejects.toThrow("Team drawings take only guest links")
+  ).rejects.toThrow("Shared drawings take only guest links")
   expect(calls.map((call) => call.kind)).toEqual(["select"])
 })
 
@@ -295,7 +295,7 @@ test("setShareLinkAudience refuses members on a Team drawing, without updating",
 
   await expect(
     setShareLinkAudience(db, "user-2", "d1", "members"),
-  ).rejects.toThrow("Team drawings take only guest links")
+  ).rejects.toThrow("Shared drawings take only guest links")
   expect(calls.map((call) => call.kind)).toEqual(["select"])
 })
 
@@ -341,7 +341,7 @@ test("visit with an unknown token serves the bare dead arm and nothing else", as
   const { db } = fakeDb({ shareRows: [] })
 
   await expect(
-    resolveShareVisit(db, "no-such-token", async () => true),
+    resolveShareVisit(db, "no-such-token", async () => "team" as const),
   ).resolves.toEqual({ status: "dead" })
 })
 
@@ -349,7 +349,7 @@ test("visit with a members link a move to Team dropped sends a signed-in member 
   const { db, calls } = fakeDb({ redirectRows: [{ drawingId: "d1" }] })
 
   await expect(
-    resolveShareVisit(db, "moved-token", async () => true),
+    resolveShareVisit(db, "moved-token", async () => "team" as const),
   ).resolves.toEqual({ status: "moved", drawingId: "d1" })
   const read = calls[1] as Extract<Call, { kind: "select" }>
   expect(read.table).toBe(shareRedirects)
@@ -360,7 +360,7 @@ test("visit with a dropped members link and no session serves the bare dead arm"
   const { db } = fakeDb({ redirectRows: [{ drawingId: "d1" }] })
 
   await expect(
-    resolveShareVisit(db, "moved-token", async () => false),
+    resolveShareVisit(db, "moved-token", async () => "anonymous" as const),
   ).resolves.toEqual({ status: "dead" })
 })
 
@@ -372,7 +372,7 @@ test("visit to a trashed drawing serves the identical dead arm, session or not",
   const { db } = fakeDb({ shareRows: [trashed] })
 
   await expect(
-    resolveShareVisit(db, "live-token", async () => true),
+    resolveShareVisit(db, "live-token", async () => "team" as const),
   ).resolves.toEqual({ status: "dead" })
 })
 
@@ -380,7 +380,7 @@ test("members link without a session serves the sign-in arm with the name only",
   const { db } = fakeDb({ shareRows: [RESOLVED] })
 
   await expect(
-    resolveShareVisit(db, "live-token", async () => false),
+    resolveShareVisit(db, "live-token", async () => "anonymous" as const),
   ).resolves.toEqual({ status: "signin", drawingName: "Wireframe" })
 })
 
@@ -393,7 +393,7 @@ test("members link with a session opens with the drawing and its files", async (
   const { db } = fakeDb({ shareRows: [RESOLVED], fileRows: [row] })
 
   await expect(
-    resolveShareVisit(db, "live-token", async () => true),
+    resolveShareVisit(db, "live-token", async () => "team" as const),
   ).resolves.toEqual({
     status: "ok",
     audience: "members",

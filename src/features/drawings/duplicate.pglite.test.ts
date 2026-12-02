@@ -4,7 +4,13 @@ import { beforeAll, expect, test } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
-import { drawingFiles, drawings, folders, users } from "@/db/schema"
+import {
+  drawingFiles,
+  drawings,
+  folders,
+  spaceMembers,
+  users,
+} from "@/db/schema"
 import { copyDrawing, copyName } from "./duplicate"
 import { MAX_NAME_LENGTH } from "./list-columns"
 
@@ -14,6 +20,7 @@ let db: Db
 beforeAll(async () => {
   db = await createPreviewDb()
   await db.insert(users).values(member)
+  await db.insert(spaceMembers).values({ spaceId: "team", userId: member.id })
   await db.insert(folders).values({
     id: "team-folder",
     name: "Folder",

@@ -1,10 +1,16 @@
 import type { SQL } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { expect, test } from "vitest"
-import { drawings, folders, shareRedirects, shares } from "@/db/schema"
+import {
+  drawings,
+  folders,
+  shareRedirects,
+  shares,
+  spaceMembers,
+} from "@/db/schema"
 import { inPrivateSpaceOf } from "./access"
 import { expectCondition } from "./expect-condition"
-import { moveToTeam } from "./move-to-team"
+import { moveToSpace } from "./move-to-space"
 
 type Row = Record<string, unknown>
 type Write =
@@ -15,12 +21,14 @@ const toSql = (where: SQL) => new PgDialect().sqlToQuery(where)
 
 /**
  * Each select on a table returns the next of `selects[table]`: what the
- * database would match; a delete returns `deleted`. Writes and inserts are
- * recorded, and so are locks with the number of reads before them.
+ * database would match; a delete returns `deleted`. The caller is in Team
+ * unless `inSpace` is false; that check is not recorded as a read. Writes and
+ * inserts are recorded, and so are locks with the number of reads before them.
  */
 function fakeDb(
   selects: { folders?: Row[][]; drawings?: Row[][] },
   deleted: Row[] = [],
+  inSpace = true,
 ) {
   const queues = new Map<unknown, Row[][]>([
     [folders, [...(selects.folders ?? [])]],
@@ -38,6 +46,8 @@ function fakeDb(
     select: () => ({
       from: (table: unknown) => ({
         where: (where: SQL) => {
+          if (table === spaceMembers)
+            return Promise.resolve(inSpace ? [{ spaceId: "team" }] : [])
           reads.push({ table, where })
           return Promise.resolve(queues.get(table)?.shift() ?? [])
         },
@@ -66,7 +76,7 @@ function fakeDb(
   }
   const db = {
     transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(tx),
-  } as unknown as Parameters<typeof moveToTeam>[0]
+  } as unknown as Parameters<typeof moveToSpace>[0]
   return { db, reads, writes, inserts, locks }
 }
 
@@ -92,10 +102,11 @@ test("a folder moves to Team with its whole subtree, trashed rows included", asy
     drawings: [[{ id: "d1" }, { id: "d2" }, { id: "d3" }]],
   })
 
-  const moved = await moveToTeam(
+  const moved = await moveToSpace(
     db,
     "user-1",
     { type: "folder", id: "f1" },
+    "team",
     null,
   )
 
@@ -131,7 +142,7 @@ test("the folder tree is locked before the first read: alone to move a folder, s
       drawings: [[{ id: "d1" }]],
     })
 
-    await moveToTeam(db, "user-1", item, "team-folder")
+    await moveToSpace(db, "user-1", item, "team", "team-folder")
 
     expect(locks).toEqual([
       { sql: expect.stringContaining(lock), readsBefore: 0 },
@@ -145,7 +156,13 @@ test("the moved folder lands under the Team target", async () => {
     drawings: [[]],
   })
 
-  await moveToTeam(db, "user-1", { type: "folder", id: "f1" }, "team-folder")
+  await moveToSpace(
+    db,
+    "user-1",
+    { type: "folder", id: "f1" },
+    "team",
+    "team-folder",
+  )
 
   expect(writes).toContainEqual(
     expect.objectContaining({
@@ -162,10 +179,11 @@ test("the moved folder lands under the Team target", async () => {
 test("a drawing moves to Team root and returns its own id", async () => {
   const { db, reads, writes } = fakeDb({ drawings: [[{ id: "d1" }]] })
 
-  const moved = await moveToTeam(
+  const moved = await moveToSpace(
     db,
     "user-1",
     { type: "drawing", id: "d1" },
+    "team",
     null,
   )
 
@@ -186,7 +204,7 @@ test("members links on the moved drawings become redirects; anyone links are kep
     [membersLink],
   )
 
-  await moveToTeam(db, "user-1", { type: "folder", id: "f1" }, null)
+  await moveToSpace(db, "user-1", { type: "folder", id: "f1" }, "team", null)
 
   const deletes = writes.filter((write) => write.kind === "delete")
   expect(deletes).toHaveLength(1)
@@ -201,7 +219,7 @@ test("members links on the moved drawings become redirects; anyone links are kep
 test("no members link, no redirect", async () => {
   const { db, inserts } = fakeDb({ drawings: [[{ id: "d1" }]] })
 
-  await moveToTeam(db, "user-1", { type: "drawing", id: "d1" }, null)
+  await moveToSpace(db, "user-1", { type: "drawing", id: "d1" }, "team", null)
 
   expect(inserts).toEqual([])
 })
@@ -214,7 +232,7 @@ test("a Team item or someone else's item is refused, and nothing is written", as
   ] as const) {
     const { db, writes } = fakeDb({ folders: [privateFolders] })
 
-    await expect(moveToTeam(db, "user-1", item, null)).rejects.toThrow(
+    await expect(moveToSpace(db, "user-1", item, "team", null)).rejects.toThrow(
       "not found",
     )
     expect(writes).toEqual([])
@@ -225,7 +243,7 @@ test("a trashed folder is refused", async () => {
   const { db, writes } = fakeDb({ folders: [privateFolders] })
 
   await expect(
-    moveToTeam(db, "user-1", { type: "folder", id: "f2" }, null),
+    moveToSpace(db, "user-1", { type: "folder", id: "f2" }, "team", null),
   ).rejects.toThrow("Folder not found")
   expect(writes).toEqual([])
 })
@@ -234,10 +252,34 @@ test("a target that is not a live Team folder is refused", async () => {
   const { db, reads, writes } = fakeDb({ folders: [[]] })
 
   await expect(
-    moveToTeam(db, "user-1", { type: "drawing", id: "d1" }, "private-folder"),
+    moveToSpace(
+      db,
+      "user-1",
+      { type: "drawing", id: "d1" },
+      "team",
+      "private-folder",
+    ),
   ).rejects.toThrow("Folder not found")
   expect(writes).toEqual([])
   const { sql, params } = toSql(reads[0].where)
   expect(sql).toContain(`"folders"."space" = `)
   expect(params).toContain("team")
+})
+
+test("a space the caller is not in is refused, and nothing is written", async () => {
+  const { db, writes } = fakeDb({ drawings: [[{ id: "d1" }]] }, [], false)
+
+  await expect(
+    moveToSpace(db, "user-1", { type: "drawing", id: "d1" }, "team", null),
+  ).rejects.toThrow("Space not found")
+  expect(writes).toEqual([])
+})
+
+test("a move into Private is refused", async () => {
+  const { db, writes } = fakeDb({ drawings: [[{ id: "d1" }]] })
+
+  await expect(
+    moveToSpace(db, "user-1", { type: "drawing", id: "d1" }, "private", null),
+  ).rejects.toThrow("Space not found")
+  expect(writes).toEqual([])
 })

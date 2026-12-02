@@ -42,7 +42,10 @@ function fakeDb(options: {
               return Promise.resolve(
                 (options.storedFileIds ?? []).map((fileId) => ({ fileId })),
               )
-            return Promise.resolve(options.target ? [options.target] : [])
+            // A target with no space is Private.
+            return Promise.resolve(
+              options.target ? [{ space: "private", ...options.target }] : [],
+            )
           },
         }
         return chain
@@ -249,7 +252,7 @@ test("a stored file the scene still uses is kept, even if the payload lacks it",
 
 // Spec §5.5's single-writer invariant has to survive another tab of the
 // owner's minting a link between the gate and the write.
-test("a share or a move to Team between the gate and the write still refuses the save", async () => {
+test("a share or a move to a shared space between the gate and the write still refuses the save", async () => {
   const { db, calls } = fakeDb({
     target: { id: "d1", shareId: null },
     updateHits: false,

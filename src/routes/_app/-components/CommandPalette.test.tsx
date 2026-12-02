@@ -30,7 +30,7 @@ vi.mock("@/features/folders/server", () => ({
   getFolders: vi.fn(),
 }))
 
-// The current user only matters here for teamEnabled.
+// The current user only matters here for its shared spaces.
 vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 
 const openCreateDrawingDialog = vi.fn()
@@ -109,7 +109,8 @@ function makeClient({
     role: "user",
     image: null,
     hasPassword: true,
-    teamEnabled,
+    sharedSpaces: teamEnabled ? [{ id: "team", name: null }] : [],
+    inTeam: teamEnabled,
   })
   return client
 }

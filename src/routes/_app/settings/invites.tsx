@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { pendingInvitesQueryOptions } from "@/features/invites/queries"
+import { adminSpacesQueryOptions } from "@/features/spaces/admin-queries"
 import { useDocumentTitle } from "@/lib/document-title"
 import { adminMiddleware } from "@/middleware/admin"
 import { m } from "@/paraglide/messages"
@@ -12,7 +13,10 @@ export const Route = createFileRoute("/_app/settings/invites")({
     middleware: [adminMiddleware],
   },
   loader: async ({ context }) => {
-    await context.queryClient.ensureQueryData(pendingInvitesQueryOptions())
+    await Promise.all([
+      context.queryClient.ensureQueryData(pendingInvitesQueryOptions()),
+      context.queryClient.ensureQueryData(adminSpacesQueryOptions()),
+    ])
   },
   component: InvitesPage,
 })

@@ -1,10 +1,11 @@
 import { FileUp } from "lucide-react"
 import { useFileDropTarget } from "@/features/drawings/file-drop"
 import { useImportDrawingFiles } from "@/features/drawings/import-files"
+import { PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 
-const PRIVATE_ROOT = { folderId: null, space: "private" } as const
+const PRIVATE_ROOT = { folderId: null, space: PRIVATE_SPACE }
 
 // Files dropped or chosen here land at the root of Private. Home, folder
 // pages and the sidebar take drops into other targets.

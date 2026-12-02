@@ -1,9 +1,10 @@
 // Token → room, with the same access checks as the share page.
 
 import type { Db } from "@/db"
+import { TEAM_SPACE } from "@/db/schema"
 import { resolveShareAccess } from "@/features/shares/access"
 import { resolveShareForRoom } from "@/features/shares/store"
-import { canAccess } from "@/features/spaces/access"
+import { canAccess, memberSpaces } from "@/features/spaces/access"
 import { auth } from "@/lib/auth"
 import { memberDisplayName } from "./identity"
 import type { ParticipantIdentity } from "./room-session"
@@ -23,7 +24,12 @@ export async function resolveRoomForToken(
     auth.api.getSession({ headers }),
   ])
   const user = session?.user ?? null
-  const access = resolveShareAccess({ share, hasSession: user !== null })
+  const spaces = user ? await memberSpaces(db, user.id) : new Set<string>()
+  const access = resolveShareAccess({
+    share,
+    viewer:
+      user === null ? "anonymous" : spaces.has(TEAM_SPACE) ? "team" : "other",
+  })
   if (access !== "ok" || !share) return { status: "refused" }
 
   return {
@@ -38,7 +44,8 @@ export async function resolveRoomForToken(
       // A member who can open the drawing (its creator) edits on any link.
       canEdit:
         share.permission === "edit" ||
-        (user !== null && canAccess(share.drawing, user.id)),
+        (user !== null && canAccess(share.drawing, { id: user.id, spaces })),
+      spaces,
     },
   }
 }

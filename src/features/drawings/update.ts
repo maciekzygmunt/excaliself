@@ -32,7 +32,9 @@ export async function updateDrawingFields(
           eq(drawings.id, id),
           accessibleTo(drawings, userId),
           isNull(drawings.deletedAt),
-          targetSpace && eq(drawings.space, targetSpace),
+          targetSpace === undefined
+            ? undefined
+            : eq(drawings.space, targetSpace),
         ),
       )
       .returning({ id: drawings.id })

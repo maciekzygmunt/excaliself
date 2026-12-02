@@ -1,47 +1,49 @@
 "use server"
 
 import { createServerFn } from "@tanstack/react-start"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, ne } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { drawings } from "@/db/schema"
+import { drawings, PRIVATE_SPACE } from "@/db/schema"
 import { rooms } from "@/features/collab/room-registry"
-import { moveRoomToTeam } from "@/features/collab/room-session"
+import { moveRoomToSpace } from "@/features/collab/room-session"
 import { authMiddleware } from "@/middleware/auth"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import { accessibleTo } from "./access"
-import { moveToTeam as moveToTeamEngine } from "./move-to-team"
+import { moveToSpace as moveToSpaceEngine } from "./move-to-space"
 
 /**
- * Private → Team, the only cross-space move. The client flushes its autosave
- * first; afterwards every tab of a moved drawing joins its Room by id.
+ * Private → a shared space, the only cross-space move. The client flushes its
+ * autosave first; afterwards every tab of a moved drawing joins its Room by id.
  */
-export const moveToTeam = createServerFn({ method: "POST" })
+export const moveToSpace = createServerFn({ method: "POST" })
   .middleware([authMiddleware, listsChangedMiddleware])
   .validator(
     z.object({
       item: z.object({ type: z.enum(["drawing", "folder"]), id: z.string() }),
+      space: z.string(),
       folderId: z.string().nullable(),
     }),
   )
   .handler(async ({ data, context }) => {
-    const drawingIds = await moveToTeamEngine(
+    const drawingIds = await moveToSpaceEngine(
       db,
       context.session.user.id,
       data.item,
+      data.space,
       data.folderId,
     )
-    // Live Rooms keep their seats; members who came in by a members link
-    // can now open the drawing as Team anyway.
-    await Promise.all(drawingIds.map((id) => moveRoomToTeam(rooms, id)))
+    await Promise.all(
+      drawingIds.map((id) => moveRoomToSpace(rooms, id, data.space)),
+    )
     return drawingIds
   })
 
 /**
- * Whether the caller can open this drawing as Team. A members-link page asks
- * when its link dies, so it can rejoin by id after a move to Team.
+ * Whether the caller can open this drawing as a shared one. A members-link
+ * page asks when its link dies, so it can rejoin by id after a move.
  */
-export const isOpenAsTeam = createServerFn({ method: "GET" })
+export const isOpenAsShared = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator(z.string())
   .handler(async ({ data: id, context }) => {
@@ -52,7 +54,7 @@ export const isOpenAsTeam = createServerFn({ method: "GET" })
         and(
           eq(drawings.id, id),
           accessibleTo(drawings, context.session.user.id),
-          eq(drawings.space, "team"),
+          ne(drawings.space, PRIVATE_SPACE),
           isNull(drawings.deletedAt),
         ),
       )

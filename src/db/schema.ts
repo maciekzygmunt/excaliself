@@ -95,6 +95,8 @@ export const invites = pgTable("invites", {
   usedBy: text("usedBy").references(() => users.id, { onDelete: "set null" }),
   usedAt: timestamp("usedAt"),
   expiresAt: timestamp("expiresAt").notNull(),
+  // The shared spaces the invitee joins. Null: Team, like any new member.
+  spaceIds: jsonb("spaceIds").$type<string[]>(),
   createdAt: timestamp("createdAt")
     .notNull()
     .$defaultFn(() => new Date()),
@@ -182,18 +184,57 @@ export const passwordResets = pgTable(
   }),
 )
 
-// Where a drawing or folder lives: its creator's Private space or the shared
-// Team space. Who may see a row is decided in features/spaces/access.ts.
-export const spaces = ["private", "team"] as const
-export type Space = (typeof spaces)[number]
+// Where a drawing or folder lives: see features/spaces/space-ids.ts. Who may
+// see a row is decided in features/spaces/access.ts.
+export {
+  PRIVATE_SPACE,
+  type Space,
+  TEAM_SPACE,
+} from "@/features/spaces/space-ids"
+
+// The shared spaces an admin made. Team is the row with id "team"; its name
+// is null until an admin renames it, and the UI then shows "Team" translated.
+export const spaces = pgTable(
+  "spaces",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    createdAt: timestamp("createdAt")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    namedUnlessTeam: check(
+      "spaces_named_unless_team",
+      sql`${table.id} = 'team' OR ${table.name} IS NOT NULL`,
+    ),
+  }),
+)
+
+// A row means "this member sees and edits everything in this space".
+export const spaceMembers = pgTable(
+  "space_members",
+  {
+    spaceId: text("spaceId")
+      .notNull()
+      .references(() => spaces.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.spaceId, table.userId] }),
+    byUser: index("space_members_user").on(table.userId),
+  }),
+)
 
 export const folders = pgTable(
   "folders",
   {
     id: text("id").primaryKey(),
     name: text("name").notNull(),
-    space: text("space", { enum: spaces }).notNull().default("private"),
-    // Null once the creator is deleted; only Team rows outlive them.
+    space: text("space").notNull().default("private"),
+    // Null once the creator is deleted; only shared rows outlive them.
     createdBy: text("createdBy").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -222,9 +263,9 @@ export const folders = pgTable(
       columns: [table.parentId],
       foreignColumns: [table.id],
     }).onDelete("cascade"),
-    creatorUnlessTeam: check(
-      "folders_creator_unless_team",
-      sql`${table.space} = 'team' OR ${table.createdBy} IS NOT NULL`,
+    creatorUnlessShared: check(
+      "folders_creator_unless_shared",
+      sql`${table.space} <> 'private' OR ${table.createdBy} IS NOT NULL`,
     ),
   }),
 )
@@ -244,7 +285,7 @@ export const drawings = pgTable(
     // The Excalidraw+ scene this drawing was imported from, so a second
     // import skips it.
     excalidrawPlusId: text("excalidrawPlusId"),
-    space: text("space", { enum: spaces }).notNull().default("private"),
+    space: text("space").notNull().default("private"),
     // See folders.createdBy.
     createdBy: text("createdBy").references(() => users.id, {
       onDelete: "set null",
@@ -263,9 +304,9 @@ export const drawings = pgTable(
       .$defaultFn(() => new Date()),
   },
   (table) => ({
-    creatorUnlessTeam: check(
-      "drawings_creator_unless_team",
-      sql`${table.space} = 'team' OR ${table.createdBy} IS NOT NULL`,
+    creatorUnlessShared: check(
+      "drawings_creator_unless_shared",
+      sql`${table.space} <> 'private' OR ${table.createdBy} IS NOT NULL`,
     ),
   }),
 )

@@ -1,15 +1,19 @@
-// Drawing id → room: how members reach a Team Drawing's Room, with no link.
+// Drawing id → room: how members reach a shared Drawing's Room, with no link.
 
 import { eq } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawings } from "@/db/schema"
-import { canAccess } from "@/features/spaces/access"
+import {
+  canAccess,
+  isSharedSpace,
+  memberSpaces,
+} from "@/features/spaces/access"
 import { auth } from "@/lib/auth"
 import { memberDisplayName } from "./identity"
 import type { RoomJoin } from "./room-token"
 
 /**
- * Admits a signed-in member to a live Team Drawing they can access. A Private
+ * Admits a signed-in member to a live shared Drawing they can access. A Private
  * Drawing's Room is reached only through its Share link.
  */
 export async function resolveRoomForDrawing(
@@ -31,10 +35,11 @@ export async function resolveRoomForDrawing(
     })
     .from(drawings)
     .where(eq(drawings.id, drawingId))
+  const spaces = await memberSpaces(db, user.id)
   if (
     !drawing ||
-    !canAccess(drawing, user.id) ||
-    drawing.space !== "team" ||
+    !canAccess(drawing, { id: user.id, spaces }) ||
+    !isSharedSpace(drawing.space) ||
     drawing.deletedAt !== null
   )
     return { status: "refused" }
@@ -49,6 +54,7 @@ export async function resolveRoomForDrawing(
       displayName: memberDisplayName(user),
       image: user.image ?? null,
       canEdit: true,
+      spaces,
     },
   }
 }

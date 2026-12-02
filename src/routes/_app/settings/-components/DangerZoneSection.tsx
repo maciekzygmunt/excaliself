@@ -54,7 +54,7 @@ export function DangerZoneSection({ user }: { user: CurrentUser }) {
           {m.settings_danger_title()}
         </h2>
         <p className="text-xs text-muted-foreground">
-          {user.teamEnabled
+          {user.sharedSpaces.length > 0
             ? m.settings_danger_description_team()
             : m.settings_danger_description()}
         </p>
@@ -68,7 +68,7 @@ export function DangerZoneSection({ user }: { user: CurrentUser }) {
           <p className="text-xs text-muted-foreground">
             {blocked
               ? m.settings_danger_sole_admin()
-              : user.teamEnabled
+              : user.sharedSpaces.length > 0
                 ? m.settings_danger_delete_hint_team()
                 : m.settings_danger_delete_hint()}
           </p>

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { Folder as FolderIcon, Trash2 } from "lucide-react"
 import { useMemo } from "react"
 import { DangerConfirmDialog } from "@/components/danger-confirm-dialog"
+import { isSharedSpace } from "@/features/spaces/space-ids"
 import { describeContents } from "@/features/trash/destroy-copy"
 import type { TrashedDrawing, TrashedFolder } from "@/features/trash/queries"
 import { purgeCountdownLabel } from "@/features/trash/retention"
@@ -144,7 +145,7 @@ function TrashedDrawingCard({
             {drawing.deletedAt ? purgeCountdownLabel(drawing.deletedAt) : null}
           </span>
         }
-        byline={drawing.space === "team" && <TrashedBy unit={drawing} />}
+        byline={isSharedSpace(drawing.space) && <TrashedBy unit={drawing} />}
         restoreLabel={m.trash_restore_named({ name: drawing.name })}
         onRestore={onRestore}
         deleteDialog={
@@ -205,7 +206,7 @@ function TrashedFolderCard({
             )}
           </>
         }
-        byline={folder.space === "team" && <TrashedBy unit={folder} />}
+        byline={isSharedSpace(folder.space) && <TrashedBy unit={folder} />}
         restoreLabel={m.trash_restore_named({ name: folder.name })}
         onRestore={onRestore}
         deleteDialog={

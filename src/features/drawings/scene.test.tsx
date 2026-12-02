@@ -163,9 +163,10 @@ function renderReload() {
   })
   const api = { addFiles: vi.fn(), updateScene: vi.fn() }
   const hook = renderHook(
-    ({ isShared }) => useReloadSceneAfterRoom("d1", isShared, api as never),
+    ({ isSharedSpace }) =>
+      useReloadSceneAfterRoom("d1", isSharedSpace, api as never),
     {
-      initialProps: { isShared: true },
+      initialProps: { isSharedSpace: true },
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={queryClient}>
           {children}
@@ -186,7 +187,7 @@ test("leaving a room holds autosave until the stored scene is on the canvas", as
   const { api, hook } = renderReload()
   expect(hook.result.current).toBe(false)
 
-  hook.rerender({ isShared: false })
+  hook.rerender({ isSharedSpace: false })
   expect(hook.result.current).toBe(true)
   expect(api.updateScene).not.toHaveBeenCalled()
 
@@ -209,7 +210,7 @@ test("a failed reload keeps autosave held", async () => {
   vi.mocked(getDrawingWithFiles).mockRejectedValue(new Error("offline"))
   const { api, hook } = renderReload()
 
-  hook.rerender({ isShared: false })
+  hook.rerender({ isSharedSpace: false })
   await waitFor(() => expect(getDrawingWithFiles).toHaveBeenCalled())
   await act(async () => {})
 

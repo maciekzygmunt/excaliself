@@ -104,6 +104,16 @@ export const auth = betterAuth({
       },
     },
     user: {
+      create: {
+        // Every new member joins Team: setup, invites and SSO. An invite
+        // that names spaces swaps Team for them (registerWithInvite).
+        after: async (user) => {
+          await db
+            .insert(schema.spaceMembers)
+            .values({ spaceId: schema.TEAM_SPACE, userId: user.id })
+            .onConflictDoNothing()
+        },
+      },
       update: {
         // SSO sign-in overrides the user with the IdP's profile (see sso.ts),
         // only to refresh the photo. Name and email stay the member's own.

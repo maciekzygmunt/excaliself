@@ -1,6 +1,6 @@
 import { ParaglideMessage } from "@inlang/paraglide-js-react"
 import { useNavigate } from "@tanstack/react-router"
-import { Folder, Lock, Plus, Users } from "lucide-react"
+import { Folder, Plus } from "lucide-react"
 import {
   createContext,
   type ReactNode,
@@ -12,11 +12,13 @@ import {
 } from "react"
 import { toast } from "sonner"
 import { HintKey } from "@/components/key-hint"
+import { useSpaceInfo } from "@/components/space-label"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import type { Space } from "@/db/schema"
 import { useCreateDrawing } from "@/features/drawings/mutations"
 import { useCreateFolder } from "@/features/folders/mutations"
 import { useBrowsedSpace } from "@/features/spaces/browse"
+import { isSharedSpace, PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { m } from "@/paraglide/messages"
 import { useActiveSpace } from "./ActiveSpace"
 
@@ -44,7 +46,8 @@ export function CreateDialog({
   const createFolderMutation = useCreateFolder()
   const browsedSpace = useBrowsedSpace()
   const shownSpace = target.space ?? browsedSpace
-  const space = shownSpace ?? "private"
+  const space = shownSpace ?? PRIVATE_SPACE
+  const shownInfo = useSpaceInfo()(space)
   const [name, setName] = useState("")
   // Synchronous guard against a double Enter racing ahead of isPending's
   // re-render (same pattern the inline folder row used).
@@ -131,13 +134,9 @@ export function CreateDialog({
             </span>
           ) : shownSpace ? (
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              {shownSpace === "team" ? (
-                <Users className="h-3 w-3 shrink-0 text-iris" />
-              ) : (
-                <Lock className="h-3 w-3 shrink-0 text-iris" />
-              )}
-              {shownSpace === "team"
-                ? m.create_in_team()
+              <shownInfo.icon className="h-3 w-3 shrink-0 text-iris" />
+              {isSharedSpace(shownSpace)
+                ? m.create_in_team({ space: shownInfo.label })
                 : m.create_in_private()}
             </span>
           ) : (

@@ -7,7 +7,7 @@ import { migrate } from "drizzle-orm/pglite/migrator"
 import { beforeAll, expect, test } from "vitest"
 import { memberForToken } from "@/features/access-tokens/tokens"
 import { bytesToDataUrl } from "@/features/drawings/file-bytes"
-import { moveToTeam } from "@/features/spaces/move-to-team"
+import { moveToSpace } from "@/features/spaces/move-to-space"
 import { purgeExpiredTrash } from "@/features/trash/purge"
 import { demoAccessToken, demoAdmin } from "./demo-content"
 import type { Db } from "./index"
@@ -66,7 +66,13 @@ test("reads bytea back as a Buffer", async () => {
 // PGlite has one connection; a transaction that waited on another would hang.
 test("runs concurrent locking transactions on its one connection", async () => {
   const moved = await Promise.all([
-    moveToTeam(db, demoAdmin.id, { type: "folder", id: "demo-notes" }, null),
+    moveToSpace(
+      db,
+      demoAdmin.id,
+      { type: "folder", id: "demo-notes" },
+      "team",
+      null,
+    ),
     purgeExpiredTrash(db),
   ])
   expect(moved[0]).toEqual(["demo-weekly-planning"])

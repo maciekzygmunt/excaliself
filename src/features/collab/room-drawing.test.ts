@@ -25,17 +25,20 @@ const teamDrawing: Row = {
   deletedAt: null,
 }
 
-/** Answers the id lookup with `row`, or with nothing. */
-const dbWith = (row: Row | null) => {
-  const where = vi.fn(async () => (row ? [row] : []))
+/** Answers the id lookup with `row`, or with nothing, then the member's spaces. */
+const dbWith = (row: Row | null, spaces = ["team"]) => {
+  const where = vi
+    .fn()
+    .mockResolvedValueOnce(row ? [row] : [])
+    .mockResolvedValueOnce(spaces.map((spaceId) => ({ spaceId })))
   const db = {
     select: () => ({ from: () => ({ where }) }),
   } as unknown as Parameters<typeof resolveRoomForDrawing>[0]
   return { db, where }
 }
 
-const resolve = (row: Row | null) =>
-  resolveRoomForDrawing(dbWith(row).db, "drawing-1", new Headers())
+const resolve = (row: Row | null, spaces?: string[]) =>
+  resolveRoomForDrawing(dbWith(row, spaces).db, "drawing-1", new Headers())
 
 const REFUSED = { status: "refused" }
 
@@ -55,8 +58,14 @@ test("a member joins a Team drawing's room under their session name", async () =
       displayName: "Ada Lovelace",
       image: "https://idp.example/ada.png",
       canEdit: true,
+      spaces: new Set(["team"]),
     },
   })
+})
+
+test("a shared drawing in a space the member is not in is refused", async () => {
+  expect(await resolve({ ...teamDrawing, space: "acme" })).toEqual(REFUSED)
+  expect(await resolve(teamDrawing, ["acme"])).toEqual(REFUSED)
 })
 
 test("someone else's private drawing is refused", async () => {

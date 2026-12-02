@@ -19,7 +19,7 @@ const badge = (drawingId: string, count: number): LiveDrawing => ({
 
 const snapshot = (...drawings: LiveDrawing[]): LiveSnapshot => ({
   drawings,
-  teamCount: 0,
+  spaceCounts: {},
 })
 
 beforeEach(() => {

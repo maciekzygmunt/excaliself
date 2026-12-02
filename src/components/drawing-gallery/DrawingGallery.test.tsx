@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest"
+import { currentUserQueryOptions } from "@/features/account/queries"
 import type { Drawing } from "@/features/drawings/queries"
 import {
   duplicateDrawing,
@@ -20,8 +21,10 @@ import { renderPreviewSvg } from "./preview"
 
 // Cards poll for live sessions (spec §1.5); these tests are not about the
 // badge, so the poll answers "nobody".
+// Space labels read the shared spaces off the current user.
+vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 vi.mock("@/features/collab/server", () => ({
-  getLiveDrawings: vi.fn(async () => ({ drawings: [], teamCount: 0 })),
+  getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
 }))
 
 // Each card fetches its own scene for the preview.
@@ -41,6 +44,17 @@ vi.mock("@/features/folders/server", () => ({ updateFolder: vi.fn() }))
  */
 const render = (ui: React.ReactElement) => {
   const client = new QueryClient()
+  // A member in Team only, so the move reads "Move to Team".
+  client.setQueryData(currentUserQueryOptions().queryKey, {
+    id: "user-1",
+    email: "ada@example.com",
+    name: "Ada",
+    role: "user",
+    image: null,
+    hasPassword: true,
+    sharedSpaces: [{ id: "team", name: null }],
+    inTeam: true,
+  })
   const wrap = (node: React.ReactElement) => (
     <QueryClientProvider client={client}>{node}</QueryClientProvider>
   )
@@ -472,9 +486,9 @@ test("the card menu renames through the rename dialog", async () => {
 })
 
 // Same rule as the sidebar: only private drawings, only while Team shows
-// (pages pass a null `requestMoveToTeam` otherwise).
+// (pages pass a null `requestMoveToSpace` otherwise).
 test("Move to Team shows on private cards only, and only when wired", () => {
-  const onMoveToTeam = vi.fn()
+  const onMoveToSpace = vi.fn()
   const drawings = [
     makeDrawing({ id: "d1", name: "Mine" }),
     makeDrawing({ id: "d2", name: "Shared", space: "team" }),
@@ -483,7 +497,7 @@ test("Move to Team shows on private cards only, and only when wired", () => {
     <DrawingGallery
       {...defaultProps}
       drawings={drawings}
-      onMoveToTeam={onMoveToTeam}
+      onMoveToSpace={onMoveToSpace}
     />,
   )
 
@@ -493,7 +507,7 @@ test("Move to Team shows on private cards only, and only when wired", () => {
 
   openActions("Mine")
   fireEvent.click(screen.getByRole("menuitem", { name: "Move to Team" }))
-  expect(onMoveToTeam).toHaveBeenCalledWith(
+  expect(onMoveToSpace).toHaveBeenCalledWith(
     { type: "drawing", id: "d1" },
     "Mine",
   )
@@ -502,7 +516,7 @@ test("Move to Team shows on private cards only, and only when wired", () => {
     <DrawingGallery
       {...defaultProps}
       drawings={drawings}
-      onMoveToTeam={null}
+      onMoveToSpace={null}
     />,
   )
   openActions("Mine")

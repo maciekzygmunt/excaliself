@@ -3,7 +3,7 @@ import { beforeAll, expect, test } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
-import { drawings, folders, users } from "@/db/schema"
+import { drawings, folders, spaceMembers, users } from "@/db/schema"
 import { listFolders } from "@/features/folders/list"
 import { listDrawings } from "./list"
 import { LIST_SEARCH_TEXT_LENGTH, MAX_NAME_LENGTH } from "./list-columns"
@@ -14,6 +14,7 @@ let db: Db
 beforeAll(async () => {
   db = await createPreviewDb()
   await db.insert(users).values(member)
+  await db.insert(spaceMembers).values({ spaceId: "team", userId: member.id })
 }, 30_000)
 
 // A Team drawing reaches every member's list, so its size is on everyone.

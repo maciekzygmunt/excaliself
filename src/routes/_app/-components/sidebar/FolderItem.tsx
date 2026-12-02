@@ -13,10 +13,11 @@ import {
   SidebarMenuSub,
 } from "@/components/ui/sidebar"
 import { useRenameFolder, useTrashFolder } from "@/features/folders/mutations"
+import { PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { useInlineRename } from "@/hooks/use-inline-rename"
 import { cn } from "@/lib/utils"
 import { useCreateDialog } from "../CreateDialog"
-import { useMoveToTeamDialog } from "../MoveToTeamDialog"
+import { useMoveToSpaceDialog } from "../MoveToSpaceDialog"
 import { TreeNodeItem } from "./TreeNodeItem"
 import { TreeRowActions } from "./TreeRowActions"
 import {
@@ -60,7 +61,7 @@ export function FolderItem({ folder, childNodes }: FolderItemProps) {
 
   const trashFolder = useTrashFolder()
   const { openCreateDrawingDialog } = useCreateDialog()
-  const { requestMoveToTeam } = useMoveToTeamDialog()
+  const { requestMoveToSpace } = useMoveToSpaceDialog()
 
   const containsActive = hasActiveDrawing(childNodes, currentDrawingId)
   const [isExpanded, setIsExpanded] = useState(containsActive)
@@ -148,10 +149,10 @@ export function FolderItem({ folder, childNodes }: FolderItemProps) {
         }
         menuFinalFocus={rename.menuFinalFocus}
         onTrash={handleTrash}
-        onMoveToTeam={
-          requestMoveToTeam && folder.space === "private"
+        onMoveToSpace={
+          requestMoveToSpace && folder.space === PRIVATE_SPACE
             ? () =>
-                requestMoveToTeam(
+                requestMoveToSpace(
                   { type: "folder", id: folder.id },
                   folder.name,
                 )

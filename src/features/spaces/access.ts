@@ -1,26 +1,87 @@
-// The access rule: a member can see and act on a drawing or folder iff they
-// created it or it lives in Team. Every server module that reads or writes
-// drawings or folders goes through here; none checks createdBy itself.
+// The access rule: a member can see and act on a drawing or folder iff it is
+// in their own Private space or in a shared space they are a member of. Every
+// server module that reads or writes drawings or folders goes through here;
+// none checks createdBy or space itself.
 
-import { eq, type SQL, sql } from "drizzle-orm"
-import type { drawings, folders, Space } from "@/db/schema"
+import { and, eq, type SQL, sql } from "drizzle-orm"
+import type { Db } from "@/db"
+import {
+  type drawings,
+  type folders,
+  PRIVATE_SPACE,
+  type Space,
+  spaceMembers,
+  TEAM_SPACE,
+} from "@/db/schema"
 
 type SpacedTable = typeof drawings | typeof folders
 
 /** Where condition: rows of `table` that `userId` can see and act on. */
 export function accessibleTo(table: SpacedTable, userId: string): SQL {
-  return sql`(${eq(table.createdBy, userId)} or ${eq(table.space, "team")})`
+  return sql`(${inPrivateSpaceOf(table, userId)} or ${table.space} in (select ${spaceMembers.spaceId} from ${spaceMembers} where ${spaceMembers.userId} = ${userId}))`
 }
 
 /** Where condition: `userId`'s own Private rows, the ones only they can see. */
 export function inPrivateSpaceOf(table: SpacedTable, userId: string): SQL {
-  return sql`(${eq(table.createdBy, userId)} and ${eq(table.space, "private")})`
+  return sql`(${eq(table.createdBy, userId)} and ${eq(table.space, PRIVATE_SPACE)})`
 }
 
 /** The columns the access rule reads. */
 export type AccessRow = { space: Space; createdBy: string | null }
 
+/** A member and the shared spaces they belong to, read once per request. */
+export type SpaceMember = { id: string; spaces: ReadonlySet<string> }
+
 /** The access rule for a row already in memory, such as a Room's drawing. */
-export function canAccess(row: AccessRow, userId: string): boolean {
-  return row.createdBy === userId || row.space === "team"
+export function canAccess(row: AccessRow, member: SpaceMember): boolean {
+  return row.space === PRIVATE_SPACE
+    ? row.createdBy === member.id
+    : member.spaces.has(row.space)
 }
+
+export { isSharedSpace } from "./space-ids"
+
+/** The shared spaces `userId` belongs to. */
+export async function memberSpaces(
+  db: Pick<Db, "select">,
+  userId: string,
+): Promise<Set<string>> {
+  const rows = await db
+    .select({ spaceId: spaceMembers.spaceId })
+    .from(spaceMembers)
+    .where(eq(spaceMembers.userId, userId))
+  return new Set(rows.map((row) => row.spaceId))
+}
+
+export async function loadSpaceMember(
+  db: Pick<Db, "select">,
+  userId: string,
+): Promise<SpaceMember> {
+  return { id: userId, spaces: await memberSpaces(db, userId) }
+}
+
+/**
+ * Throws unless `userId` may put new rows in `space`: their own Private
+ * space, or a shared space they belong to.
+ */
+export async function requireSpaceMember(
+  db: Pick<Db, "select">,
+  userId: string,
+  space: Space,
+): Promise<void> {
+  if (space === PRIVATE_SPACE) return
+  const [row] = await db
+    .select({ spaceId: spaceMembers.spaceId })
+    .from(spaceMembers)
+    .where(
+      and(eq(spaceMembers.spaceId, space), eq(spaceMembers.userId, userId)),
+    )
+  if (!row) throw new Error("Space not found")
+}
+
+/**
+ * Team members are the instance's own people. Only they get the team library
+ * and "members" share links; a member who is only in other spaces gets neither.
+ */
+export const isTeamMember = async (db: Pick<Db, "select">, userId: string) =>
+  (await memberSpaces(db, userId)).has(TEAM_SPACE)

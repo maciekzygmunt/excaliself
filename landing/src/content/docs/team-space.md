@@ -1,39 +1,61 @@
 ---
-title: Team space
-description: One shared space for the whole instance, next to each member's private space.
+title: Team and shared spaces
+description: A Team space for the whole instance, more shared spaces for smaller groups, and a private space for each member.
 ---
 
-Every drawing and folder lives in one of two spaces:
+Every drawing and folder lives in one space:
 
 - **Private** is yours. Only you see it.
-- **Team** belongs to the whole instance. Every member can see and edit every
-  Team drawing and folder, with no sharing step.
+- **Team** is for the whole instance. Every member of Team can see and edit
+  every Team drawing and folder, with no sharing step. New members join Team.
+- **Other shared spaces** work like Team, but only for the members an admin
+  adds. Use one for a client or a project that not everyone should see.
 
 The **Private | Team** switch is in the sidebar. It appears once the instance
-has a second member, or once Team holds something.
+has a second member, or once Team holds something. If you are in more than one
+shared space, the second half of the switch is a menu: pick the space to show.
 
-## Move work to Team
+## Manage shared spaces
+
+Admins manage spaces in **Settings**, then **Spaces**:
+
+- **Create** a space with a name. It starts with no members.
+- **Members** adds or removes members. An admin is not in a space until they
+  add themselves.
+- The pencil renames a space. You can rename Team, but not delete it.
+- The bin deletes a space. Only an empty space can be deleted: move or delete
+  its drawings and folders first, and empty them from the trash.
+
+A member who is taken out of a space loses its drawings at once, also in a
+drawing they have open. Their own drawings in the space stay in it.
+
+An [invite](/docs/members/#invite-someone) can name the space the new member
+joins in place of Team.
+
+## Move work to a shared space
 
 Use **Move to Team** on a private drawing or folder in the sidebar, or in the
-**⋯** menu of a private drawing card. All members can then see and edit it. A
-folder moves with everything in it.
+**⋯** menu of a private drawing card. If you are in more than one shared space,
+the item is **Move to space**, and you pick the space. All members of that
+space can then see and edit it. A folder moves with everything in it.
 
-The move is one-way: you cannot move an item back to Private.
+The move is one-way: you cannot move an item back to Private, or from one
+shared space to another.
 
-## Editing in Team
+## Editing in a shared space
 
-Team drawings are always live. Members who open the same drawing see each
-other's cursors and edits, and a badge shows who is in each drawing right now.
-Each open Team drawing uses a WebSocket, so your
+Drawings in a shared space are always live. Members who open the same drawing
+see each other's cursors and edits, and a badge shows who is in each drawing
+right now. Each open shared drawing uses a WebSocket, so your
 [reverse proxy](/docs/docker-compose/#reverse-proxy) must pass them through.
-Because they are live, changes to a Team drawing's background color or grid do
-not sync or save. See [Limits](/docs/sharing/#limits).
+Because they are live, changes to a shared drawing's background color or grid
+do not sync or save. See [Limits](/docs/sharing/#limits).
 
 To bring in someone without an account, create a guest link. See
 [Share and collaborate](/docs/sharing/#team-drawings).
 
 ## When a member leaves
 
-A Team item stays when its creator is deleted. It then shows "Former member" as
-its creator. The member's private items are deleted with the account. See
+A shared item stays when its creator is deleted. It then shows "Former member"
+as its creator. The member's private items are deleted with the account. See
 [Members and invites](/docs/members/#delete-a-member).
