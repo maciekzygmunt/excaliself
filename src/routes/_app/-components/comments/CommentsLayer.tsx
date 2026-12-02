@@ -182,7 +182,7 @@ export function CommentsLayer({
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.isContentEditable ||
-          target.closest('[role="dialog"]'))
+          target.closest('[role="dialog"], [role="alertdialog"]'))
       )
         return
       excalidrawAPI.setActiveTool(COMMENT_TOOL)
