@@ -338,7 +338,7 @@ const RESOLVED = {
 }
 
 const teamMember = { id: "user-1", spaces: new Set(["team"]) }
-const moved = { id: "d1", space: "acme", createdBy: "user-2" }
+const moved = { id: "d1", space: "acme", createdBy: "user-2", deletedAt: null }
 
 test("visit with an unknown token serves the bare dead arm and nothing else", async () => {
   const { db } = fakeDb({ shareRows: [] })
@@ -369,6 +369,17 @@ test("visit with a dropped members link serves the bare dead arm to anyone outsi
       resolveShareVisit(db, "moved-token", async () => visitor),
     ).resolves.toEqual({ status: "dead" })
   }
+})
+
+test("visit with a dropped members link to a trashed drawing is dead, also for its space", async () => {
+  const { db } = fakeDb({
+    redirectRows: [{ ...moved, deletedAt: new Date("2026-07-01") }],
+  })
+  const acmeMember = { id: "user-3", spaces: new Set(["acme"]) }
+
+  await expect(
+    resolveShareVisit(db, "moved-token", async () => acmeMember),
+  ).resolves.toEqual({ status: "dead" })
 })
 
 test("visit to a trashed drawing serves the identical dead arm, session or not", async () => {

@@ -258,18 +258,20 @@ export async function resolveShareVisit(
 ): Promise<ShareResolution> {
   const resolved = await resolveShareByToken(db, token)
   // A members link left by a move to a shared space sends a member who can
-  // open the drawing on to it; anyone else gets what a dead link gives.
+  // open the drawing on to it, while it is out of the trash; anyone else gets
+  // what a dead link gives.
   if (!resolved) {
     const [moved] = await db
       .select({
         id: drawings.id,
         space: drawings.space,
         createdBy: drawings.createdBy,
+        deletedAt: drawings.deletedAt,
       })
       .from(shareRedirects)
       .innerJoin(drawings, eq(drawings.id, shareRedirects.drawingId))
       .where(eq(shareRedirects.token, token))
-    const visitor = moved ? await member() : null
+    const visitor = moved && !moved.deletedAt ? await member() : null
     return moved && visitor && canAccess(moved, visitor)
       ? { status: "moved", drawingId: moved.id }
       : { status: "dead" }
