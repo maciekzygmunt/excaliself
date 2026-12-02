@@ -16,7 +16,6 @@ import {
   endLinkRoom,
   evictNonMembers,
   evictUser,
-  evictUserFromSpace,
   joinRoom,
   leaveRoom,
   MAX_ROOM_ELEMENTS,
@@ -30,6 +29,7 @@ import {
   type RoomRegistry,
   receiveFromPeer,
   rejoinLinkVisitors,
+  rejoinUser,
   roomElements,
   type SceneLoader,
   type SceneSaver,
@@ -1789,30 +1789,33 @@ test("a Room moved to a space closes the members outside it, so they rejoin and 
   expect(grace.closes).toEqual([])
 })
 
-test("a member taken out of a space leaves only that space's Rooms", async () => {
+// Any seat may hold a stale copy of their spaces, a members-link seat in a
+// Private Room too, so every one rejoins and is checked again.
+test("a member taken out of a space rejoins every Room they are in, and only they do", async () => {
   const registry = emptyRegistry(async (roomId) => ({
     elements: [],
-    access: {
-      space: roomId === "acme-room" ? "acme" : "team",
-      createdBy: null,
-    },
+    access:
+      roomId === "acme-room"
+        ? { space: "acme", createdBy: null }
+        : { space: "private", createdBy: "u:Owner" },
     readable: true,
   }))
-  const inBoth = { ...member("Ada"), spaces: new Set(["team", "acme"]) }
+  const ada = { ...member("Ada"), spaces: new Set(["team", "acme"]) }
   const adaInAcme = fakePeer("peer-ada-acme")
-  const adaInTeam = fakePeer("peer-ada-team")
+  const adaOnLink = fakePeer("peer-ada-link")
   const bo = fakePeer("peer-bo")
-  await joinRoom(registry, "acme-room", adaInAcme, inBoth)
-  await joinRoom(registry, "team-room", adaInTeam, inBoth)
+  await joinRoom(registry, "acme-room", adaInAcme, ada)
+  await joinRoom(registry, "private-room", adaOnLink, ada)
   await joinRoom(registry, "acme-room", bo, {
     ...member("Bo"),
     spaces: new Set(["acme"]),
   })
 
-  await evictUserFromSpace(registry, "u:Ada", "acme")
+  await rejoinUser(registry, "u:Ada")
 
-  expect(adaInAcme.closes).toEqual([{ code: 1000, reason: "Rejoin" }])
-  expect(adaInTeam.closes).toEqual([])
+  const REJOIN = { code: 1000, reason: "Rejoin" }
+  expect(adaInAcme.closes).toEqual([REJOIN])
+  expect(adaOnLink.closes).toEqual([REJOIN])
   expect(bo.closes).toEqual([])
 })
 

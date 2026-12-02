@@ -63,6 +63,9 @@ export async function moveToSpace(
             isNull(drawings.deletedAt),
           ),
         )
+        // Drawing moves share the tree lock; a second move waits here and
+        // then finds the row no longer Private.
+        .for("update")
       if (!drawing) throw new Error("Drawing not found")
       drawingIds = [drawing.id]
 

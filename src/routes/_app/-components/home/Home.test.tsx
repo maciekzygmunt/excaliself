@@ -540,6 +540,18 @@ test("browsing Team shows Team drawings and View all keeps the scope", () => {
   ).toBe("/drawings?space=team")
 })
 
+// A space the member left, from an old link or a revoked membership.
+test("a space param the member is not in browses Private, drops included", () => {
+  renderHome({ drawings: mixedSpaces, teamEnabled: true, space: "acme" })
+
+  expect(cardHrefs()).toEqual(["/draw/mine"])
+  const file = dropFile()
+  expect(importFiles).toHaveBeenCalledWith([file], {
+    folderId: null,
+    space: "private",
+  })
+})
+
 const dropFile = () => {
   const file = new File(["{}"], "Plan.excalidraw")
   fireEvent.drop(screen.getByRole("heading", { name: "Recent" }), {

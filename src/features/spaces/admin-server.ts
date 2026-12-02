@@ -15,7 +15,8 @@ import {
   TEAM_SPACE,
 } from "@/db/schema"
 import { rooms } from "@/features/collab/room-registry"
-import { evictUserFromSpace } from "@/features/collab/room-session"
+import { rejoinUser } from "@/features/collab/room-session"
+import { lockFolderTree } from "@/features/folders/tree-lock"
 import { adminMiddleware } from "@/middleware/admin"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
 
@@ -80,12 +81,9 @@ export const deleteSpace = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     if (data.id === TEAM_SPACE) throw new Error("Team can't be deleted")
     await db.transaction(async (tx) => {
-      // Blocks new rows in the space until the delete commits.
-      await tx
-        .select({ id: spaces.id })
-        .from(spaces)
-        .where(eq(spaces.id, data.id))
-        .for("update")
+      // Creates, imports, and moves take this lock in shared mode and check
+      // membership under it, so none can land in the space mid-delete.
+      await lockFolderTree(tx, "change")
       const [[drawing], [folder]] = await Promise.all([
         tx
           .select({ id: drawings.id })
@@ -117,7 +115,7 @@ export const removeSpaceMember = createServerFn({ method: "POST" })
   .middleware([adminMiddleware, listsChangedMiddleware])
   .validator(membership)
   .handler(async ({ data }) => {
-    await db
+    const removed = await db
       .delete(spaceMembers)
       .where(
         and(
@@ -125,5 +123,6 @@ export const removeSpaceMember = createServerFn({ method: "POST" })
           eq(spaceMembers.userId, data.userId),
         ),
       )
-    await evictUserFromSpace(rooms, data.userId, data.spaceId)
+      .returning({ userId: spaceMembers.userId })
+    if (removed.length > 0) await rejoinUser(rooms, data.userId)
   })

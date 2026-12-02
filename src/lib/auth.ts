@@ -2,7 +2,7 @@ import { type BetterAuthOptions, betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { tanstackStartCookies } from "better-auth/tanstack-start"
-import { eq } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { env } from "@/env"
@@ -13,6 +13,8 @@ import {
 } from "@/features/auth/sso"
 import { rooms } from "@/features/collab/room-registry"
 import { evictSessions, evictUser } from "@/features/collab/room-session"
+import { lockFolderTree } from "@/features/folders/tree-lock"
+import { inviteSpaces } from "@/features/invites/invite-spaces"
 
 type DynamicBaseURL = Exclude<NonNullable<BetterAuthOptions["baseURL"]>, string>
 
@@ -105,13 +107,32 @@ export const auth = betterAuth({
     },
     user: {
       create: {
-        // Every new member joins Team: setup, invites and SSO. An invite
-        // that names spaces swaps Team for them (registerWithInvite).
+        // A new member joins Team (setup, plain invites, SSO), or only the
+        // spaces their invite names that still exist.
         after: async (user) => {
-          await db
-            .insert(schema.spaceMembers)
-            .values({ spaceId: schema.TEAM_SPACE, userId: user.id })
-            .onConflictDoNothing()
+          const named = inviteSpaces.getStore()
+          if (!named) {
+            await db
+              .insert(schema.spaceMembers)
+              .values({ spaceId: schema.TEAM_SPACE, userId: user.id })
+              .onConflictDoNothing()
+            return
+          }
+          // deleteSpace holds this lock alone, so no space goes mid-join.
+          await db.transaction(async (tx) => {
+            await lockFolderTree(tx, "place")
+            const live = await tx
+              .select({ id: schema.spaces.id })
+              .from(schema.spaces)
+              .where(inArray(schema.spaces.id, named))
+            if (live.length > 0)
+              await tx
+                .insert(schema.spaceMembers)
+                .values(
+                  live.map(({ id }) => ({ spaceId: id, userId: user.id })),
+                )
+                .onConflictDoNothing()
+          })
         },
       },
       update: {

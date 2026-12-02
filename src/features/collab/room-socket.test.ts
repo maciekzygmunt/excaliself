@@ -107,27 +107,34 @@ test("frames past a socket's budget are dropped unread", async () => {
   vi.useRealTimers()
 })
 
-// The upgrade read "edit", then the owner switched the link to view before
-// the seat existed, so the switch's rejoin missed this socket.
-test("a socket whose permission changed during the handshake rejoins", async () => {
-  // The upgrade's identity is in the peer context; this is the recheck.
-  const resolve = vi.fn(async () => ({
-    ...admitted,
-    identity: { ...admitted.identity, canEdit: false },
-  }))
-  const entry = defineRoomSocket(resolve, {
-    limitFailures: true,
-  }) as unknown as {
-    open(peer: unknown): Promise<void>
-  }
-  const peer = {
-    request: from("203.0.113.40"),
-    context: { roomId: "drawing-1", identity: admitted.identity },
-    close: vi.fn(),
-  }
+// The upgrade read "edit" (or the member's spaces), then the owner switched
+// the link to view, or an admin took the member out of a space, before the
+// seat existed, so that change's rejoin missed this socket.
+test.each([
+  ["permission", { canEdit: false }],
+  ["spaces", { spaces: new Set<string>() }],
+])(
+  "a socket whose %s changed during the handshake rejoins",
+  async (_, change) => {
+    // The upgrade's identity is in the peer context; this is the recheck.
+    const resolve = vi.fn(async () => ({
+      ...admitted,
+      identity: { ...admitted.identity, ...change },
+    }))
+    const entry = defineRoomSocket(resolve, {
+      limitFailures: true,
+    }) as unknown as {
+      open(peer: unknown): Promise<void>
+    }
+    const peer = {
+      request: from("203.0.113.40"),
+      context: { roomId: "drawing-1", identity: admitted.identity },
+      close: vi.fn(),
+    }
 
-  await entry.open(peer)
+    await entry.open(peer)
 
-  expect(leaveRoom).toHaveBeenCalledWith({}, "drawing-1", peer)
-  expect(peer.close).toHaveBeenCalledWith(1000, "Rejoin")
-})
+    expect(leaveRoom).toHaveBeenCalledWith({}, "drawing-1", peer)
+    expect(peer.close).toHaveBeenCalledWith(1000, "Rejoin")
+  },
+)

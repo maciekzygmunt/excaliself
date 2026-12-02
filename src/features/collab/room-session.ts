@@ -865,25 +865,22 @@ export async function evictUser(
 }
 
 /**
- * A member left a shared space: closes their seats in that space's Rooms.
- * They rejoin, and the join reads their spaces again.
+ * A member left a shared space: closes all their seats. Each rejoin reads
+ * their spaces again, so no seat keeps a stale copy (even on a members link).
  */
-export async function evictUserFromSpace(
+export async function rejoinUser(
   registry: RoomRegistry,
   userId: string,
-  space: string,
 ): Promise<void> {
   await Promise.all(
-    [...registry.rooms.values()].map(async (room) => {
-      await room.loaded
-      if (room.access?.space !== space) return
-      await evictSeats(
+    [...registry.rooms.values()].map((room) =>
+      evictSeats(
         registry,
         room,
         (seat) => seat.userId === userId,
         closeToRejoin,
-      )
-    }),
+      ),
+    ),
   )
 }
 

@@ -49,7 +49,9 @@ function fakeDb(
           if (table === spaceMembers)
             return Promise.resolve(inSpace ? [{ spaceId: "team" }] : [])
           reads.push({ table, where })
-          return Promise.resolve(queues.get(table)?.shift() ?? [])
+          const rows = Promise.resolve(queues.get(table)?.shift() ?? [])
+          // A drawing move locks the row it read.
+          return Object.assign(rows, { for: () => rows })
         },
       }),
     }),

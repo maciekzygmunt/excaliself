@@ -6,13 +6,14 @@ import { getRequestHeaders } from "@tanstack/react-start/server"
 import { and, eq, gt, inArray, isNull } from "drizzle-orm"
 import z from "zod"
 import { db } from "@/db"
-import { invites, spaceMembers, spaces, TEAM_SPACE, users } from "@/db/schema"
+import { invites, spaces, users } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { translateAuthError } from "@/features/auth/api-error"
 import { registerFieldsSchema } from "@/features/auth/schema"
 import { auth } from "@/lib/auth"
 import { adminMiddleware } from "@/middleware/admin"
 import { m } from "@/paraglide/messages"
+import { inviteSpaces } from "./invite-spaces"
 
 const usableInvite = (token: string) =>
   and(
@@ -65,8 +66,8 @@ export const registerWithInvite = createServerFn({ method: "POST" })
     // (autoSignIn default) and the tanstackStartCookies plugin copies its
     // set-cookie onto this server function's response, so the browser is
     // authenticated when this call returns.
-    const result = await auth.api
-      .signUpEmail({
+    const signUp = () =>
+      auth.api.signUpEmail({
         // Preview derives its base URL from the request.
         headers: getRequestHeaders(),
         body: {
@@ -77,14 +78,19 @@ export const registerWithInvite = createServerFn({ method: "POST" })
           name: "",
         },
       })
-      .catch(async (error: unknown) => {
-        // No account was made (e.g. the email is taken): free the invite.
-        await db
-          .update(invites)
-          .set({ usedAt: null })
-          .where(eq(invites.id, invite.id))
-        throw translateAuthError(error, m.auth_invite_failed())
-      })
+    // A space invite's member joins only its spaces, never Team.
+    const { spaceIds } = invite
+    const result = await (spaceIds
+      ? inviteSpaces.run(spaceIds, signUp)
+      : signUp()
+    ).catch(async (error: unknown) => {
+      // No account was made (e.g. the email is taken): free the invite.
+      await db
+        .update(invites)
+        .set({ usedAt: null })
+        .where(eq(invites.id, invite.id))
+      throw translateAuthError(error, m.auth_invite_failed())
+    })
 
     if (!result.user || !result.token) {
       throw new Error(m.auth_invite_failed())
@@ -93,37 +99,7 @@ export const registerWithInvite = createServerFn({ method: "POST" })
       .update(invites)
       .set({ usedBy: result.user.id })
       .where(eq(invites.id, invite.id))
-    if (invite.spaceIds)
-      await joinInvitedSpaces(result.user.id, invite.spaceIds)
   })
-
-/**
- * Swaps the Team membership every new member gets for the invite's spaces.
- * Spaces deleted since the invite was made are skipped.
- */
-async function joinInvitedSpaces(userId: string, spaceIds: string[]) {
-  await db.transaction(async (tx) => {
-    await tx
-      .delete(spaceMembers)
-      .where(
-        and(
-          eq(spaceMembers.userId, userId),
-          eq(spaceMembers.spaceId, TEAM_SPACE),
-        ),
-      )
-    const live = spaceIds.length
-      ? await tx
-          .select({ id: spaces.id })
-          .from(spaces)
-          .where(inArray(spaces.id, spaceIds))
-      : []
-    if (live.length > 0)
-      await tx
-        .insert(spaceMembers)
-        .values(live.map((space) => ({ spaceId: space.id, userId })))
-        .onConflictDoNothing()
-  })
-}
 
 /** `spaceIds` null: the invitee joins Team, like any new member. */
 export const createInvite = createServerFn({ method: "POST" })
