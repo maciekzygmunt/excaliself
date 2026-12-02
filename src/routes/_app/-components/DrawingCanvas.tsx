@@ -67,8 +67,9 @@ import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 import { getLocale } from "@/paraglide/runtime"
 import { CommentsButton } from "./comments/CommentsButton"
-import { CommentsLayer } from "./comments/CommentsLayer"
+import { COMMENT_TOOL, CommentsLayer } from "./comments/CommentsLayer"
 import { DrawingEditCard } from "./DrawingEditCard"
+import { DrawingPaletteContext } from "./DrawingPaletteContext"
 import { useMoveToTeamDialog } from "./MoveToTeamDialog"
 import { SaveStatusPill } from "./SaveStatusPill"
 import { ShareDialog } from "./ShareDialog"
@@ -146,6 +147,10 @@ export function DrawingCanvas({
   const [shareOpen, setShareOpen] = useState(false)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const toggleComments = useCallback(() => setCommentsOpen((open) => !open), [])
+  const addComment = useCallback(
+    () => excalidrawAPI?.setActiveTool(COMMENT_TOOL),
+    [excalidrawAPI],
+  )
   const { data: share } = useQuery({
     ...drawingShareQueryOptions(drawingId),
     enabled: !readOnly,
@@ -619,6 +624,7 @@ export function DrawingCanvas({
           </FooterRightPortal>
         )}
       </Excalidraw>
+      <DrawingPaletteContext drawingId={drawingId} onAddComment={addComment} />
       <CommentsLayer
         drawingId={drawingId}
         excalidrawAPI={excalidrawAPI}

@@ -16,7 +16,6 @@ import {
 import { syncDeviceDrawingNow, toastCopied } from "@/features/offline/sync"
 import { useDocumentTitle } from "@/lib/document-title"
 import { m } from "@/paraglide/messages"
-import { DrawingPaletteContext } from "../-components/DrawingPaletteContext"
 import { TrashedDrawingBanner } from "../-components/TrashedDrawingBanner"
 
 // Client-only so the server bundle never includes @excalidraw/excalidraw
@@ -160,7 +159,6 @@ function DrawingPage() {
   // instead of toggling Excalidraw's view mode in place.
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <DrawingPaletteContext drawingId={id} />
       {trashedAt && drawing && (
         <TrashedDrawingBanner
           drawing={{ ...drawing, deletedAt: trashedAt }}

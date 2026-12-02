@@ -1,6 +1,14 @@
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
-import { Copy, FolderInput, Pencil, Star, StarOff, Trash2 } from "lucide-react"
+import {
+  Copy,
+  FolderInput,
+  MessageSquarePlus,
+  Pencil,
+  Star,
+  StarOff,
+  Trash2,
+} from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { RenameDialog } from "@/components/rename-dialog"
 import {
@@ -19,11 +27,13 @@ import { useMoveToTeamDialog } from "./MoveToTeamDialog"
 
 type DrawingPaletteContextProps = {
   drawingId: string
+  /** Starts placing a comment on the canvas. */
+  onAddComment: () => void
 }
 
 /**
  * Contributes the canvas's "This drawing" palette section (spec §5.4):
- * Rename (closes into the standard rename dialog), Star/Unstar (label follows
+ * Add comment (starts placing one on the canvas), Rename (closes into the standard rename dialog), Star/Unstar (label follows
  * current state), Duplicate, Move to folder… (nested picker, optimistic move), Move to
  * trash (tier-1: instant, undo toast, lands on Home).
  * Reads from the live drawings list, so a trashed drawing — whose section is
@@ -31,6 +41,7 @@ type DrawingPaletteContextProps = {
  */
 export function DrawingPaletteContext({
   drawingId,
+  onAddComment,
 }: DrawingPaletteContextProps) {
   const navigate = useNavigate()
   const [renameOpen, setRenameOpen] = useState(false)
@@ -61,6 +72,12 @@ export function DrawingPaletteContext({
     return {
       title: m.palette_drawing_section(),
       rows: [
+        {
+          id: "drawing:add-comment",
+          label: m.comments_add(),
+          icon: MessageSquarePlus,
+          onSelect: onAddComment,
+        },
         {
           id: "drawing:rename",
           label: m.palette_drawing_rename(),
@@ -115,7 +132,15 @@ export function DrawingPaletteContext({
         },
       ],
     }
-  }, [drawing, starMutate, duplicateMutate, flushCanvas, moveMutate, navigate])
+  }, [
+    drawing,
+    onAddComment,
+    starMutate,
+    duplicateMutate,
+    flushCanvas,
+    moveMutate,
+    navigate,
+  ])
 
   usePaletteContextSection(section)
 

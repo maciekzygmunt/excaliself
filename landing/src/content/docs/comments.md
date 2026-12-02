@@ -13,6 +13,10 @@ thread, and resolve it when it is done.
 2. Click **Add comment**, then click a spot on the canvas.
 3. Write your comment and press **Enter**. **Shift+Enter** adds a new line.
 
+To skip the panel, press **C** on the canvas, or choose **Add comment** in
+the command palette (**⌘K** or **Ctrl+K**). Then click a spot. **Esc**
+cancels.
+
 A comment on a shape stays on that shape when someone moves, resizes, or
 rotates it. A comment on an empty part of the canvas stays on that spot.
 

@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Kbd } from "@/components/ui/kbd"
 import {
   type AnchorElement,
   anchorAt,
@@ -34,7 +35,8 @@ import {
   PersonAvatar,
 } from "./CommentThreadCard"
 
-const COMMENT_TOOL = { type: "custom", customType: "comment" } as const
+/** The Excalidraw tool for comment mode. Set it to start placing a comment. */
+export const COMMENT_TOOL = { type: "custom", customType: "comment" } as const
 /** Screen pixels around a shape that still count as a click on it. */
 const HIT_TOLERANCE_PX = 6
 const CARD_WIDTH = 320
@@ -158,11 +160,35 @@ export function CommentsLayer({
   const placing = view?.placing ?? false
   const openThread = threads.find((thread) => thread.id === openThreadId)
 
-  const startPlacing = useCallback(() => {
+  // Comment mode closes what is open, whatever started it: the panel's
+  // button, the C key, or the ⌘K palette.
+  useEffect(() => {
+    if (!placing) return
     setOpenThreadId(null)
     setDraft(null)
-    excalidrawAPI?.setActiveTool(COMMENT_TOOL)
-  }, [excalidrawAPI])
+  }, [placing])
+
+  // C starts comment mode, like Excalidraw's own tool keys.
+  useEffect(() => {
+    if (readOnly || !excalidrawAPI) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "c" && event.key !== "C") return
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+        return
+      const target = event.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      )
+        return
+      excalidrawAPI.setActiveTool(COMMENT_TOOL)
+    }
+    // Capture phase: Excalidraw's container stops keydown propagation.
+    window.addEventListener("keydown", onKeyDown, true)
+    return () => window.removeEventListener("keydown", onKeyDown, true)
+  }, [readOnly, excalidrawAPI])
 
   // A click in comment mode drops the draft there; any other click on the
   // canvas closes what is open.
@@ -195,16 +221,18 @@ export function CommentsLayer({
     })
   }, [excalidrawAPI])
 
-  // Escape leaves comment mode and closes what is open.
+  // Escape leaves comment mode and closes what is open. Excalidraw handles
+  // Escape only while it has focus, so leave comment mode here too.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return
       setOpenThreadId(null)
       setDraft(null)
+      if (placing) excalidrawAPI?.setActiveTool({ type: "selection" })
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+  }, [placing, excalidrawAPI])
 
   // Opening a thread reads it, and so does a new comment while it is open.
   const openUnread = openThread?.unread === true
@@ -371,7 +399,7 @@ export function CommentsLayer({
           placing={placing}
           showResolved={showResolved}
           onShowResolvedChange={setShowResolved}
-          onAdd={startPlacing}
+          onAdd={() => excalidrawAPI?.setActiveTool(COMMENT_TOOL)}
           onSelect={focusThread}
           onClose={() => onPanelOpenChange(false)}
         />
@@ -477,6 +505,7 @@ function CommentsPanel({
           <Button size="sm" disabled={placing} onClick={onAdd}>
             <MessageSquarePlusIcon />
             {m.comments_add()}
+            <Kbd>C</Kbd>
           </Button>
         )}
         <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">

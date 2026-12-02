@@ -14,8 +14,9 @@ import { CommandPaletteProvider } from "./CommandPalette"
 import { DrawingPaletteContext } from "./DrawingPaletteContext"
 import { MoveToTeamProvider, useMoveToTeamDialog } from "./MoveToTeamDialog"
 
-const { navigate, toastMock } = vi.hoisted(() => ({
+const { navigate, addComment, toastMock } = vi.hoisted(() => ({
   navigate: vi.fn(),
+  addComment: vi.fn(),
   toastMock: Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn() }),
 }))
 
@@ -123,7 +124,7 @@ function setup(
   render(
     <>
       {canvas}
-      <DrawingPaletteContext drawingId="d1" />
+      <DrawingPaletteContext drawingId="d1" onAddComment={addComment} />
     </>,
     { wrapper },
   )
@@ -150,6 +151,7 @@ test("the palette shows a This drawing section above Go to on the canvas", () =>
   openPalette()
   expect(screen.getByText("This drawing")).toBeDefined()
   expect(screen.getAllByRole("option").map((r) => r.textContent)).toEqual([
+    "Add comment",
     "Rename",
     "Star",
     "Duplicate",
@@ -166,6 +168,14 @@ test("the palette shows a This drawing section above Go to on the canvas", () =>
     "New folder",
     "Sign out",
   ])
+})
+
+test("Add comment closes the palette and starts placing a comment", () => {
+  setup([makeDrawing()])
+  openPalette()
+  fireEvent.click(screen.getByRole("option", { name: "Add comment" }))
+  expect(addComment).toHaveBeenCalledOnce()
+  expect(screen.queryByRole("dialog")).toBeNull()
 })
 
 /** Stands in for the open canvas: registers its autosave flush. */
