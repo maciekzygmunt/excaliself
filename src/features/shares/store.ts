@@ -9,10 +9,16 @@ import {
   type Space,
   shareRedirects,
   shares,
+  TEAM_SPACE,
 } from "@/db/schema"
 import { bytesToDataUrl } from "@/features/drawings/file-bytes"
 import { referencedFileIds } from "@/features/drawings/scene-write"
-import { accessibleTo, isSharedSpace } from "@/features/spaces/access"
+import {
+  accessibleTo,
+  canAccess,
+  isSharedSpace,
+  type SpaceMember,
+} from "@/features/spaces/access"
 import {
   resolveShareAccess,
   type ShareAudience,
@@ -235,28 +241,46 @@ function liveScene(data: string) {
   }
 }
 
+// Members links open for Team members only.
+const shareViewerOf = (member: SpaceMember | null): ShareViewer =>
+  member === null
+    ? "anonymous"
+    : member.spaces.has(TEAM_SPACE)
+      ? "team"
+      : "other"
+
 /** Resolves a /share/$token visit. "dead" never hints the token existed. */
 export async function resolveShareVisit(
   db: Db,
   token: string,
-  viewer: () => Promise<ShareViewer>,
+  /** The signed-in member, or null; read only when the link needs it. */
+  member: () => Promise<SpaceMember | null>,
 ): Promise<ShareResolution> {
   const resolved = await resolveShareByToken(db, token)
-  // A members link left by a move to a shared space sends Team members on to
-  // the drawing; anyone else gets what a dead members link gives.
+  // A members link left by a move to a shared space sends a member who can
+  // open the drawing on to it; anyone else gets what a dead link gives.
   if (!resolved) {
     const [moved] = await db
-      .select({ drawingId: shareRedirects.drawingId })
+      .select({
+        id: drawings.id,
+        space: drawings.space,
+        createdBy: drawings.createdBy,
+      })
       .from(shareRedirects)
+      .innerJoin(drawings, eq(drawings.id, shareRedirects.drawingId))
       .where(eq(shareRedirects.token, token))
-    return moved && (await viewer()) === "team"
-      ? { status: "moved", drawingId: moved.drawingId }
+    const visitor = moved ? await member() : null
+    return moved && visitor && canAccess(moved, visitor)
+      ? { status: "moved", drawingId: moved.id }
       : { status: "dead" }
   }
 
   const access = resolveShareAccess({
     share: resolved,
-    viewer: resolved.audience === "members" ? await viewer() : "anonymous",
+    viewer:
+      resolved.audience === "members"
+        ? shareViewerOf(await member())
+        : "anonymous",
   })
 
   if (access === "dead") return { status: "dead" }

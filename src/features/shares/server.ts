@@ -14,7 +14,7 @@ import {
   evictNonMembers,
   rejoinLinkVisitors,
 } from "@/features/collab/room-session"
-import { isTeamMember } from "@/features/spaces/access"
+import { loadSpaceMember } from "@/features/spaces/access"
 import { auth } from "@/lib/auth"
 import { authMiddleware } from "@/middleware/auth"
 import { admitsGuests } from "./access"
@@ -121,8 +121,7 @@ export const resolveShareToken = createServerFn({ method: "GET" })
     const headers = getRequestHeaders()
     const visit = await resolveShareVisit(db, token, async () => {
       const session = await auth.api.getSession({ headers })
-      if (!session) return "anonymous"
-      return (await isTeamMember(db, session.user.id)) ? "team" : "other"
+      return session ? loadSpaceMember(db, session.user.id) : null
     })
     if (
       visit.status === "dead" &&

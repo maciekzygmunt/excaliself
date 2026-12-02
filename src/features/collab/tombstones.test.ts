@@ -106,7 +106,7 @@ test("an anyone-link visit carries no deleted elements or their images", async (
   )
   if (!link) throw new Error("no link")
 
-  const visit = await resolveShareVisit(db, link.token, async () => "anonymous")
+  const visit = await resolveShareVisit(db, link.token, async () => null)
 
   if (visit.status !== "ok") throw new Error(visit.status)
   expect(ids(JSON.parse(visit.drawing.data).elements)).toEqual([
