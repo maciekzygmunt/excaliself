@@ -764,7 +764,7 @@
   "comments_error_resolved": "请重新打开此讨论串后再回复。",
   "comments_error_no_drawing": "此绘图已不可用。",
   "comments_error_no_comment": "此评论已不可用。",
-  "app_tagline": "你团队的白板，运行在你自己的服务器上。",
+  "app_tagline": "自托管的 Excalidraw，适合个人和团队使用。",
   "app_error_title": "出了点问题",
   "app_error_hint": "请尝试刷新页面",
   "app_not_found_title": "页面不存在",

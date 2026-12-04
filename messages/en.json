@@ -794,7 +794,7 @@
   "comments_error_resolved": "Reopen this thread to reply.",
   "comments_error_no_drawing": "This drawing is no longer available.",
   "comments_error_no_comment": "This comment is no longer available.",
-  "app_tagline": "Your team's whiteboard, on your server.",
+  "app_tagline": "Self-hosted Excalidraw, for you and your team.",
   "app_error_title": "Something went wrong",
   "app_error_hint": "Please try refreshing the page",
   "app_not_found_title": "Page not found",

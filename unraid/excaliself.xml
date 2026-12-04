@@ -10,7 +10,7 @@
   <Support>https://github.com/maciekzygmunt/excaliself/issues</Support>
   <Project>https://excaliself.com</Project>
   <ReadMe>https://excaliself.com/docs/unraid/</ReadMe>
-  <Overview>Excaliself is a self-hosted Excalidraw for teams: the Excalidraw editor with accounts, live collaboration, a team space, folders, search, and share links. Every drawing is stored in PostgreSQL.
+  <Overview>Excaliself is self-hosted Excalidraw, for you and your team: the Excalidraw editor with accounts, live collaboration, a team space, folders, search, and share links. Every drawing is stored in PostgreSQL.
 
 Before you install:
 - Install a PostgreSQL container, for example postgresql17 from Community Applications. Set its POSTGRES_USER and POSTGRES_DB to excaliself, and its POSTGRES_PASSWORD to the output of: openssl rand -hex 24
