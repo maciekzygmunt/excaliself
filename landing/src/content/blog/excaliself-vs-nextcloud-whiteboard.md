@@ -1,5 +1,5 @@
 ---
-title: "Excalidraw in Nextcloud: Nextcloud Whiteboard vs Excaliself"
+title: Excalidraw in Nextcloud (Nextcloud Whiteboard) vs Excaliself
 description: Nextcloud Whiteboard and Excaliself both put the Excalidraw editor on your server. If you already run Nextcloud, the answer is easy. If not, see the trade-offs.
 date: 2026-11-12
 ---
