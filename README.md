@@ -125,6 +125,14 @@ you deploy, set `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, and `BASE_URL` in the
 project's environment, as for [Docker Compose](#docker-compose). Open `BASE_URL`
 to create the admin account. See the [docs](https://excaliself.com/docs/hostinger/).
 
+### Weeny Cloud
+
+[![Deploy Excaliself on Weeny Cloud](https://weeny.cloud/deploy-on-weeny-cloud.svg)](https://weeny.cloud/deploy/excaliself)
+
+The template runs Excaliself and PostgreSQL on one VM. Open the private HTTPS
+address and create the administrator at `/setup`. See the
+[deployment instructions](https://excaliself.com/docs/weeny-cloud/).
+
 ### App stores
 
 - **TrueNAS**: in **Apps**, search for Excaliself (community train). Set
