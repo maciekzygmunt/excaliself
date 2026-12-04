@@ -1,9 +1,10 @@
 ---
 title: Quick start
-description: Run Excaliself and its Postgres database on your server with one compose file.
+description: Try self-hosted Excalidraw locally with one Docker command, then install it on your server with one compose file.
 ---
 
-You need a server with Docker. The prebuilt image runs on amd64 and arm64, so
+Excaliself is [self-hosted Excalidraw](/) with live collaboration, accounts,
+folders, and search. You need a server with Docker. The prebuilt image runs on amd64 and arm64, so
 nothing is built on your server.
 
 ## Try it first

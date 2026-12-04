@@ -1,13 +1,13 @@
 ---
-title: Excaliself vs Nextcloud Whiteboard
+title: "Excalidraw in Nextcloud: Nextcloud Whiteboard vs Excaliself"
 description: Nextcloud Whiteboard and Excaliself both put the Excalidraw editor on your server. If you already run Nextcloud, the answer is easy. If not, see the trade-offs.
 date: 2026-11-12
 ---
 
 [Nextcloud Whiteboard](https://github.com/nextcloud/whiteboard) is the
 official whiteboard app for Nextcloud, built on the Excalidraw editor.
-[Excaliself](https://github.com/maciekzygmunt/excaliself) is a standalone app
-built on the same editor. I maintain Excaliself. I checked Whiteboard at
+[Excaliself](https://github.com/maciekzygmunt/excaliself) is a standalone
+[self-hosted Excalidraw](/) app built on the same editor. I maintain Excaliself. I checked Whiteboard at
 v2.1.2 (October 2026) in its repository.
 
 The short answer: if you already run Nextcloud, use Whiteboard. The rest of

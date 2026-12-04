@@ -5,7 +5,7 @@
 <h1 align="center">Excaliself</h1>
 
 <p align="center">
-  部署在自有服务器上的团队白板。<br>
+  自托管的 Excalidraw，支持实时协作、账户、文件夹和搜索。<br>
   Excaliself 是一款轻量的自托管应用，集成了 <a href="https://excalidraw.com">Excalidraw</a> 画布，支持实时协作、团队共享空间、文件夹管理和搜索。所有绘图都保存在你自己的 PostgreSQL 数据库中。
 </p>
 

@@ -152,7 +152,7 @@ const appSchema = {
   "@type": "SoftwareApplication",
   name: "Excaliself",
   description:
-    "Self-hosted Excalidraw for teams: accounts, single sign-on, a shared Team space, folders, search, live collaboration, comments, and an MCP server. Drawings are stored in your own Postgres.",
+    "Self-hosted Excalidraw with live collaboration, accounts, single sign-on, a shared Team space, folders, search, comments, and an MCP server. Drawings are stored in your own Postgres.",
   url: new URL(import.meta.env.BASE_URL, Astro.site).href,
   image: new URL(`${import.meta.env.BASE_URL}og.png`, Astro.site).href,
   applicationCategory: "DesignApplication",
@@ -199,8 +199,8 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
 ---
 
 <Layout
-  title="Excaliself: self-hosted Excalidraw for your team"
-  description="Self-hosted Excalidraw for your team: the full canvas with a shared Team space, live collaboration, folders, and search. Every drawing is stored in your own Postgres."
+  title="Excaliself: self-hosted Excalidraw with live collaboration"
+  description="Self-hosted Excalidraw with live collaboration, accounts, folders, and search. Use it alone or with a team. Every drawing is stored in your own Postgres."
 >
   <Fragment slot="head">
     <script type="application/ld+json" set:html={JSON.stringify(appSchema)} />
@@ -211,11 +211,11 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
     <!-- Hero: headline over the sketch of where drawings live -->
     <section class="hero dots" data-hero>
       <div class="hero-stage page flex flex-col pt-10 pb-12 md:pt-16">
-        <h1 class="display text-mega">Your team's whiteboard,<br class="hidden md:block" /> on your server.</h1>
+        <h1 class="display text-mega">Self-hosted Excalidraw,<br class="hidden md:block" /> for you and your team.</h1>
         <div class="mt-8 flex flex-col gap-7 md:mt-10 lg:flex-row lg:items-end lg:gap-14">
           <p class="max-w-[34rem] text-lede text-muted">
-            Excaliself is self-hosted Excalidraw: the full canvas, plus a shared Team space, live collaboration, folders,
-            and search. Every drawing lives in your own Postgres.
+            Excaliself is the full Excalidraw canvas on your server, with live collaboration, accounts, folders, and
+            search. Draw alone, or share a Team space with the people who join. Every drawing lives in your own Postgres.
           </p>
           <div class="flex flex-col gap-4">
             <div class="flex flex-wrap items-center gap-4">

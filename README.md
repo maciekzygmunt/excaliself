@@ -5,7 +5,7 @@
 <h1 align="center">Excaliself</h1>
 
 <p align="center">
-  Your team's whiteboard, on your server.<br>
+  Self-hosted Excalidraw with live collaboration, accounts, folders, and search.<br>
   The <a href="https://excalidraw.com">Excalidraw</a> canvas in a small self-hosted app: live collaboration,
   a shared team space, folders, and search, with every drawing stored in your own Postgres.
 </p>

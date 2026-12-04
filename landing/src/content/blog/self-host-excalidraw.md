@@ -11,7 +11,7 @@ server, and its live collaboration is built to use excalidraw.com's own
 servers.
 
 I maintain [Excaliself](https://github.com/maciekzygmunt/excaliself), a
-self-hosted app built around the Excalidraw editor, so I read this code
+[self-hosted Excalidraw](/) app built around the official editor, so I read this code
 often. This post shows the manual path first, with links to the upstream
 source for each step, and then the path I built.
 
