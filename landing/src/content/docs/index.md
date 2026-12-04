@@ -1,5 +1,5 @@
 ---
-title: Quick start
+title: Run Excalidraw locally or on your server
 description: Try self-hosted Excalidraw locally with one Docker command, then install it on your server with one compose file.
 ---
 
