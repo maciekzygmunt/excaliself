@@ -37,6 +37,10 @@ export function cloudCanReach(origin: string): boolean {
   return !PRIVATE_SUFFIX.test(hostname) && !PRIVATE_IPV4.test(hostname)
 }
 
+/** Claude also refuses any port but 443. */
+export const claudeCanReach = (origin: string) =>
+  cloudCanReach(origin) && new URL(origin).port === ""
+
 // Opens Claude's "Add custom connector" dialog with the name and URL filled in.
 export const claudeConnectorLink = (mcpUrl: string) =>
   `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Excaliself&connectorUrl=${encodeURIComponent(mcpUrl)}`

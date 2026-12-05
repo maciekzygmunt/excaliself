@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useLoaderData } from "@tanstack/react-router"
 import { ArrowUpRight, KeyRound, Plug } from "lucide-react"
 import { type ComponentType, useState } from "react"
 import { toast } from "sonner"
@@ -27,6 +26,7 @@ import {
   type Assistant,
   assistantOf,
   CHATGPT_PLUGINS_URL,
+  claudeCanReach,
   claudeConnectorLink,
   cloudCanReach,
 } from "./assistants"
@@ -69,18 +69,21 @@ const ASSISTANTS: Record<Assistant, AssistantInfo> = {
 const ORDER: Assistant[] = ["claude", "chatgpt", "claude-code", "other"]
 
 // One row per AI assistant, with its OAuth connections. Connect opens the
-// steps for that assistant.
-export function AssistantsSection() {
+// steps for that assistant. `origin` is the OAuth issuer's (BASE_URL), not
+// the browser's: a LAN alias would fail the resource check.
+export function AssistantsSection({ origin }: { origin: string }) {
   const { data: apps, isPending } = useQuery(connectedAppsQueryOptions())
   const showSkeleton = useDelayedVisible(isPending)
-  const { origin } = useLoaderData({ from: "__root__" })
   const [open, setOpen] = useState<Assistant | null>(null)
   // Keeps the dialog's content while it fades out.
   const [shown, setShown] = useState<Assistant>("claude")
   const [creatingToken, setCreatingToken] = useState(false)
 
   const mcpUrl = `${origin}/api/mcp`
-  const reachable = cloudCanReach(origin)
+  const reaches = (assistant: Assistant) =>
+    assistant === "claude"
+      ? claudeCanReach(origin)
+      : !ASSISTANTS[assistant].cloud || cloudCanReach(origin)
 
   return (
     <section>
@@ -98,14 +101,17 @@ export function AssistantsSection() {
           <AssistantsSkeleton />
         ) : null
       ) : (
-        <AssistantList
-          apps={apps ?? []}
-          reachable={reachable}
-          onConnect={(assistant) => {
-            setShown(assistant)
-            setOpen(assistant)
-          }}
-        />
+        // A failed first load shows nothing rather than "not connected".
+        apps && (
+          <AssistantList
+            apps={apps}
+            reaches={reaches}
+            onConnect={(assistant) => {
+              setShown(assistant)
+              setOpen(assistant)
+            }}
+          />
+        )
       )}
 
       <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
@@ -113,7 +119,7 @@ export function AssistantsSection() {
           <ConnectSteps
             assistant={shown}
             mcpUrl={mcpUrl}
-            reachable={reachable}
+            reaches={reaches}
             onCreateToken={() => {
               setOpen(null)
               setCreatingToken(true)
@@ -128,11 +134,11 @@ export function AssistantsSection() {
 
 function AssistantList({
   apps,
-  reachable,
+  reaches,
   onConnect,
 }: {
   apps: ConnectedApp[]
-  reachable: boolean
+  reaches: (assistant: Assistant) => boolean
   onConnect: (assistant: Assistant) => void
 }) {
   const queryClient = useQueryClient()
@@ -167,7 +173,7 @@ function AssistantList({
   return (
     <ul className="flex flex-col divide-y divide-border/60 rounded-xl border border-border/60 animate-in fade-in-0 duration-200 motion-reduce:animate-none">
       {ORDER.map((id) => {
-        const { name, tagline, Logo, cloud } = ASSISTANTS[id]
+        const { name, tagline, Logo } = ASSISTANTS[id]
         const connected = apps.filter((app) => assistantOf(app) === id)
         // One connection folds into the row; more, or any "other" app,
         // list under it with their own names.
@@ -195,8 +201,8 @@ function AssistantList({
                 >
                   {only
                     ? usage(only)
-                    : cloud && !reachable && connected.length === 0
-                      ? m.settings_assistants_needs_public()
+                    : !reaches(id) && connected.length === 0
+                      ? m.settings_assistants_unreachable_short()
                       : tagline()}
                 </p>
               </div>
@@ -252,15 +258,15 @@ const usage = (app: ConnectedApp) =>
 function ConnectSteps({
   assistant,
   mcpUrl,
-  reachable,
+  reaches,
   onCreateToken,
 }: {
   assistant: Assistant
   mcpUrl: string
-  reachable: boolean
+  reaches: (assistant: Assistant) => boolean
   onCreateToken: () => void
 }) {
-  const { name, Logo, cloud } = ASSISTANTS[assistant]
+  const { name, Logo } = ASSISTANTS[assistant]
   return (
     <>
       <DialogHeader>
@@ -274,7 +280,7 @@ function ConnectSteps({
           {m.settings_assistants_dialog_description()}
         </DialogDescription>
       </DialogHeader>
-      {cloud && !reachable ? (
+      {!reaches(assistant) ? (
         <div className="grid gap-1.5 rounded-md bg-well px-3 py-2.5 text-xs text-muted-foreground shadow-well">
           <p className="font-medium text-foreground">
             {m.settings_assistants_unreachable_title({ name: name() })}

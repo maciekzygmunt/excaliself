@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { assistantOf, cloudCanReach } from "./assistants"
+import { assistantOf, claudeCanReach, cloudCanReach } from "./assistants"
 
 test("assistantOf names the client from its redirect host or name", () => {
   expect(assistantOf({ clientName: "Claude", redirectHost: "claude.ai" })).toBe(
@@ -32,4 +32,10 @@ test("cloudCanReach needs public HTTPS on a name or a public IPv4", () => {
   expect(cloudCanReach("https://172.20.0.5")).toBe(false)
   expect(cloudCanReach("https://100.101.102.103")).toBe(false)
   expect(cloudCanReach("https://[2001:db8::1]")).toBe(false)
+})
+
+test("claudeCanReach also needs port 443", () => {
+  expect(claudeCanReach("https://draw.example.com")).toBe(true)
+  expect(claudeCanReach("https://draw.example.com:443")).toBe(true)
+  expect(claudeCanReach("https://draw.example.com:8443")).toBe(false)
 })

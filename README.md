@@ -159,7 +159,8 @@ In Excaliself, open **Settings**, then **AI assistants**, and click
 **Connect** on your assistant's row:
 
 - **Claude** (web, desktop, and mobile): **Add to Claude** opens Claude with
-  the connector filled in. Click **Add**, **Connect**, and then **Allow** in
+  the connector filled in. Click **Continue**, choose
+  **Automatic registration (DCR)**, click **Add**, and then **Allow** in
   Excaliself. No token.
 - **ChatGPT** (web, Business and Enterprise plans): add a custom MCP server
   under **Plugins** with the URL that the dialog shows, and choose OAuth.
