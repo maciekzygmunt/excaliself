@@ -452,7 +452,8 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
               Your email is stored on our own server and used only for this.{" "}
               <a href={`${import.meta.env.BASE_URL}privacy/`} class="link font-medium text-ink">Privacy</a>
             </p>
-            <p class="mt-4 hidden font-medium" role="status" data-waitlist-status></p>
+            <!-- Always in the page so screen readers announce the text; no margin while empty. -->
+            <p class="mt-4 font-medium empty:mt-0" role="status" data-waitlist-status></p>
           </form>
         </div>
       </div>
@@ -541,7 +542,7 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
     button?.setAttribute("disabled", "")
     try {
       await fetch(form.action, { method: "POST", mode: "no-cors", body: new FormData(form) })
-      status.textContent = "Almost done. Open the email we sent you and confirm your address."
+      status.textContent = "Almost done. Check your inbox for a confirmation email."
       status.className = "mt-4 font-medium text-pen"
       form.reset()
     } catch {
