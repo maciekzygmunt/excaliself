@@ -102,6 +102,12 @@ const code = "rounded bg-well px-1.5 py-0.5 font-mono text-[0.875em] whitespace-
 // One container with example drawings and an in-memory database, to look around before installing.
 const tryIt = ["docker run --rm -p 127.0.0.1:3000:3000 -e PREVIEW_MODE=true ghcr.io/maciekzygmunt/excaliself"]
 
+// Hosted waitlist: a public list on the self-hosted Listmonk. The form also works without JS.
+const waitlist = {
+  action: "https://lists.zygmunt.xyz/subscription/form",
+  list: "859f8d39-3ed9-45db-a211-60a3784f649c",
+}
+
 // `more` is an optional in-page link after the answer; the FAQ schema gets the plain answer.
 const faq: { q: string; a: string; more?: { href: string; label: string } }[] = [
   {
@@ -142,8 +148,8 @@ const faq: { q: string; a: string; more?: { href: string; label: string } }[] = 
   },
   {
     q: "What does it cost?",
-    a: "Nothing. Excaliself is open source under the MIT license. You pay only for the server you run it on.",
-    more: { href: "#sponsors", label: "If it saves your team time, you can sponsor it." },
+    a: "Self-hosting costs nothing. Excaliself is open source under the MIT license, and you pay only for the server you run it on. A hosted version is planned at €9 a month for up to 10 people.",
+    more: { href: "#hosted", label: "Join the waitlist." },
   },
 ]
 
@@ -398,6 +404,60 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
       </div>
     </section>
 
+    <!-- Hosted waitlist: signups go to the self-hosted Listmonk list -->
+    <section id="hosted" aria-labelledby="hosted-title" class="page scroll-mt-20 py-16 md:py-24">
+      <div class="grid-12 items-center gap-y-12">
+        <div class="col-span-12 lg:col-span-5">
+          <h2 id="hosted-title" class="text-head leading-[1.02] font-semibold tracking-[-0.035em]">Rather not run a server?</h2>
+          <p class="mt-4 max-w-[34rem] text-muted">
+            A hosted Excaliself is on the way. We run the server, the updates, and the backups. Your team gets its own
+            instance with its own database, and you can move to self-hosting at any time.
+          </p>
+          <div class="mt-8 flex flex-wrap items-end gap-x-4 gap-y-2">
+            <p class="flex items-baseline gap-2">
+              <span class="text-head leading-none font-semibold tracking-[-0.035em]">€9</span>
+              <span class="text-muted">a month for up to 10 people</span>
+            </p>
+            <p class="hand flex items-start gap-1 text-lg text-pen" data-draw>
+              <svg viewBox="0 0 48 40" class="w-10 shrink-0 overflow-visible" aria-hidden="true"><Sketch parts={captionArrow} /></svg>
+              <span class="pt-4">planned price, flat, not per user</span>
+            </p>
+          </div>
+        </div>
+        <div class="col-span-12 lg:col-span-6 lg:col-start-7">
+          <form
+            action={waitlist.action}
+            method="post"
+            class="rounded-xl border border-line p-6 md:p-8"
+            data-waitlist
+          >
+            <label for="waitlist-email" class="text-xl font-semibold tracking-tight">Join the waitlist</label>
+            <p class="mt-1.5 text-[0.9375rem] text-muted">We email you when it launches, plus a few updates before. Unsubscribe any time.</p>
+            <div class="mt-5 flex flex-col gap-3 sm:flex-row">
+              <input
+                id="waitlist-email"
+                name="email"
+                type="email"
+                required
+                autocomplete="email"
+                placeholder="you@company.com"
+                class="min-h-12 min-w-0 flex-1 rounded-lg border border-[rgb(30_30_30/0.22)] bg-ground px-4 text-ink placeholder:text-[#8a8a93] focus:border-iris focus:outline-none"
+              />
+              <input type="hidden" name="l" value={waitlist.list} />
+              <!-- Listmonk's honeypot: bots fill it, people never see it. -->
+              <input type="text" name="nonce" value="" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" />
+              <button type="submit" class="btn btn-ink selectable">Join the waitlist<Selection /></button>
+            </div>
+            <p class="mt-4 text-sm text-muted">
+              Your email is stored on our own server and used only for this.{" "}
+              <a href={`${import.meta.env.BASE_URL}privacy/`} class="link font-medium text-ink">Privacy</a>
+            </p>
+            <p class="mt-4 hidden font-medium" role="status" data-waitlist-status></p>
+          </form>
+        </div>
+      </div>
+    </section>
+
     <!-- FAQ -->
     <section id="faq" class="page scroll-mt-20 py-16 md:py-20">
       <div class="grid-12 gap-y-10">
@@ -430,7 +490,7 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
         <div class="col-span-12 lg:col-span-5">
           <h2 id="sponsors-title" class="text-head leading-[1.02] font-semibold tracking-[-0.035em]">Help keep it free</h2>
           <p class="mt-4 max-w-[34rem] text-muted">
-            Excaliself is MIT licensed and has no paid plan. Sponsorships on GitHub pay for the hours that go into fixes,
+            Excaliself is MIT licensed, and self-hosting stays free. Sponsorships on GitHub pay for the hours that go into fixes,
             updates, and new features like the Team space.
           </p>
           <a href="https://github.com/sponsors/maciekzygmunt" class="btn btn-ink selectable mt-7 max-sm:w-full">
@@ -468,6 +528,30 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
     </section>
   </main>
 </Layout>
+
+<script>
+  // Submit the waitlist form in place. Listmonk sends no CORS headers, so the response is opaque:
+  // only a network failure is visible, and anything else counts as success.
+  const form = document.querySelector<HTMLFormElement>("[data-waitlist]")
+  const status = form?.querySelector<HTMLElement>("[data-waitlist-status]")
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault()
+    if (!status) return
+    const button = form.querySelector("button")
+    button?.setAttribute("disabled", "")
+    try {
+      await fetch(form.action, { method: "POST", mode: "no-cors", body: new FormData(form) })
+      status.textContent = "Almost done. Open the email we sent you and confirm your address."
+      status.className = "mt-4 font-medium text-pen"
+      form.reset()
+    } catch {
+      status.textContent = "That did not go through. Check your connection and try again."
+      status.className = "mt-4 font-medium text-[#c92a2a]"
+    } finally {
+      button?.removeAttribute("disabled")
+    }
+  })
+</script>
 
 <style>
   /* Sticky stage on large screens: the hero owns extra scroll so the drawings can travel. */
