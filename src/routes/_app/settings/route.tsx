@@ -53,7 +53,10 @@ function SettingsSubNav({ isAdmin }: { isAdmin: boolean }) {
           to="/settings/import"
           label={m.settings_nav_import()}
         />
-        <SettingsNavItem to="/settings/mcp" label="MCP" />
+        <SettingsNavItem
+          to="/settings/mcp"
+          label={m.settings_nav_assistants()}
+        />
       </div>
       {isAdmin && (
         <>

@@ -1,50 +1,82 @@
 ---
-title: "Excaliself MCP: connect Claude and other AI clients"
-description: Let Claude.ai, Claude Code, Claude Desktop, and other MCP clients find, read, create, import, change, export, comment on, and trash drawings, with every drawing change applied only by you.
+title: "Excaliself MCP: connect Claude, ChatGPT, and other AI clients"
+description: Let Claude, ChatGPT, Claude Code, and other MCP clients find, read, create, import, change, export, comment on, and trash drawings, with every drawing change applied only by you.
 ---
 
 Excaliself has an [MCP](https://modelcontextprotocol.io) server at `/api/mcp`.
 Your AI client brings the model, so the instance needs no LLM API key.
 
-Clients connect in one of two ways:
+In Excaliself, open **Settings**, then **AI assistants**. Each assistant has a
+row: click **Connect** and follow the steps. Most clients sign in with OAuth:
+they open an Excaliself page where you sign in and click **Allow**. You need
+no token.
 
-- **Sign in with OAuth.** Claude.ai and other clients that support OAuth
-  open an Excaliself page where you sign in and click **Allow**. You need
-  no token.
-- **An access token.** In Excaliself, open **Settings**, then **MCP**, and
-  click **New token**. Copy the token: you see it only once. Then add the
-  server to your client, with your instance's URL and the token.
-
-## Claude.ai
+## Claude
 
 This works in Claude on the web, on desktop, and on mobile.
 
-1. In Claude, open **Settings**, then **Connectors**, and click
-   **Add custom connector**.
-2. Give it a name, such as Excaliself, and enter the URL
-   `https://<your instance>/api/mcp`. Leave the advanced OAuth settings
-   empty.
-3. Click **Connect**. Claude opens Excaliself. Sign in if you need to,
-   with your password or single sign-on, and click **Allow**.
+1. Under **AI assistants**, click **Connect** on the Claude row, then
+   **Add to Claude**. Claude opens its **Add custom connector** dialog with
+   the name and URL filled in.
+2. Click **Add**, then **Connect**.
+3. Excaliself opens. Sign in if you need to, with your password or single
+   sign-on, and click **Allow**.
+
+To add it by hand instead, open **Customize**, then **Connectors** in Claude,
+add a custom connector, and enter the URL `https://<your instance>/api/mcp`.
+Leave the advanced OAuth settings empty.
 
 Anthropic's servers connect to your instance, not your browser. The instance
 must be on the public internet over HTTPS, with an IPv4 address. If a
 firewall stands in front of it, allow Claude's IP range `160.79.104.0/21`.
+When the instance runs on plain HTTP or on a private address, the settings
+page says that Claude can't reach it.
+
+## ChatGPT
+
+OpenAI lets you add a custom MCP server on the web only. Full tool access
+needs a Business, Enterprise, or Edu plan. On other plans, ChatGPT may limit
+the server to read tools.
+
+1. Under **AI assistants**, click **Connect** on the ChatGPT row, and copy
+   the server URL.
+2. In ChatGPT, open **Plugins**. Click **+**, then **Add custom MCP server**.
+3. Name it Excaliself, paste the URL, and choose **OAuth**.
+4. Click **Create as a plugin** and install it. Excaliself opens. Click
+   **Allow**.
+
+Like Claude, ChatGPT connects from its own servers, so the instance must be
+on public HTTPS.
 
 ## Claude Code
 
-The token dialog shows this command filled in:
+Claude Code signs in with OAuth too, and it also works with an instance on
+your own network:
+
+```bash
+claude mcp add --transport http excaliself https://draw.example.com/api/mcp
+```
+
+Then run `/mcp` in Claude Code, choose **excaliself**, and sign in.
+
+## Other clients
+
+For clients that use Streamable HTTP, the URL is
+`https://<your instance>/api/mcp`. A client that supports OAuth with
+dynamic client registration signs in by itself.
+
+Otherwise, create an access token: under **AI assistants**, click
+**New token** in **Access tokens**. Copy the token: you see it only once.
+Then send the header `Authorization: Bearer <token>`. For Claude Code:
 
 ```bash
 claude mcp add --transport http excaliself https://draw.example.com/api/mcp \
   --header "Authorization: Bearer exs_..."
 ```
 
-## Claude Desktop
-
-Claude Desktop cannot send a token to a remote server itself, so it connects
-through [`mcp-remote`](https://www.npmjs.com/package/mcp-remote), which needs
-Node. Open **Settings**, then **Developer**, then **Edit Config**, add this to
+Claude Desktop can also connect through
+[`mcp-remote`](https://www.npmjs.com/package/mcp-remote), which needs Node.
+Open **Settings**, then **Developer**, then **Edit Config**, add this to
 `claude_desktop_config.json`, and restart Claude Desktop:
 
 ```json
@@ -64,13 +96,6 @@ Node. Open **Settings**, then **Developer**, then **Edit Config**, add this to
   }
 }
 ```
-
-## Other clients
-
-For clients that use Streamable HTTP, the URL is
-`https://<your instance>/api/mcp`. A client that supports OAuth with
-dynamic client registration signs in by itself. Otherwise, send the header
-`Authorization: Bearer <token>`.
 
 ## Try it in preview mode
 
@@ -231,5 +256,5 @@ drawings between folders, and read and write comments. It cannot change what
 is in a drawing until you click **Apply**, and it cannot delete anything for good: trashed items stay
 in **Trash** for 30 days,
 where any member who can see them can restore them. Under **Settings**, then
-**MCP**, revoke a token or disconnect an app at any time.
+**AI assistants**, disconnect an assistant or revoke a token at any time.
 When an admin deletes a member, that member's tokens and apps stop working.

@@ -24,8 +24,8 @@ import { useDelayedVisible } from "@/hooks/use-delayed-visible"
 import { formatAgo } from "@/lib/relative-time"
 import { m } from "@/paraglide/messages"
 
-// Access tokens: how a member connects their own AI client to the MCP
-// endpoint. A token is shown once, in the dialog that makes it.
+// Access tokens: for MCP clients that can't sign in with OAuth. A token is
+// shown once, in the dialog that makes it.
 export function AccessTokensSection() {
   const { data: tokens, isPending } = useQuery(accessTokensQueryOptions())
   const showSkeleton = useDelayedVisible(isPending)
@@ -130,7 +130,7 @@ function TokenList({ tokens }: { tokens: AccessToken[] }) {
 
 // Two steps in one dialog: name the token, then copy it. Closing drops it
 // from memory for good.
-function NewTokenDialog({
+export function NewTokenDialog({
   open,
   onOpenChange,
 }: {
@@ -238,7 +238,7 @@ function NewTokenDialog({
   )
 }
 
-function CopyBox({ label, value }: { label: string; value: string }) {
+export function CopyBox({ label, value }: { label: string; value: string }) {
   const { copied, copy } = useCopy()
 
   return (

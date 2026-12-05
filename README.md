@@ -155,52 +155,32 @@ If the only admin loses their password, see
 Excaliself has an [MCP](https://modelcontextprotocol.io) server at `/api/mcp`.
 Your AI client brings the model, so the instance needs no LLM API key.
 
-**Claude.ai** (web, desktop, and mobile) signs in with OAuth, with no token.
-In Claude, open **Settings**, then **Connectors**, click **Add custom
-connector**, and enter `https://<your instance>/api/mcp`. Then sign in to
-Excaliself and click **Allow**. The instance must be reachable from the
-public internet over HTTPS.
+In Excaliself, open **Settings**, then **AI assistants**, and click
+**Connect** on your assistant's row:
 
-Other clients use an access token:
+- **Claude** (web, desktop, and mobile): **Add to Claude** opens Claude with
+  the connector filled in. Click **Add**, **Connect**, and then **Allow** in
+  Excaliself. No token.
+- **ChatGPT** (web, Business and Enterprise plans): add a custom MCP server
+  under **Plugins** with the URL that the dialog shows, and choose OAuth.
+- **Claude Code** signs in with OAuth too:
 
-1. In Excaliself, open **Settings**, then **MCP**, and click
-   **New token**. Copy the token: you see it only once.
-2. Add the server to your client, with your instance's URL and the token.
+  ```bash
+  claude mcp add --transport http excaliself https://draw.example.com/api/mcp
+  ```
 
-**Claude Code** (the token dialog shows this command filled in):
+  Then run `/mcp` and sign in.
 
-```bash
-claude mcp add --transport http excaliself https://draw.example.com/api/mcp \
-  --header "Authorization: Bearer exs_..."
-```
-
-**Claude Desktop** cannot send a token to a remote server itself, so it
-connects through [`mcp-remote`](https://www.npmjs.com/package/mcp-remote),
-which needs Node. Open **Settings**, then **Developer**, then **Edit Config**,
-add this to `claude_desktop_config.json`, and restart Claude Desktop:
-
-```json
-{
-  "mcpServers": {
-    "excaliself": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "mcp-remote",
-        "https://draw.example.com/api/mcp",
-        "--header",
-        "Authorization:${AUTH_HEADER}"
-      ],
-      "env": { "AUTH_HEADER": "Bearer exs_..." }
-    }
-  }
-}
-```
+Claude and ChatGPT connect from their own servers, so the instance must be
+reachable from the public internet over HTTPS. Claude Code also works on
+your own network.
 
 **Other clients** that use Streamable HTTP: the URL is
 `https://<your instance>/api/mcp`. A client that supports OAuth with dynamic
-client registration signs in by itself. Otherwise, send the header
-`Authorization: Bearer <token>`.
+client registration signs in by itself. Otherwise, create an access token
+under **Access tokens** on the same page, and send the header
+`Authorization: Bearer <token>`. See
+[the MCP docs](https://excaliself.com/docs/mcp/) for every client.
 
 The tools:
 
