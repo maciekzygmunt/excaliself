@@ -1,6 +1,6 @@
-import type { Space } from "@/db/schema"
 import type { Drawing } from "@/features/drawings/queries"
 import type { Folder } from "@/features/folders/queries"
+import { PRIVATE_SPACE, type Space } from "@/features/spaces/space-ids"
 
 export type { Drawing, Folder }
 
@@ -85,15 +85,15 @@ export type DropTarget =
   | { type: "folder"; id: string; space: Space }
 
 /**
- * The drop rule. One-way: Team never comes back to Private. A folder can't
- * go into itself or its own subtree.
+ * The drop rule. Across spaces, only Private → shared, and never back. A
+ * folder can't go into itself or its own subtree.
  */
 export function canDrop(
   item: DragItem,
   target: DropTarget,
   foldersById: Map<string, Folder>,
 ) {
-  if (item.space === "team" && target.space === "private") return false
+  if (item.space !== target.space && item.space !== PRIVATE_SPACE) return false
   if (target.type === "folder" && item.type === "folder") {
     if (item.id === target.id) return false
     if (isDescendantFolder(item.id, target.id, foldersById)) return false

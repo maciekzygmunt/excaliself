@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import type { Space } from "@/db/schema"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
 import { restoreDrawing } from "@/features/drawings/server"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { restoreFolder } from "@/features/folders/server"
+import { isSharedSpace, type Space } from "@/features/spaces/space-ids"
 import { m } from "@/paraglide/messages"
 import {
   type TrashedDrawing,
@@ -14,7 +14,8 @@ import {
 } from "./queries"
 import { deleteTrashUnitForever, emptyTrash } from "./server"
 
-const isTeam = (unit: { space: Space }) => unit.space === "team"
+// Empty trash takes only Private rows; shared ones stay.
+const isSharedUnit = (unit: { space: Space }) => isSharedSpace(unit.space)
 
 /**
  * Restore a trashed drawing (spec §5.11): the trash card vanishes
@@ -147,8 +148,8 @@ export function useEmptyTrash() {
       queryClient.setQueryData<TrashItems>(trashKey, (current) =>
         current
           ? {
-              drawings: current.drawings.filter(isTeam),
-              folders: current.folders.filter(isTeam),
+              drawings: current.drawings.filter(isSharedUnit),
+              folders: current.folders.filter(isSharedUnit),
               totals: { drawings: 0, folders: 0 },
             }
           : current,

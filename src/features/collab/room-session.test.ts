@@ -22,13 +22,14 @@ import {
   MAX_ROOM_PARTICIPANTS,
   MAX_ROOM_SCENE_BYTES,
   MAX_SEAT_BUFFERED_BYTES,
-  moveRoomToTeam,
+  moveRoomToSpace,
   PARTICIPANT_IDLE_TIMEOUT_MS,
   ROOM_FLUSH_INTERVAL_MS,
   type RoomPeer,
   type RoomRegistry,
   receiveFromPeer,
   rejoinLinkVisitors,
+  rejoinUser,
   roomElements,
   type SceneLoader,
   type SceneSaver,
@@ -94,6 +95,7 @@ const member = (displayName: string) => ({
   displayName,
   image: null,
   canEdit: true,
+  spaces: new Set(["team"]),
 })
 const guest = {
   userId: null,
@@ -101,6 +103,7 @@ const guest = {
   displayName: null,
   image: null,
   canEdit: true,
+  spaces: new Set<string>(),
 }
 
 const rosterOf = (message: ServerMessage | undefined) =>
@@ -1742,7 +1745,7 @@ test("a stopped link sends only the guests out of a Team drawing's room", async 
 
 // Story 25: a guest on an anyone link stays through a move to Team, and the
 // Room is Team from then on.
-test("a Room moved to Team keeps every seat and then outlives its link", async () => {
+test("a Room moved to Team keeps its members and guests, then outlives its link", async () => {
   const registry = emptyRegistry(async () => ({
     elements: [],
     access: { space: "private", createdBy: "owner-1" },
@@ -1753,13 +1756,67 @@ test("a Room moved to Team keeps every seat and then outlives its link", async (
   await joinRoom(registry, ROOM, ada, member("Ada"))
   await joinRoom(registry, ROOM, grace, guest)
 
-  await moveRoomToTeam(registry, ROOM)
+  await moveRoomToSpace(registry, ROOM, "team")
   expect(ada.closes).toEqual([])
   expect(grace.closes).toEqual([])
 
   await endLinkRoom(registry, ROOM)
   expect(ada.closes).toEqual([])
   expect(grace.closes).toEqual([LINK_DEAD])
+})
+
+test("a Room moved to a space closes the members outside it, so they rejoin and are refused", async () => {
+  const registry = emptyRegistry(async () => ({
+    elements: [],
+    access: { space: "private", createdBy: "u:Ada" },
+    readable: true,
+  }))
+  const ada = fakePeer("peer-ada")
+  const bo = fakePeer("peer-bo")
+  const grace = fakePeer("peer-grace")
+  await joinRoom(registry, ROOM, ada, {
+    ...member("Ada"),
+    spaces: new Set(["acme"]),
+  })
+  await joinRoom(registry, ROOM, bo, member("Bo"))
+  await joinRoom(registry, ROOM, grace, guest)
+
+  await moveRoomToSpace(registry, ROOM, "acme")
+
+  expect(ada.closes).toEqual([])
+  expect(bo.closes).toEqual([{ code: 1000, reason: "Rejoin" }])
+  // Guests came in on the link, which the move keeps.
+  expect(grace.closes).toEqual([])
+})
+
+// Any seat may hold a stale copy of their spaces, a members-link seat in a
+// Private Room too, so every one rejoins and is checked again.
+test("a member taken out of a space rejoins every Room they are in, and only they do", async () => {
+  const registry = emptyRegistry(async (roomId) => ({
+    elements: [],
+    access:
+      roomId === "acme-room"
+        ? { space: "acme", createdBy: null }
+        : { space: "private", createdBy: "u:Owner" },
+    readable: true,
+  }))
+  const ada = { ...member("Ada"), spaces: new Set(["team", "acme"]) }
+  const adaInAcme = fakePeer("peer-ada-acme")
+  const adaOnLink = fakePeer("peer-ada-link")
+  const bo = fakePeer("peer-bo")
+  await joinRoom(registry, "acme-room", adaInAcme, ada)
+  await joinRoom(registry, "private-room", adaOnLink, ada)
+  await joinRoom(registry, "acme-room", bo, {
+    ...member("Bo"),
+    spaces: new Set(["acme"]),
+  })
+
+  await rejoinUser(registry, "u:Ada")
+
+  const REJOIN = { code: 1000, reason: "Rejoin" }
+  expect(adaInAcme.closes).toEqual([REJOIN])
+  expect(adaOnLink.closes).toEqual([REJOIN])
+  expect(bo.closes).toEqual([])
 })
 
 test("tightening to members closes the guests and leaves the members", async () => {

@@ -3,14 +3,14 @@
 import { randomUUID } from "node:crypto"
 import { and, eq, inArray, isNull, notExists, sql } from "drizzle-orm"
 import type { Db } from "@/db"
-import { drawingFiles, drawings, shares } from "@/db/schema"
+import { drawingFiles, drawings, PRIVATE_SPACE, shares } from "@/db/schema"
 import { storedImageBytes } from "@/features/collab/room-file-store"
 import {
   MAX_DRAWING_IMAGE_BYTES,
   parseFileUpload,
   type RoomFileUpload,
 } from "@/features/collab/room-files"
-import { accessibleTo } from "@/features/spaces/access"
+import { accessibleTo, isSharedSpace } from "@/features/spaces/access"
 import { dataUrlToBytes } from "./file-bytes"
 import { sceneRevision, storedSceneRevision } from "./scene-revision"
 import { parseSceneElements, sceneText } from "./search"
@@ -88,11 +88,11 @@ export async function writeDrawingScene(
       if (revisions) return { status: "conflict" as const }
       throw new Error("Drawing not found")
     }
-    if (target.shareId || target.space === "team")
+    if (target.shareId || isSharedSpace(target.space))
       return { status: "shared" as const }
 
-    // Re-check on the UPDATE: another tab may share, trash, or move it to
-    // Team in between. The join-time reconcile covers what still slips through.
+    // Re-check on the UPDATE: another tab may share, trash, or move it to a
+    // shared space in between. The join-time reconcile covers what still slips through.
     const written = await tx
       .update(drawings)
       .set({
@@ -103,7 +103,7 @@ export async function writeDrawingScene(
       .where(
         and(
           eq(drawings.id, id),
-          eq(drawings.space, "private"),
+          eq(drawings.space, PRIVATE_SPACE),
           isNull(drawings.deletedAt),
           notExists(
             tx

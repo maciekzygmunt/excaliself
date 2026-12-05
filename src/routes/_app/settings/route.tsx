@@ -69,6 +69,10 @@ function SettingsSubNav({ isAdmin }: { isAdmin: boolean }) {
               label={m.settings_nav_members()}
             />
             <SettingsNavItem
+              to="/settings/spaces"
+              label={m.settings_nav_spaces()}
+            />
+            <SettingsNavItem
               to="/settings/invites"
               label={m.settings_nav_invites()}
             />

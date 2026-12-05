@@ -1,7 +1,7 @@
 // @vitest-environment node
 import type { LibraryItem } from "@excalidraw/excalidraw/types"
 import { beforeEach, expect, test, vi } from "vitest"
-import { libraryItems } from "@/db/schema"
+import { libraryItems, spaceMembers, users } from "@/db/schema"
 
 // Server fns without the Start compiler: each one is its validator + handler,
 // called as the member in `as`.
@@ -53,10 +53,18 @@ const change = (add: LibraryItem[], remove: string[] = []) =>
 const ids = async (response: Response) =>
   ((await response.json()) as LibraryItem[]).map(({ id }) => id)
 
+/** Acts as a new member; only Team members reach the library. */
+async function signInAs(id: string, inTeam = true) {
+  as.userId = id
+  await db.insert(users).values({ id, email: `${id}@example.com`, name: id })
+  if (inTeam)
+    await db.insert(spaceMembers).values({ spaceId: "team", userId: id })
+}
+
 let nextUser = 0
 beforeEach(async () => {
   // A fresh member per test, so the change budget never carries over.
-  as.userId = `member-${nextUser++}`
+  await signInAs(`member-${nextUser++}`)
   await db.delete(libraryItems)
   await change([item("kept")])
 })
@@ -110,6 +118,15 @@ test("refuses a member's changes past the per-minute budget", async () => {
   expect(response.status).toBe(429)
   expect(await ids(await getLibrary())).toEqual(["kept"])
 
-  as.userId = "teammate"
+  await signInAs("teammate")
   expect((await change([item("late")])).status).toBe(200)
+})
+
+test("a member outside Team can neither load nor change the library", async () => {
+  await signInAs("client", false)
+
+  expect((await getLibrary()).status).toBe(403)
+  expect((await change([item("theirs")])).status).toBe(403)
+  await signInAs("insider")
+  expect(await ids(await getLibrary())).toEqual(["kept"])
 })

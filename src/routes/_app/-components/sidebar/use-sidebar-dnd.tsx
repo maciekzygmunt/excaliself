@@ -16,7 +16,7 @@ import {
   patchById,
   useOptimisticListMutation,
 } from "@/hooks/use-optimistic-list-mutation"
-import { useMoveToTeamDialog } from "../MoveToTeamDialog"
+import { useMoveToSpaceDialog } from "../MoveToSpaceDialog"
 import { canDrop, type DragItem, type DropTarget } from "./tree"
 
 const sameTarget = (a: DropTarget | null, b: DropTarget) =>
@@ -33,7 +33,7 @@ type Options = {
 function useSidebarDnDValue({ drawings, foldersById }: Options) {
   const [dragItem, setDragItem] = useState<DragItem | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
-  const { requestMoveToTeam } = useMoveToTeamDialog()
+  const { requestMoveToSpace } = useMoveToSpaceDialog()
   const importFiles = useImportDrawingFiles()
 
   const moveDrawing = useOptimisticListMutation<
@@ -112,16 +112,17 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
 
       if (!isAllowed(dragItem, target)) return
 
-      // Private → Team: never silent, always through the confirm.
+      // Private → shared: never silent, always through the confirm.
       if (dragItem.space !== target.space) {
         const name =
           dragItem.type === "drawing"
             ? drawings.find((d) => d.id === dragItem.id)?.name
             : foldersById.get(dragItem.id)?.name
-        requestMoveToTeam?.(
+        requestMoveToSpace?.(
           { type: dragItem.type, id: dragItem.id },
           name ?? "",
           targetFolderId,
+          target.space,
         )
         return
       }
@@ -144,7 +145,7 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
       drawings,
       foldersById,
       isAllowed,
-      requestMoveToTeam,
+      requestMoveToSpace,
       importFiles,
       moveDrawing,
       moveFolder,

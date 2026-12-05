@@ -101,7 +101,8 @@ const viewer = {
   role: "admin" as const,
   image: null,
   hasPassword: true,
-  teamEnabled: false,
+  sharedSpaces: [],
+  inTeam: false,
 }
 
 const clipboardWriteText = vi.fn()

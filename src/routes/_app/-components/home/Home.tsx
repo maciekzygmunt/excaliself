@@ -4,16 +4,18 @@ import { Plus } from "lucide-react"
 import { DrawingGallery } from "@/components/drawing-gallery/DrawingGallery"
 import { TeamEmpty } from "@/components/drawing-gallery/GalleryEmpty"
 import { IllustratedEmptyState } from "@/components/illustrated-empty-state"
+import { useSpaceInfo } from "@/components/space-label"
 import { KEYCAP_CLASS } from "@/components/ui/button"
 import { FileDropZone } from "@/features/drawings/file-drop"
 import { useTrashDrawing } from "@/features/drawings/mutations"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { inBrowsedSpace, useBrowsedSpace } from "@/features/spaces/browse"
+import { isSharedSpace, PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 import { useCreateDialog } from "../CreateDialog"
-import { useMoveToTeamDialog } from "../MoveToTeamDialog"
+import { useMoveToSpaceDialog } from "../MoveToSpaceDialog"
 
 const RECENT_LIMIT = 8
 
@@ -25,11 +27,12 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
   const folders = inBrowsedSpace(allFolders, space)
   const { openCreateDrawingDialog } = useCreateDialog()
   const trashDrawing = useTrashDrawing()
-  const { requestMoveToTeam } = useMoveToTeamDialog()
+  const { requestMoveToSpace } = useMoveToSpaceDialog()
+  const spaceInfo = useSpaceInfo()
 
   return (
     <FileDropZone
-      target={{ folderId: null, space: space ?? "private" }}
+      target={{ folderId: null, space: space ?? PRIVATE_SPACE }}
       className="h-full overflow-y-auto"
     >
       <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8">
@@ -43,7 +46,7 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
             {drawings.length > 0 && (
               <Link
                 to="/drawings"
-                search={space === "team" ? { space } : {}}
+                search={space && isSharedSpace(space) ? { space } : {}}
                 className="text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
                 {m.home_view_all()}
@@ -70,11 +73,14 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
           limit={RECENT_LIMIT}
           loadingLabel={m.home_loading()}
           onTrash={trashDrawing}
-          onMoveToTeam={requestMoveToTeam}
+          onMoveToSpace={requestMoveToSpace}
           selectable
           empty={
-            space === "team" ? (
-              <TeamEmpty onCreate={openCreateDrawingDialog} />
+            space && isSharedSpace(space) ? (
+              <TeamEmpty
+                space={spaceInfo(space).label}
+                onCreate={openCreateDrawingDialog}
+              />
             ) : (
               <IllustratedEmptyState
                 isAdmin={isAdmin}

@@ -14,12 +14,19 @@ export type ShareAccess =
   /** One value for every failure, so nothing leaks if the drawing exists. */
   | "dead"
 
+/**
+ * Who opens a link: no session, a Team member, or a member who is only in
+ * other spaces. A "members" link admits Team members only.
+ */
+export type ShareViewer = "anonymous" | "team" | "other"
+
 export function resolveShareAccess(input: {
   share: { audience: ShareAudience; drawing: { deletedAt: Date | null } } | null
-  hasSession: boolean
+  viewer: ShareViewer
 }): ShareAccess {
-  const { share, hasSession } = input
+  const { share, viewer } = input
   if (!share || share.drawing.deletedAt !== null) return "dead"
-  if (!admitsGuests(share.audience) && !hasSession) return "signin"
-  return "ok"
+  if (admitsGuests(share.audience)) return "ok"
+  if (viewer === "anonymous") return "signin"
+  return viewer === "team" ? "ok" : "dead"
 }

@@ -8,8 +8,8 @@ import { z } from "zod"
 import { db } from "@/db"
 import { userDisplayName } from "@/features/account/display-name"
 import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
-import { moveRoomToTeam } from "@/features/collab/room-session"
-import { moveDrawingsToTeam as moveDrawingsToTeamEngine } from "@/features/spaces/move-to-team"
+import { moveRoomToSpace } from "@/features/collab/room-session"
+import { moveDrawingsToSpace as moveDrawingsToSpaceEngine } from "@/features/spaces/move-to-space"
 import { restoreDrawingUnits } from "@/features/trash/restore"
 import { authMiddleware } from "@/middleware/auth"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
@@ -60,11 +60,18 @@ export const restoreDrawings = createServerFn({ method: "POST" })
     restoreDrawingUnits(db, context.session.user.id, data),
   )
 
-/** Private → Team root. The grid has no open canvas, so nothing to flush. */
-export const moveDrawingsToTeam = createServerFn({ method: "POST" })
+/** Private → a shared space's root. The grid has no open canvas to flush. */
+export const moveDrawingsToSpace = createServerFn({ method: "POST" })
   .middleware([authMiddleware, listsChangedMiddleware])
-  .validator(ids)
+  .validator(z.object({ ids, space: z.string() }))
   .handler(async ({ data, context }) => {
-    await moveDrawingsToTeamEngine(db, context.session.user.id, data)
-    await Promise.all(data.map((id) => moveRoomToTeam(rooms, id)))
+    await moveDrawingsToSpaceEngine(
+      db,
+      context.session.user.id,
+      data.ids,
+      data.space,
+    )
+    await Promise.all(
+      data.ids.map((id) => moveRoomToSpace(rooms, id, data.space)),
+    )
   })

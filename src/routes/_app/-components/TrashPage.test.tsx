@@ -36,7 +36,7 @@ const { toastMock, navigateMock } = vi.hoisted(() => ({
 // Cards and rows poll for live sessions (spec §1.5); these tests are not
 // about the badge, so the poll answers "nobody".
 vi.mock("@/features/collab/server", () => ({
-  getLiveDrawings: vi.fn(async () => ({ drawings: [], teamCount: 0 })),
+  getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
 }))
 
 vi.mock("sonner", () => ({ toast: toastMock }))
@@ -98,7 +98,7 @@ vi.mock("@/features/drawings/server", () => ({
   restoreDrawing: vi.fn(),
 }))
 
-// The current user only matters here for teamEnabled.
+// The current user only matters here for its shared spaces.
 vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 
 vi.mock("@/features/folders/server", () => ({
@@ -201,7 +201,8 @@ function renderTrashPage(
     role: "user" as const,
     image: null,
     hasPassword: true,
-    teamEnabled,
+    sharedSpaces: teamEnabled ? [{ id: "team", name: null, icon: null }] : [],
+    inTeam: teamEnabled,
   }
   client.setQueryData(trashQueryOptions().queryKey, items)
   client.setQueryData(currentUserQueryOptions().queryKey, user)

@@ -9,10 +9,11 @@ import {
   folders,
   shareRedirects,
   shares,
+  spaceMembers,
   stars,
   users,
 } from "@/db/schema"
-import { moveDrawingsToTeam } from "@/features/spaces/move-to-team"
+import { moveDrawingsToSpace } from "@/features/spaces/move-to-space"
 import {
   restoreDrawingUnit,
   restoreDrawingUnits,
@@ -25,6 +26,7 @@ let db: Db
 beforeAll(async () => {
   db = await createPreviewDb()
   await db.insert(users).values(member)
+  await db.insert(spaceMembers).values({ spaceId: "team", userId: member.id })
 }, 30_000)
 
 const rows = (ids: string[]) =>
@@ -136,10 +138,10 @@ test("a move to Team takes only Private drawings, to Team root, and redirects me
     .values({ id: "m-share", token: "m-token", drawingId: "m-1" })
 
   await expect(
-    moveDrawingsToTeam(db, member.id, ["m-1", "team-1"]),
+    moveDrawingsToSpace(db, member.id, ["m-1", "team-1"], "team"),
   ).rejects.toThrow("Drawing not found")
 
-  await moveDrawingsToTeam(db, member.id, ["m-1", "m-2"])
+  await moveDrawingsToSpace(db, member.id, ["m-1", "m-2"], "team")
   expect(await rows(["m-1", "m-2"])).toMatchObject([
     { space: "team", folderId: null },
     { space: "team", folderId: null },

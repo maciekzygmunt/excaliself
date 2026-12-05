@@ -23,7 +23,7 @@ import {
   type PaletteContextSection,
   usePaletteContextSection,
 } from "./CommandPalette"
-import { useMoveToTeamDialog } from "./MoveToTeamDialog"
+import { useMoveToSpaceDialog } from "./MoveToSpaceDialog"
 
 type DrawingPaletteContextProps = {
   drawingId: string
@@ -56,7 +56,7 @@ export function DrawingPaletteContext({
   const starMutation = useToggleStarDrawing()
   const starMutate = starMutation.mutate
   const duplicateMutate = useDuplicateDrawing().mutate
-  const { flushCanvas } = useMoveToTeamDialog()
+  const { flushCanvas } = useMoveToSpaceDialog()
   const moveMutation = useMoveDrawingToFolder()
   const moveMutate = moveMutation.mutate
   const trashDrawing = useTrashDrawing()

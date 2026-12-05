@@ -27,9 +27,9 @@ import { getDrawings, updateDrawing } from "@/features/drawings/server"
 import type { Folder } from "@/features/folders/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { getFolders } from "@/features/folders/server"
-import { moveToTeam } from "@/features/spaces/server"
+import { moveToSpace } from "@/features/spaces/server"
 import { ActiveSpaceProvider } from "../ActiveSpace"
-import { MoveToTeamProvider } from "../MoveToTeamDialog"
+import { MoveToSpaceProvider } from "../MoveToSpaceDialog"
 import { DrawSidebar } from "./DrawSidebar"
 
 vi.mock("@tanstack/react-router", () => ({
@@ -47,7 +47,7 @@ vi.mock("@tanstack/react-router", () => ({
 }))
 
 vi.mock("@/features/collab/server", () => ({
-  getLiveDrawings: vi.fn(async () => ({ drawings: [], teamCount: 0 })),
+  getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
 }))
 vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 vi.mock("@/features/drawings/server", () => ({
@@ -65,7 +65,7 @@ vi.mock("@/features/folders/server", () => ({
   trashFolder: vi.fn(),
   restoreFolder: vi.fn(),
 }))
-vi.mock("@/features/spaces/server", () => ({ moveToTeam: vi.fn() }))
+vi.mock("@/features/spaces/server", () => ({ moveToSpace: vi.fn() }))
 const importFiles = vi.fn()
 vi.mock("@/features/drawings/import-files", () => ({
   useImportDrawingFiles: () => importFiles,
@@ -148,7 +148,8 @@ const user = (teamEnabled: boolean) => ({
   role: "user" as const,
   image: null,
   hasPassword: true,
-  teamEnabled,
+  sharedSpaces: teamEnabled ? [{ id: "team", name: null, icon: null }] : [],
+  inTeam: teamEnabled,
 })
 
 let drawings: Drawing[]
@@ -157,8 +158,11 @@ beforeEach(() => {
   drawings = DRAWINGS
   vi.mocked(getDrawings).mockImplementation(async () => drawings)
   vi.mocked(getFolders).mockResolvedValue(FOLDERS)
-  vi.mocked(moveToTeam).mockResolvedValue([])
-  vi.mocked(getLiveDrawings).mockResolvedValue({ drawings: [], teamCount: 0 })
+  vi.mocked(moveToSpace).mockResolvedValue([])
+  vi.mocked(getLiveDrawings).mockResolvedValue({
+    drawings: [],
+    spaceCounts: {},
+  })
 })
 
 function renderSidebar(teamEnabled: boolean) {
@@ -173,7 +177,7 @@ function renderSidebar(teamEnabled: boolean) {
     <QueryClientProvider client={client}>
       <SidebarProvider>
         <ActiveSpaceProvider>
-          <MoveToTeamProvider>
+          <MoveToSpaceProvider>
             <DrawSidebar
               user={{
                 id: "u1",
@@ -184,7 +188,7 @@ function renderSidebar(teamEnabled: boolean) {
                 isAdmin: false,
               }}
             />
-          </MoveToTeamProvider>
+          </MoveToSpaceProvider>
         </ActiveSpaceProvider>
       </SidebarProvider>
     </QueryClientProvider>,
@@ -249,7 +253,10 @@ test("the + of a pane creates in that pane's space", () => {
 })
 
 test("the Team segment shows the server's count of people live in Team", async () => {
-  vi.mocked(getLiveDrawings).mockResolvedValue({ drawings: [], teamCount: 2 })
+  vi.mocked(getLiveDrawings).mockResolvedValue({
+    drawings: [],
+    spaceCounts: { team: 2 },
+  })
   renderSidebar(true)
 
   expect(await screen.findByRole("button", { name: /^Team\s*2$/ })).toBeTruthy()
@@ -265,12 +272,16 @@ test("dropping a private drawing on the Team segment confirms, then shows Team",
   expect(screen.getByRole("heading").textContent).toBe(
     "Move “Meeting notes” to Team?",
   )
-  expect(moveToTeam).not.toHaveBeenCalled()
+  expect(moveToSpace).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button", { name: "Move to Team" }))
 
-  await waitFor(() => expect(moveToTeam).toHaveBeenCalledTimes(1))
-  expect(vi.mocked(moveToTeam).mock.calls[0]?.[0]).toEqual({
-    data: { item: { type: "drawing", id: "p-notes" }, folderId: null },
+  await waitFor(() => expect(moveToSpace).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(moveToSpace).mock.calls[0]?.[0]).toEqual({
+    data: {
+      item: { type: "drawing", id: "p-notes" },
+      space: "team",
+      folderId: null,
+    },
   })
   expect(segment("Team").getAttribute("aria-pressed")).toBe("true")
 })
@@ -292,9 +303,13 @@ test("holding a drag over Team for 450 ms switches to it, so the drawing can go 
   vi.useRealTimers()
   fireEvent.click(screen.getByRole("button", { name: "Move to Team" }))
 
-  await waitFor(() => expect(moveToTeam).toHaveBeenCalledTimes(1))
-  expect(vi.mocked(moveToTeam).mock.calls[0]?.[0]).toEqual({
-    data: { item: { type: "drawing", id: "p-notes" }, folderId: "t-design" },
+  await waitFor(() => expect(moveToSpace).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(moveToSpace).mock.calls[0]?.[0]).toEqual({
+    data: {
+      item: { type: "drawing", id: "p-notes" },
+      space: "team",
+      folderId: "t-design",
+    },
   })
 })
 

@@ -14,3 +14,7 @@ We chose this over "Team Drawings are solo until two members meet" because a Han
 - A Team Drawing's Room does not hang on its Share link. Stopping or regenerating the link sends only guests away; members stay seated.
 - Stored `appState` stays frozen at the last solo save (ADR 0001). For a Team Drawing that is the last save before it moved to Team.
 - The Live badge shows Team Rooms to every member and Private Rooms to their Creator only, from the `space` and `createdBy` the Room caches at spin-up.
+
+## Amendment: every Shared space
+
+Admins can now make Shared spaces besides Team. This decision covers them all: every Drawing in a Shared space is always a Room, and moves go one way, from Private into a Shared space the member is in. There are no moves between Shared spaces. A Room caches its Space, and each seat caches its member's Spaces at join time, so the Live badge and evictions need no db read. Taking a member out of a Space, or moving a Room into a Space a seated member is not in, closes that member's seats so they rejoin and are checked again.

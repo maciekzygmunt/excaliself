@@ -27,6 +27,7 @@ import { MenuParticipants } from "@/components/menu-participants"
 import { MenuReconnecting } from "@/components/menu-reconnecting"
 import { PresenceAvatars } from "@/components/presence-avatars"
 import { ReconnectingIndicator } from "@/components/reconnecting-indicator"
+import { useMoveLabel } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
 import { useSidebar } from "@/components/ui/sidebar"
 import { currentUserQueryOptions } from "@/features/account/queries"
@@ -61,6 +62,7 @@ import { supportsDeviceDrawings } from "@/features/offline/store"
 import { forgetDeviceDrawingWhenFree } from "@/features/offline/sync"
 import { useDeviceCopy } from "@/features/offline/use-device-copy"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
+import { isSharedSpace, PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { useAutoSave } from "@/hooks/use-auto-save"
 import { useCanvasTheme } from "@/hooks/use-theme"
 import { cn } from "@/lib/utils"
@@ -70,7 +72,7 @@ import { CommentsButton } from "./comments/CommentsButton"
 import { COMMENT_TOOL, CommentsLayer } from "./comments/CommentsLayer"
 import { DrawingEditCard } from "./DrawingEditCard"
 import { DrawingPaletteContext } from "./DrawingPaletteContext"
-import { useMoveToTeamDialog } from "./MoveToTeamDialog"
+import { useMoveToSpaceDialog } from "./MoveToSpaceDialog"
 import { SaveStatusPill } from "./SaveStatusPill"
 import { ShareDialog } from "./ShareDialog"
 import { TopLeftControls } from "./TopLeftControls"
@@ -130,7 +132,11 @@ export function DrawingCanvas({
   const [excalidrawAPI, setExcalidrawAPI] =
     useState<ExcalidrawImperativeAPI | null>(null)
   // Private drawings too: the library is the team's, not the space's.
-  const handleLibraryChange = useTeamLibrary(excalidrawAPI)
+  const { data: inTeam = false } = useQuery({
+    ...currentUserQueryOptions(),
+    select: (user) => user.inTeam,
+  })
+  const handleLibraryChange = useTeamLibrary(excalidrawAPI, inTeam)
 
   // Flagged `error` as a room does, so autosave stops sending them.
   const handleImagesOverCap = useCallback(
@@ -166,19 +172,23 @@ export function DrawingCanvas({
     })
   }, [drawingId])
 
-  // The polled list also carries the space, so a tab that missed a move to
-  // Team (another tab, another device) flips without waiting for its next
-  // save to be refused. Moves are one-way, so either source saying Team wins.
+  // The polled list also carries the space, so a tab that missed a move to a
+  // shared space (another tab, another device) flips without waiting for its
+  // next save to be refused. Moves are one-way, so either source saying
+  // shared wins.
   const { data: listedSpace } = useQuery({
     ...drawingsQueryOptions(),
     select: (drawings) => drawings.find((d) => d.id === drawingId)?.space,
   })
-  // A Team drawing is always a Room, joined by id; a Private one only while
-  // its Share link exists. Either way the Room is the only writer.
-  const isTeam = drawing?.space === "team" || listedSpace === "team"
+  // A shared space's drawing is always a Room, joined by id; a Private one
+  // only while its Share link exists. Either way the Room is the only writer.
+  const sharedSpaceId = [listedSpace, drawing?.space].find(
+    (space) => space !== undefined && isSharedSpace(space),
+  )
+  const inSharedSpace = sharedSpaceId !== undefined
   const roomPath = readOnly
     ? null
-    : isTeam
+    : inSharedSpace
       ? roomPathForDrawing(drawingId)
       : share
         ? roomPathForToken(share.token)
@@ -227,7 +237,7 @@ export function DrawingCanvas({
   const followStatusFrame = useFollowStatusFrame(room)
   // Autosave stays live until the share query answers; the server refuses the
   // write if the drawing is shared or in Team.
-  const isLive = !readOnly && (isTeam || share != null)
+  const isLive = !readOnly && (inSharedSpace || share != null)
   const reloadingScene = useReloadSceneAfterRoom(
     drawingId,
     isLive,
@@ -256,14 +266,14 @@ export function DrawingCanvas({
     toast.error(m.drawing_scene_unreadable_title(), {
       id: toastId,
       duration: Number.POSITIVE_INFINITY,
-      description: isTeam
+      description: inSharedSpace
         ? m.drawing_scene_unreadable_team()
         : m.drawing_scene_unreadable_shared(),
     })
     return () => {
       toast.dismiss(toastId)
     }
-  }, [sceneUnreadable, drawingId, isTeam])
+  }, [sceneUnreadable, drawingId, inSharedSpace])
 
   // A corrupt stored scene opens as an empty canvas; pause autosave until the
   // user acknowledges, so the next save doesn't silently overwrite the data.
@@ -277,7 +287,7 @@ export function DrawingCanvas({
     if (readOnly) return
     // Live: the room's refusal says it, and "Edit anyway" can't save there.
     // Waiting for the share query keeps this one from flashing first.
-    if (isTeam || share !== null) return
+    if (inSharedSpace || share !== null) return
     if (!isDataCorrupt || corruptAcknowledged) return
     const toastId = `corrupt-scene:${drawingId}`
     toast.error(m.drawing_corrupt_title(), {
@@ -292,7 +302,14 @@ export function DrawingCanvas({
     return () => {
       toast.dismiss(toastId)
     }
-  }, [isDataCorrupt, corruptAcknowledged, drawingId, readOnly, isTeam, share])
+  }, [
+    isDataCorrupt,
+    corruptAcknowledged,
+    drawingId,
+    readOnly,
+    inSharedSpace,
+    share,
+  ])
 
   // A solo private drawing is also kept on this device, so it opens offline
   // and a failed save waits there instead of being lost.
@@ -304,7 +321,7 @@ export function DrawingCanvas({
     userId,
     drawing,
     supportsDeviceDrawings() &&
-      drawing?.space === "private" &&
+      drawing?.space === PRIVATE_SPACE &&
       share === null &&
       !readOnly &&
       !isLive &&
@@ -413,7 +430,8 @@ export function DrawingCanvas({
 
   // Any move to Team or Duplicate flushes this canvas first, whichever menu
   // started it: the solo save, and the live Room's image uploads.
-  const { requestMoveToTeam, registerFlush } = useMoveToTeamDialog()
+  const { requestMoveToSpace, registerFlush } = useMoveToSpaceDialog()
+  const moveLabel = useMoveLabel()
   const flushRoomUploads = room.flushUploads
   useEffect(() => {
     if (readOnly) return
@@ -581,17 +599,17 @@ export function DrawingCanvas({
           >
             {m.comments_title()}
           </MainMenu.Item>
-          {!readOnly && !isTeam && requestMoveToTeam && (
+          {!readOnly && !inSharedSpace && requestMoveToSpace && (
             <MainMenu.Item
               icon={<Users className="h-4 w-4" />}
               onSelect={() =>
-                requestMoveToTeam(
+                requestMoveToSpace(
                   { type: "drawing", id: drawingId },
                   drawing.name,
                 )
               }
             >
-              {m.drawing_menu_move_to_team()}
+              {moveLabel}
             </MainMenu.Item>
           )}
           <MainMenu.Separator />
@@ -648,7 +666,7 @@ export function DrawingCanvas({
       {!readOnly && (
         <ShareDialog
           drawingId={drawingId}
-          isTeam={isTeam}
+          space={sharedSpaceId ?? PRIVATE_SPACE}
           open={shareOpen}
           onOpenChange={setShareOpen}
           onBeforeCreate={flushToServer}

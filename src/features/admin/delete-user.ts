@@ -3,9 +3,16 @@
 // Kept out of server.ts — which imports the live db — so tests can drive it
 // with a fake db, mirroring trash/destroy.ts.
 
-import { and, count, eq, or } from "drizzle-orm"
+import { and, count, eq, ne, or } from "drizzle-orm"
 import type { Db } from "@/db"
-import { drawings, folders, shares, users, verifications } from "@/db/schema"
+import {
+  drawings,
+  folders,
+  PRIVATE_SPACE,
+  shares,
+  users,
+  verifications,
+} from "@/db/schema"
 import { inPrivateSpaceOf } from "@/features/spaces/access"
 
 /** What both delete confirms state: the Private rows destroyed, the Team drawings kept. */
@@ -34,12 +41,17 @@ export async function countOwnedContent(
         .select({ count: count() })
         .from(folders)
         .where(inPrivateSpaceOf(folders, userId)),
-      // Not an access check: a count of what the user created in Team, for
-      // the "N Team drawings stay with the team" sentence.
+      // Not an access check: a count of what the user created in shared
+      // spaces, for the "N shared drawings stay" sentence.
       db
         .select({ count: count() })
         .from(drawings)
-        .where(and(eq(drawings.createdBy, userId), eq(drawings.space, "team"))),
+        .where(
+          and(
+            eq(drawings.createdBy, userId),
+            ne(drawings.space, PRIVATE_SPACE),
+          ),
+        ),
     ],
   )
   return {

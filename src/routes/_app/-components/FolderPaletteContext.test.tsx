@@ -40,9 +40,9 @@ vi.mock("@/features/drawings/server", () => ({
   restoreDrawing: vi.fn(),
 }))
 
-// The palette reads teamEnabled off the current user.
+// The palette reads the shared spaces off the current user.
 vi.mock("@/features/account/server", () => ({
-  getCurrentUser: vi.fn(async () => ({ teamEnabled: false })),
+  getCurrentUser: vi.fn(async () => ({ sharedSpaces: [], inTeam: false })),
 }))
 
 vi.mock("./CreateDialog", () => ({

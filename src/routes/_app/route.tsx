@@ -16,7 +16,7 @@ import { ActiveSpaceProvider } from "./-components/ActiveSpace"
 import { CommandPaletteProvider } from "./-components/CommandPalette"
 import { CreateDialogProvider } from "./-components/CreateDialog"
 import { FirstVisitTour } from "./-components/FirstVisitTour"
-import { MoveToTeamProvider } from "./-components/MoveToTeamDialog"
+import { MoveToSpaceProvider } from "./-components/MoveToSpaceDialog"
 import { SidebarReopenButton } from "./-components/SidebarReopenButton"
 import { DrawSidebar } from "./-components/sidebar"
 
@@ -65,7 +65,7 @@ function AppShellLayout() {
     >
       <ActiveSpaceProvider>
         <CreateDialogProvider>
-          <MoveToTeamProvider>
+          <MoveToSpaceProvider>
             <CommandPaletteProvider>
               <DrawSidebar
                 user={{
@@ -84,7 +84,7 @@ function AppShellLayout() {
               </SidebarInset>
               <FirstVisitTour userId={session.user.id} />
             </CommandPaletteProvider>
-          </MoveToTeamProvider>
+          </MoveToSpaceProvider>
         </CreateDialogProvider>
       </ActiveSpaceProvider>
     </SidebarProvider>

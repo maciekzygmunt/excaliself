@@ -36,6 +36,7 @@ import { Route as AppSettingsInstanceRouteImport } from './routes/_app/settings/
 import { Route as AppSettingsInvitesRouteImport } from './routes/_app/settings/invites'
 import { Route as AppSettingsMcpRouteImport } from './routes/_app/settings/mcp'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings/members'
+import { Route as AppSettingsSpacesRouteImport } from './routes/_app/settings/spaces'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/register'
 import { Route as ApiOauthTokenRouteImport } from './routes/api/oauth/token'
@@ -179,6 +180,11 @@ const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => AppSettingsRouteRoute,
 } as any)
+const AppSettingsSpacesRoute = AppSettingsSpacesRouteImport.update({
+  id: '/spaces',
+  path: '/spaces',
+  getParentRoute: () => AppSettingsRouteRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -237,6 +243,7 @@ export interface FileRoutesByFullPath {
   '/settings/invites': typeof AppSettingsInvitesRoute
   '/settings/mcp': typeof AppSettingsMcpRoute
   '/settings/members': typeof AppSettingsMembersRoute
+  '/settings/spaces': typeof AppSettingsSpacesRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
@@ -270,6 +277,7 @@ export interface FileRoutesByTo {
   '/settings/invites': typeof AppSettingsInvitesRoute
   '/settings/mcp': typeof AppSettingsMcpRoute
   '/settings/members': typeof AppSettingsMembersRoute
+  '/settings/spaces': typeof AppSettingsSpacesRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
@@ -306,6 +314,7 @@ export interface FileRoutesById {
   '/_app/settings/invites': typeof AppSettingsInvitesRoute
   '/_app/settings/mcp': typeof AppSettingsMcpRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
+  '/_app/settings/spaces': typeof AppSettingsSpacesRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
@@ -342,6 +351,7 @@ export interface FileRouteTypes {
     | '/settings/invites'
     | '/settings/mcp'
     | '/settings/members'
+    | '/settings/spaces'
     | '/api/auth/$'
     | '/api/oauth/register'
     | '/api/oauth/token'
@@ -375,6 +385,7 @@ export interface FileRouteTypes {
     | '/settings/invites'
     | '/settings/mcp'
     | '/settings/members'
+    | '/settings/spaces'
     | '/api/auth/$'
     | '/api/oauth/register'
     | '/api/oauth/token'
@@ -410,6 +421,7 @@ export interface FileRouteTypes {
     | '/_app/settings/invites'
     | '/_app/settings/mcp'
     | '/_app/settings/members'
+    | '/_app/settings/spaces'
     | '/api/auth/$'
     | '/api/oauth/register'
     | '/api/oauth/token'
@@ -636,6 +648,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsMembersRouteImport
       parentRoute: typeof AppSettingsRouteRoute
     }
+    '/_app/settings/spaces': {
+      id: '/_app/settings/spaces'
+      path: '/spaces'
+      fullPath: '/settings/spaces'
+      preLoaderRoute: typeof AppSettingsSpacesRouteImport
+      parentRoute: typeof AppSettingsRouteRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -687,6 +706,7 @@ interface AppSettingsRouteRouteChildren {
   AppSettingsInvitesRoute: typeof AppSettingsInvitesRoute
   AppSettingsMcpRoute: typeof AppSettingsMcpRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
+  AppSettingsSpacesRoute: typeof AppSettingsSpacesRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
 }
 
@@ -696,6 +716,7 @@ const AppSettingsRouteRouteChildren: AppSettingsRouteRouteChildren = {
   AppSettingsInvitesRoute: AppSettingsInvitesRoute,
   AppSettingsMcpRoute: AppSettingsMcpRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
+  AppSettingsSpacesRoute: AppSettingsSpacesRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
 }
 

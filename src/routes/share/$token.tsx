@@ -8,7 +8,7 @@ import { createClientOnlyFn } from "@tanstack/react-start"
 import { lazy, Suspense, useState } from "react"
 import { Mark } from "@/components/identity"
 import { resolveShareToken } from "@/features/shares/server"
-import { isOpenAsTeam } from "@/features/spaces/server"
+import { isOpenAsShared } from "@/features/spaces/server"
 import { useApplyTheme } from "@/hooks/use-theme"
 import { useDocumentTitle } from "@/lib/document-title"
 import { m } from "@/paraglide/messages"
@@ -94,7 +94,7 @@ function SharePage() {
   // open it by id. Anything else goes back to the loader: dead or sign-in.
   const handleLinkDead = async () => {
     const { audience, drawing } = resolution
-    if (audience === "members" && (await isOpenAsTeam({ data: drawing.id })))
+    if (audience === "members" && (await isOpenAsShared({ data: drawing.id })))
       return navigate({ to: "/draw/$id", params: { id: drawing.id } })
     return router.invalidate()
   }

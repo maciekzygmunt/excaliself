@@ -5,16 +5,16 @@ const liveDrawing = { deletedAt: null }
 const trashedDrawing = { deletedAt: new Date("2026-07-01") }
 
 test("an unknown token is dead", () => {
-  expect(resolveShareAccess({ share: null, hasSession: true })).toBe("dead")
+  expect(resolveShareAccess({ share: null, viewer: "team" })).toBe("dead")
 })
 
-test("a trashed drawing is dead for every audience, session or not", () => {
+test("a trashed drawing is dead for every audience and viewer", () => {
   for (const audience of ["members", "anyone"] as const) {
-    for (const hasSession of [true, false]) {
+    for (const viewer of ["team", "other", "anonymous"] as const) {
       expect(
         resolveShareAccess({
           share: { audience, drawing: trashedDrawing },
-          hasSession,
+          viewer,
         }),
       ).toBe("dead")
     }
@@ -24,11 +24,11 @@ test("a trashed drawing is dead for every audience, session or not", () => {
 test("every dead reason yields the identical verdict — nothing distinguishes never-existed from trashed", () => {
   const unknownToken = resolveShareAccess({
     share: null,
-    hasSession: false,
+    viewer: "anonymous",
   })
   const trashed = resolveShareAccess({
     share: { audience: "anyone", drawing: trashedDrawing },
-    hasSession: false,
+    viewer: "anonymous",
   })
   expect(unknownToken).toBe(trashed)
 })
@@ -37,16 +37,16 @@ test("a members-only link without a session asks for sign-in", () => {
   expect(
     resolveShareAccess({
       share: { audience: "members", drawing: liveDrawing },
-      hasSession: false,
+      viewer: "anonymous",
     }),
   ).toBe("signin")
 })
 
-test("a members-only link with a session opens", () => {
+test("a members-only link opens for a Team member", () => {
   expect(
     resolveShareAccess({
       share: { audience: "members", drawing: liveDrawing },
-      hasSession: true,
+      viewer: "team",
     }),
   ).toBe("ok")
 })
@@ -55,7 +55,16 @@ test("an anyone link opens without a session", () => {
   expect(
     resolveShareAccess({
       share: { audience: "anyone", drawing: liveDrawing },
-      hasSession: false,
+      viewer: "anonymous",
     }),
   ).toBe("ok")
+})
+
+test("a members-only link is dead for a member outside Team", () => {
+  expect(
+    resolveShareAccess({
+      share: { audience: "members", drawing: liveDrawing },
+      viewer: "other",
+    }),
+  ).toBe("dead")
 })

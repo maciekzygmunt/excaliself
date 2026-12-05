@@ -12,7 +12,7 @@ export type ActiveSession = Awaited<
   ReturnType<typeof listActiveSessions>
 >[number]
 
-/** Polled, so teamEnabled turns on once a second member joins. */
+/** Polled, so the space switch follows joins and space changes. */
 export const currentUserQueryOptions = () =>
   queryOptions({
     queryKey: ["account", "currentUser"] as const,

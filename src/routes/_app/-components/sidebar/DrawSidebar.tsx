@@ -19,9 +19,9 @@ import {
   SidebarMenu,
   useSidebar,
 } from "@/components/ui/sidebar"
-import type { Space } from "@/db/schema"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
+import { PRIVATE_SPACE, type Space } from "@/features/spaces/space-ids"
 import { useIsApplePlatform } from "@/hooks/use-is-apple-platform"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
@@ -43,15 +43,13 @@ import {
 } from "./tree"
 import { SidebarDnDProvider, useSidebarDnD } from "./use-sidebar-dnd"
 
-const bySpace = <T extends { space: Space }>(rows: T[]) => ({
-  private: rows.filter((row) => row.space === "private"),
-  team: rows.filter((row) => row.space === "team"),
-})
+const inSpace = <T extends { space: Space }>(rows: T[], space: Space) =>
+  rows.filter((row) => row.space === space)
 
 export function DrawSidebar({ user }: { user: SidebarUser }) {
   const { data: drawings = [] } = useQuery(drawingsQueryOptions())
   const { data: folders = [] } = useQuery(foldersQueryOptions())
-  const { activeSpace } = useActiveSpace()
+  const { activeSpace, sharedSpace } = useActiveSpace()
   const { openCreateDrawingDialog } = useCreateDialog()
   const { openCommandPalette } = useCommandPalette()
   const isApplePlatform = useIsApplePlatform()
@@ -79,9 +77,6 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
     () => new Map(folders.map((f) => [f.id, f])),
     [folders],
   )
-
-  const drawingsBySpace = useMemo(() => bySpace(drawings), [drawings])
-  const foldersBySpace = useMemo(() => bySpace(folders), [folders])
 
   return (
     <SidebarDnDProvider drawings={drawings} foldersById={foldersById}>
@@ -141,20 +136,27 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
           </button>
         </div>
 
-        {activeSpace && <SpaceSegments activeSpace={activeSpace} />}
+        {activeSpace && sharedSpace && (
+          <SpaceSegments activeSpace={activeSpace} sharedSpace={sharedSpace} />
+        )}
 
         <SidebarNav />
 
-        {activeSpace ? (
+        {activeSpace && sharedSpace ? (
           <SpaceTrack
             activeSpace={activeSpace}
-            drawingsBySpace={drawingsBySpace}
-            foldersBySpace={foldersBySpace}
+            sharedSpace={sharedSpace}
+            drawings={drawings}
+            folders={folders}
           />
         ) : (
           // Solo instance: today's sidebar, one scroll region, no track.
           <SidebarContent className="gap-0 pt-0.5 [scrollbar-width:none]">
-            <SpaceBody space="private" drawings={drawings} folders={folders} />
+            <SpaceBody
+              space={PRIVATE_SPACE}
+              drawings={drawings}
+              folders={folders}
+            />
           </SidebarContent>
         )}
 
@@ -197,30 +199,34 @@ function SidebarToggle() {
 }
 
 /**
- * Variant A's track: one pane per space side by side, sliding to the active
- * one. A horizontal swipe over it switches space.
+ * Variant A's track: Private and the shown shared space side by side,
+ * sliding to the active one. A horizontal swipe over it switches space.
  */
 function SpaceTrack({
   activeSpace,
-  drawingsBySpace,
-  foldersBySpace,
+  sharedSpace,
+  drawings,
+  folders,
 }: {
   activeSpace: Space
-  drawingsBySpace: Record<Space, Drawing[]>
-  foldersBySpace: Record<Space, FolderModel[]>
+  sharedSpace: string
+  drawings: Drawing[]
+  folders: FolderModel[]
 }) {
   const { setActiveSpace } = useActiveSpace()
-  const onWheel = useSpaceSwipe(setActiveSpace)
+  const onWheel = useSpaceSwipe((right) =>
+    setActiveSpace(right ? sharedSpace : PRIVATE_SPACE),
+  )
 
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden" onWheel={onWheel}>
       <div
         className={cn(
           "flex h-full w-[200%] transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none",
-          activeSpace === "team" && "-translate-x-1/2",
+          activeSpace !== PRIVATE_SPACE && "-translate-x-1/2",
         )}
       >
-        {(["private", "team"] as const).map((space) => (
+        {[PRIVATE_SPACE, sharedSpace].map((space) => (
           // Each pane scrolls on its own; the hidden one is out of reach.
           <div
             key={space}
@@ -230,8 +236,8 @@ function SpaceTrack({
           >
             <SpaceBody
               space={space}
-              drawings={drawingsBySpace[space]}
-              folders={foldersBySpace[space]}
+              drawings={inSpace(drawings, space)}
+              folders={inSpace(folders, space)}
             />
           </div>
         ))}

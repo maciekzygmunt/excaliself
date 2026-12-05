@@ -48,9 +48,9 @@ vi.mock("@/features/folders/server", () => ({
 
 // The palette provider (needed for the banner's context section) pulls in
 // the create dialog and the auth client — stub those edges.
-// The palette reads teamEnabled off the current user.
+// The palette reads the shared spaces off the current user.
 vi.mock("@/features/account/server", () => ({
-  getCurrentUser: vi.fn(async () => ({ teamEnabled: false })),
+  getCurrentUser: vi.fn(async () => ({ sharedSpaces: [], inTeam: false })),
 }))
 
 vi.mock("./CreateDialog", () => ({

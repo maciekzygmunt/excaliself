@@ -2,7 +2,7 @@ import { type BetterAuthOptions, betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { tanstackStartCookies } from "better-auth/tanstack-start"
-import { eq } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { env } from "@/env"
@@ -13,6 +13,8 @@ import {
 } from "@/features/auth/sso"
 import { rooms } from "@/features/collab/room-registry"
 import { evictSessions, evictUser } from "@/features/collab/room-session"
+import { lockFolderTree } from "@/features/folders/tree-lock"
+import { inviteSpaces } from "@/features/invites/invite-spaces"
 
 type DynamicBaseURL = Exclude<NonNullable<BetterAuthOptions["baseURL"]>, string>
 
@@ -104,6 +106,35 @@ export const auth = betterAuth({
       },
     },
     user: {
+      create: {
+        // A new member joins Team (setup, plain invites, SSO), or only the
+        // spaces their invite names that still exist.
+        after: async (user) => {
+          const named = inviteSpaces.getStore()
+          if (!named) {
+            await db
+              .insert(schema.spaceMembers)
+              .values({ spaceId: schema.TEAM_SPACE, userId: user.id })
+              .onConflictDoNothing()
+            return
+          }
+          // deleteSpace holds this lock alone, so no space goes mid-join.
+          await db.transaction(async (tx) => {
+            await lockFolderTree(tx, "place")
+            const live = await tx
+              .select({ id: schema.spaces.id })
+              .from(schema.spaces)
+              .where(inArray(schema.spaces.id, named))
+            if (live.length > 0)
+              await tx
+                .insert(schema.spaceMembers)
+                .values(
+                  live.map(({ id }) => ({ spaceId: id, userId: user.id })),
+                )
+                .onConflictDoNothing()
+          })
+        },
+      },
       update: {
         // SSO sign-in overrides the user with the IdP's profile (see sso.ts),
         // only to refresh the photo. Name and email stay the member's own.

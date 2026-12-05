@@ -4,7 +4,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, eq, isNull } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { drawingFiles, drawings, spaces, stars } from "@/db/schema"
+import { drawingFiles, drawings, PRIVATE_SPACE, stars } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
 import { roomElements } from "@/features/collab/room-session"
@@ -83,7 +83,7 @@ export const createDrawing = createServerFn({ method: "POST" })
       name: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
       folderId: z.string().nullable().optional(),
       // Ignored inside a folder: the drawing takes the folder's space.
-      space: z.enum(spaces).default("private"),
+      space: z.string().default(PRIVATE_SPACE),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -118,7 +118,7 @@ export const importDrawingFile = createServerFn({ method: "POST" })
       name: z.string().max(MAX_NAME_LENGTH),
       folderId: z.string().nullable(),
       // Ignored inside a folder: the drawing takes the folder's space.
-      space: z.enum(spaces),
+      space: z.string(),
       lastModified: z.number().int().nonnegative(),
       content: sceneContentSchema,
     }),

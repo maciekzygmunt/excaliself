@@ -13,7 +13,7 @@ open it:
 
 | Audience | Who can open the link |
 |---|---|
-| **Members of this instance** | Visitors must sign in first. This is the default |
+| **Members of this instance** | Visitors must sign in first, and must be in [Team](/docs/team-space/). This is the default |
 | **Anyone with the link** | No account needed. Guests pick a display name |
 
 ## Edit or view
@@ -30,8 +30,8 @@ people have the drawing open, it applies to them at once.
 
 ## Team drawings
 
-Members already have access to [Team drawings](/docs/team-space/). The Share
-dialog copies a link for them, and it can create a guest link for people outside
+Members of a [shared space](/docs/team-space/), such as Team, already have
+access to its drawings. The Share dialog copies a link for them, and it can create a guest link for people outside
 the instance. A guest link needs no account. Use **People with the link** to let
 guests edit or only view. Members can always edit.
 
@@ -61,9 +61,10 @@ exists.
 - A connection that stops reading is closed when its unread data passes the
   size of the drawing plus 8 MB. The app reconnects by itself and loads the
   drawing again.
-- Guests do not see the [Team library](/docs/team-library/).
+- Guests, and members who are not in Team, do not see the
+  [Team library](/docs/team-library/).
 - In a live drawing, only the drawing elements (shapes, text, arrows, and
   images) sync and save. Changes to the canvas background color or the grid do
   not reach others and are not saved: the drawing keeps the background and grid
-  it had before it went live. Team drawings are always live, so this applies to
-  them all the time. A private drawing is live while it has a share link.
+  it had before it went live. Drawings in Team and other shared spaces are
+  always live, so this applies to them all the time. A private drawing is live while it has a share link.

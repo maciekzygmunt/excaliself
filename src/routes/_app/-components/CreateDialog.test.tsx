@@ -56,7 +56,8 @@ beforeEach(() => {
     role: "user",
     image: null,
     hasPassword: true,
-    teamEnabled: false,
+    sharedSpaces: [],
+    inTeam: false,
   })
 })
 
@@ -246,7 +247,8 @@ test("while browsing Team, the dialog says so and creates in Team", async () => 
     role: "user",
     image: null,
     hasPassword: true,
-    teamEnabled: true,
+    sharedSpaces: [{ id: "team", name: null, icon: null }],
+    inTeam: true,
   })
   routerSearch.current = { space: "team" }
   vi.mocked(createDrawing).mockResolvedValue(NEW_DRAWING_ID)

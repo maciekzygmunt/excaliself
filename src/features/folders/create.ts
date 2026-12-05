@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto"
 import type { Db } from "@/db"
 import { folders, type Space } from "@/db/schema"
 import { folderColumns } from "@/features/drawings/list-columns"
+import { requireSpaceMember } from "@/features/spaces/access"
 import { assertFolderTarget } from "./ownership"
 import { lockFolderTree } from "./tree-lock"
 
@@ -20,6 +21,7 @@ export async function insertFolder(
     const space = input.parentId
       ? await assertFolderTarget(tx, userId, input.parentId)
       : input.space
+    await requireSpaceMember(tx, userId, space)
     const [folder] = await tx
       .insert(folders)
       .values({

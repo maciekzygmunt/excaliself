@@ -35,7 +35,8 @@ const viewer: CurrentUser = {
   role: "user",
   image: null,
   hasPassword: true,
-  teamEnabled: false,
+  sharedSpaces: [],
+  inTeam: false,
 }
 
 // jsdom doesn't implement navigation — swap in a plain object so the
@@ -90,7 +91,13 @@ test("offers a single enabled Delete account action", () => {
 })
 
 test("with Team on, the card says Team drawings stay", () => {
-  renderSection({ user: { ...viewer, teamEnabled: true } })
+  renderSection({
+    user: {
+      ...viewer,
+      sharedSpaces: [{ id: "team", name: null, icon: null }],
+      inTeam: true,
+    },
+  })
 
   expect(screen.getByText(/Team drawings stay/)).toBeTruthy()
   expect(
