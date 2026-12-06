@@ -92,6 +92,27 @@ Drawings live in the `pgdata` volume, which survives upgrades and
 Take a [backup](/docs/backup-restore/) before each upgrade. There are no down
 migrations, so restoring it is the safe way back to the older version.
 
+## Run locally only when needed
+
+For a personal install on a laptop or desktop, stop the stack when you are
+finished to release the resources used by Excaliself and Postgres:
+
+```bash
+docker compose down
+```
+
+This removes the containers and network, but keeps the `pgdata` volume with
+your drawings and accounts. The next time you want to use Excaliself, start it
+again with:
+
+```bash
+docker compose up -d
+```
+
+On Docker Desktop, quit Docker Desktop too if you want to release its virtual
+machine's resources. Do not add `-v` to `docker compose down` unless you intend
+to delete all local Excaliself data.
+
 ## Portainer
 
 In Portainer, add a stack from **Repository** with the URL
