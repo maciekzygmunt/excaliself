@@ -113,6 +113,9 @@ On Docker Desktop, quit Docker Desktop too if you want to release its virtual
 machine's resources. Do not add `-v` to `docker compose down` unless you intend
 to delete all local Excaliself data.
 
+On Windows, use the [Windows desktop setup](/docs/windows/) to generate local
+secrets and create Start and Stop shortcuts that run this workflow for you.
+
 ## Portainer
 
 In Portainer, add a stack from **Repository** with the URL

@@ -1,0 +1,8 @@
+# Optional override for a personal Windows/Docker Desktop install.
+# Use it with docker-compose.yaml to keep Excaliself off until the launcher starts it.
+services:
+  db:
+    restart: "no"
+
+  excaliself:
+    restart: "no"
