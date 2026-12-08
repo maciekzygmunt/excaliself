@@ -255,9 +255,10 @@ code {
      app chrome (near-black in dark mode) at the canvas edge. Painting the
      root with Excalidraw's own theme-scoped canvas color makes the strip
      read as canvas in either theme.
-     Excalidraw portals dialogs into a second `.excalidraw` root on <body>;
-     that one is a full-screen overlay and must stay transparent. */
-  .excalidraw:not(.excalidraw-modal-container) {
+     Only the main root: Excalidraw also gives its portals (dialogs, the
+     eye-dropper overlay) the `excalidraw` class, and those must stay
+     transparent. */
+  .excalidraw.excalidraw-container {
     background-color: var(--default-bg-color);
   }
 }
