@@ -13,7 +13,7 @@ import { SidebarProvider } from "@/components/ui/sidebar"
 import { getCurrentUser } from "@/features/account/server"
 import type { Folder } from "@/features/folders/queries"
 import { CreateDialogProvider } from "../CreateDialog"
-import { MoveToTeamProvider } from "../MoveToTeamDialog"
+import { MoveToSpaceProvider } from "../MoveToSpaceDialog"
 import { FolderItem } from "./FolderItem"
 import type { TreeNode } from "./tree"
 import { SidebarDnDProvider } from "./use-sidebar-dnd"
@@ -21,7 +21,7 @@ import { SidebarDnDProvider } from "./use-sidebar-dnd"
 // Cards and rows poll for live sessions (spec §1.5); these tests are not
 // about the badge, so the poll answers "nobody".
 vi.mock("@/features/collab/server", () => ({
-  getLiveDrawings: vi.fn(async () => ({ drawings: [], teamCount: 0 })),
+  getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
 }))
 
 vi.mock("@tanstack/react-router", () => ({
@@ -31,7 +31,7 @@ vi.mock("@tanstack/react-router", () => ({
 }))
 
 vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
-vi.mock("@/features/spaces/server", () => ({ moveToTeam: vi.fn() }))
+vi.mock("@/features/spaces/server", () => ({ moveToSpace: vi.fn() }))
 vi.mock("@/features/shares/server", () => ({ getDrawingShare: vi.fn() }))
 
 vi.mock("@/features/folders/server", () => ({
@@ -94,11 +94,11 @@ function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={client}>
       <SidebarProvider>
         <CreateDialogProvider>
-          <MoveToTeamProvider>
+          <MoveToSpaceProvider>
             <SidebarDnDProvider drawings={[]} foldersById={new Map()}>
               {children}
             </SidebarDnDProvider>
-          </MoveToTeamProvider>
+          </MoveToSpaceProvider>
         </CreateDialogProvider>
       </SidebarProvider>
     </QueryClientProvider>
@@ -190,7 +190,8 @@ const userWithTeam = (teamEnabled: boolean) => ({
   role: "user" as const,
   image: null,
   hasPassword: true,
-  teamEnabled,
+  sharedSpaces: teamEnabled ? [{ id: "team", name: null, icon: null }] : [],
+  inTeam: teamEnabled,
 })
 
 test("a private row offers Move to Team, above Move to trash", async () => {

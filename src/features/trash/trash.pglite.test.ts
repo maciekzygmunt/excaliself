@@ -4,7 +4,7 @@ import { beforeAll, expect, test } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
-import { drawings, folders, users } from "@/db/schema"
+import { drawings, folders, spaceMembers, users } from "@/db/schema"
 import { trashDrawingUnit, trashFolderUnit } from "./trash"
 
 const member = { id: "member-b", email: "b@example.com", name: "B" }
@@ -13,6 +13,7 @@ let db: Db
 beforeAll(async () => {
   db = await createPreviewDb()
   await db.insert(users).values(member)
+  await db.insert(spaceMembers).values({ spaceId: "team", userId: member.id })
 }, 30_000)
 
 const trashRootOf = async (id: string) =>

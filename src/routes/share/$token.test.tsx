@@ -11,7 +11,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { ShareVisit } from "@/features/shares/server"
 import { resolveShareToken } from "@/features/shares/server"
 import type { ShareResolution } from "@/features/shares/store"
-import { isOpenAsTeam } from "@/features/spaces/server"
+import { isOpenAsShared } from "@/features/spaces/server"
 
 const TOKEN = "a-share-token"
 const invalidate = vi.fn()
@@ -40,7 +40,7 @@ vi.mock("@tanstack/react-router", () => ({
 }))
 
 vi.mock("@/features/shares/server", () => ({ resolveShareToken: vi.fn() }))
-vi.mock("@/features/spaces/server", () => ({ isOpenAsTeam: vi.fn() }))
+vi.mock("@/features/spaces/server", () => ({ isOpenAsShared: vi.fn() }))
 vi.mock("@/features/auth/server", () => ({
   getSignInOptions: vi.fn().mockResolvedValue({ ssoProviders: [] }),
 }))
@@ -315,7 +315,7 @@ test("the ?full flag can't turn a throttled visit into the room-full state", asy
 // A members link dies when its drawing moves to Team; members in its Room
 // can open it by id from then on.
 test("a member whose link died with a move to Team rejoins the drawing by id", async () => {
-  vi.mocked(isOpenAsTeam).mockResolvedValue(true)
+  vi.mocked(isOpenAsShared).mockResolvedValue(true)
   await renderShare({ ...OK, audience: "members" })
   fireEvent.click(await screen.findByRole("button", { name: "Kill the link" }))
 
@@ -329,7 +329,7 @@ test("a member whose link died with a move to Team rejoins the drawing by id", a
 })
 
 test("a members link that died any other way goes back to the loader", async () => {
-  vi.mocked(isOpenAsTeam).mockResolvedValue(false)
+  vi.mocked(isOpenAsShared).mockResolvedValue(false)
   await renderShare({ ...OK, audience: "members" })
   fireEvent.click(await screen.findByRole("button", { name: "Kill the link" }))
 
@@ -342,7 +342,7 @@ test("a guest whose link died never asks about Team", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Kill the link" }))
 
   await waitFor(() => expect(invalidate).toHaveBeenCalled())
-  expect(isOpenAsTeam).not.toHaveBeenCalled()
+  expect(isOpenAsShared).not.toHaveBeenCalled()
 })
 
 test("a members link a move to Team dropped redirects to the drawing", async () => {

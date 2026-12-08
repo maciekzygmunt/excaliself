@@ -11,9 +11,10 @@ import {
   useToggleStarDrawing,
   useTrashDrawing,
 } from "@/features/drawings/mutations"
+import { PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { useInlineRename } from "@/hooks/use-inline-rename"
 import { cn } from "@/lib/utils"
-import { useMoveToTeamDialog } from "../MoveToTeamDialog"
+import { useMoveToSpaceDialog } from "../MoveToSpaceDialog"
 import { TreeRowActions } from "./TreeRowActions"
 import type { Drawing } from "./tree"
 import { useSidebarDnD } from "./use-sidebar-dnd"
@@ -46,7 +47,7 @@ export function DrawingItem({ drawing }: DrawingItemProps) {
   const starMutation = useToggleStarDrawing()
   const duplicateMutation = useDuplicateDrawing()
   const live = useLiveDrawing(drawing.id)
-  const { requestMoveToTeam, flushCanvas } = useMoveToTeamDialog()
+  const { requestMoveToSpace, flushCanvas } = useMoveToSpaceDialog()
 
   const handleTrash = () => {
     // Instant, no confirm — the mutation shows the undo toast itself
@@ -129,10 +130,10 @@ export function DrawingItem({ drawing }: DrawingItemProps) {
           })
         }
         onExport={() => exportDrawing(drawing)}
-        onMoveToTeam={
-          requestMoveToTeam && drawing.space === "private"
+        onMoveToSpace={
+          requestMoveToSpace && drawing.space === PRIVATE_SPACE
             ? () =>
-                requestMoveToTeam(
+                requestMoveToSpace(
                   { type: "drawing", id: drawing.id },
                   drawing.name,
                 )

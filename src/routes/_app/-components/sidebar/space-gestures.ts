@@ -2,7 +2,6 @@
 // from the sidebar prototype (variant A) with its numbers.
 
 import { useCallback, useRef, type WheelEvent } from "react"
-import type { Space } from "@/db/schema"
 
 /**
  * Spring-loading, as macOS Finder folders do it: hold a drag over a space
@@ -28,10 +27,10 @@ export function useSpringLoad(fire: () => void, delayMs = 450) {
 
 /**
  * Arc-style: a horizontal trackpad swipe over the panes switches space,
- * right to Team, left to Private. One switch per 600 ms, so one swipe's
- * stream of wheel events switches once.
+ * right to the shared side, left to Private. One switch per 600 ms, so one
+ * swipe's stream of wheel events switches once.
  */
-export function useSpaceSwipe(onSwipe: (space: Space) => void) {
+export function useSpaceSwipe(onSwipe: (right: boolean) => void) {
   const lastSwipe = useRef(0)
   return (e: WheelEvent) => {
     const horizontal =
@@ -40,6 +39,6 @@ export function useSpaceSwipe(onSwipe: (space: Space) => void) {
     const now = Date.now()
     if (now - lastSwipe.current < 600) return
     lastSwipe.current = now
-    onSwipe(e.deltaX > 0 ? "team" : "private")
+    onSwipe(e.deltaX > 0)
   }
 }

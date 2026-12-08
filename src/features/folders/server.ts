@@ -4,7 +4,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, eq, isNull } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { folders, spaces } from "@/db/schema"
+import { folders, PRIVATE_SPACE } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { endTrashedRooms } from "@/features/collab/room-registry"
 import { MAX_NAME_LENGTH } from "@/features/drawings/list-columns"
@@ -31,7 +31,7 @@ export const createFolder = createServerFn({ method: "POST" })
       name: z.string().min(1).max(MAX_NAME_LENGTH),
       parentId: z.string().nullable().optional(),
       // Ignored inside a parent folder: the folder takes the parent's space.
-      space: z.enum(spaces).default("private"),
+      space: z.string().default(PRIVATE_SPACE),
     }),
   )
   .handler(({ data, context }) =>
@@ -76,7 +76,9 @@ export const updateFolder = createServerFn({ method: "POST" })
             eq(folders.id, data.id),
             accessibleTo(folders, userId),
             isNull(folders.deletedAt),
-            targetSpace && eq(folders.space, targetSpace),
+            targetSpace === undefined
+              ? undefined
+              : eq(folders.space, targetSpace),
           ),
         )
         .returning({ id: folders.id })

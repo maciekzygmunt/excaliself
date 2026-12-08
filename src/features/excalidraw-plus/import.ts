@@ -4,14 +4,22 @@
 import { randomUUID } from "node:crypto"
 import { and, eq, isNull } from "drizzle-orm"
 import type { Db } from "@/db"
-import { drawings, folders, type Space, stars, users } from "@/db/schema"
+import {
+  drawings,
+  folders,
+  PRIVATE_SPACE,
+  type Space,
+  stars,
+  TEAM_SPACE,
+  users,
+} from "@/db/schema"
 import {
   insertPreparedDrawing,
   prepareScene,
   type SceneContent,
 } from "@/features/drawings/scene-import"
 import { lockFolderTree, type Tx } from "@/features/folders/tree-lock"
-import { accessibleTo } from "@/features/spaces/access"
+import { accessibleTo, isTeamMember } from "@/features/spaces/access"
 import { m } from "@/paraglide/messages"
 import { PRIVATE_COLLECTION } from "./api"
 
@@ -31,7 +39,7 @@ export type ImportResult =
   | { status: "exists" }
 
 /**
- * Shared collections land in Team for everyone, so only admins import them;
+ * Shared collections land in Team, so only admins in Team import them;
  * members bring their private scenes. The role is read fresh, as
  * adminMiddleware does.
  */
@@ -39,11 +47,11 @@ export async function canImportShared(
   db: Pick<Db, "select">,
   userId: string,
 ): Promise<boolean> {
-  const [user] = await db
-    .select({ role: users.role })
-    .from(users)
-    .where(eq(users.id, userId))
-  return user?.role === "admin"
+  const [[user], inTeam] = await Promise.all([
+    db.select({ role: users.role }).from(users).where(eq(users.id, userId)),
+    isTeamMember(db, userId),
+  ])
+  return user?.role === "admin" && inTeam
 }
 
 /**
@@ -57,8 +65,9 @@ export async function importScene(
   input: { scene: ImportScene; content: SceneContent },
 ): Promise<ImportResult> {
   const { scene } = input
-  const space = scene.collection.id === PRIVATE_COLLECTION ? "private" : "team"
-  if (space === "team" && !(await canImportShared(db, userId)))
+  const space =
+    scene.collection.id === PRIVATE_COLLECTION ? PRIVATE_SPACE : TEAM_SPACE
+  if (space === TEAM_SPACE && !(await canImportShared(db, userId)))
     throw new Error(m.settings_import_error_admins_only())
   const prepared = prepareScene(input.content)
 

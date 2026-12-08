@@ -8,6 +8,7 @@ import { type Db, db } from "@/db"
 import { libraryItems } from "@/db/schema"
 import { listUpdates } from "@/features/list-updates/hub"
 import { LIBRARY_CHANGED } from "@/features/list-updates/protocol"
+import { isTeamMember } from "@/features/spaces/access"
 import { createRateLimiter } from "@/lib/rate-limit"
 import { authMiddleware } from "@/middleware/auth"
 import { m } from "@/paraglide/messages"
@@ -57,13 +58,19 @@ const changeBudget = createRateLimiter({
   windowMs: 60_000,
 })
 
+/** Members outside Team never see or change the library. */
+const notInTeam = () => new Response(null, { status: 403 })
+
 /**
- * The team library as a JSON array of items, newest first. Members only:
- * guests never see it.
+ * The team library as a JSON array of items, newest first. Team members
+ * only: guests and members of other spaces never see it.
  */
 export const getLibrary = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async () => libraryResponse(await readLibraryJson(db)))
+  .handler(async ({ context }) => {
+    if (!(await isTeamMember(db, context.session.user.id))) return notInTeam()
+    return libraryResponse(await readLibraryJson(db))
+  })
 
 /**
  * Adds and removes items, so members editing at once never overwrite each
@@ -77,6 +84,7 @@ export const changeLibrary = createServerFn({ method: "POST" })
     z.object({ add: z.array(libraryItem), remove: z.array(z.string()) }),
   )
   .handler(async ({ data, context }) => {
+    if (!(await isTeamMember(db, context.session.user.id))) return notInTeam()
     if (!changeBudget.allow(context.session.user.id, Date.now()))
       return refusal(429, m.library_error_rate_limited())
     if (

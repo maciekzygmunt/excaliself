@@ -29,6 +29,8 @@ const {
   importFiles: vi.fn(),
 }))
 
+// Space labels read the shared spaces off the current user.
+vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 vi.mock("@/features/drawings/import-files", () => ({
   useImportDrawingFiles: () => importFiles,
 }))
@@ -36,16 +38,16 @@ vi.mock("@/features/drawings/import-files", () => ({
 // Cards and rows poll for live sessions (spec §1.5); these tests are not
 // about the badge, so the poll answers "nobody".
 vi.mock("@/features/collab/server", () => ({
-  getLiveDrawings: vi.fn(async () => ({ drawings: [], teamCount: 0 })),
+  getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
 }))
 
 vi.mock("./CreateDialog", () => ({
   useCreateDialog: () => ({ openCreateDrawingDialog, openCreateFolderDialog }),
 }))
 
-// The confirm and its Team gate are covered by MoveToTeamDialog.test
-vi.mock("./MoveToTeamDialog", () => ({
-  useMoveToTeamDialog: () => ({ requestMoveToTeam: null }),
+// The confirm and its Team gate are covered by MoveToSpaceDialog.test
+vi.mock("./MoveToSpaceDialog", () => ({
+  useMoveToSpaceDialog: () => ({ requestMoveToSpace: null }),
 }))
 
 vi.mock("@tanstack/react-router", () => ({

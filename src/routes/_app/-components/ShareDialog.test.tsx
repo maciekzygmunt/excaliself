@@ -18,6 +18,8 @@ import {
 } from "@/features/shares/server"
 import { ShareDialog } from "./ShareDialog"
 
+// Space labels read the shared spaces off the current user.
+vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn() }),
 }))
@@ -64,7 +66,7 @@ function renderDialog(
   render(
     <ShareDialog
       drawingId="d1"
-      isTeam={isTeam}
+      space={isTeam ? "team" : "private"}
       open
       onOpenChange={vi.fn()}
       onBeforeCreate={onBeforeCreate}

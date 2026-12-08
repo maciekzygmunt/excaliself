@@ -212,7 +212,7 @@ test("createShareLink refuses a members link on a Team drawing, without insertin
 
   await expect(
     createShareLink(db, "user-2", "d1", "members", "edit"),
-  ).rejects.toThrow("Team drawings take only guest links")
+  ).rejects.toThrow("Shared drawings take only guest links")
   expect(calls.map((call) => call.kind)).toEqual(["select"])
 })
 
@@ -295,7 +295,7 @@ test("setShareLinkAudience refuses members on a Team drawing, without updating",
 
   await expect(
     setShareLinkAudience(db, "user-2", "d1", "members"),
-  ).rejects.toThrow("Team drawings take only guest links")
+  ).rejects.toThrow("Shared drawings take only guest links")
   expect(calls.map((call) => call.kind)).toEqual(["select"])
 })
 
@@ -337,30 +337,48 @@ const RESOLVED = {
   },
 }
 
+const teamMember = { id: "user-1", spaces: new Set(["team"]) }
+const moved = { id: "d1", space: "acme", createdBy: "user-2", deletedAt: null }
+
 test("visit with an unknown token serves the bare dead arm and nothing else", async () => {
   const { db } = fakeDb({ shareRows: [] })
 
   await expect(
-    resolveShareVisit(db, "no-such-token", async () => true),
+    resolveShareVisit(db, "no-such-token", async () => teamMember),
   ).resolves.toEqual({ status: "dead" })
 })
 
-test("visit with a members link a move to Team dropped sends a signed-in member to the drawing", async () => {
-  const { db, calls } = fakeDb({ redirectRows: [{ drawingId: "d1" }] })
+test("visit with a members link a move dropped sends a member of the new space to the drawing", async () => {
+  const { db, calls } = fakeDb({ redirectRows: [moved] })
+  const acmeMember = { id: "user-3", spaces: new Set(["acme"]) }
 
   await expect(
-    resolveShareVisit(db, "moved-token", async () => true),
+    resolveShareVisit(db, "moved-token", async () => acmeMember),
   ).resolves.toEqual({ status: "moved", drawingId: "d1" })
   const read = calls[1] as Extract<Call, { kind: "select" }>
   expect(read.table).toBe(shareRedirects)
   expect(toSql(read.where)).toContain(`"share_redirects"."token" =`)
 })
 
-test("visit with a dropped members link and no session serves the bare dead arm", async () => {
-  const { db } = fakeDb({ redirectRows: [{ drawingId: "d1" }] })
+// The id of a drawing they can't open is no business of theirs.
+test("visit with a dropped members link serves the bare dead arm to anyone outside the new space", async () => {
+  for (const visitor of [null, teamMember]) {
+    const { db } = fakeDb({ redirectRows: [moved] })
+
+    await expect(
+      resolveShareVisit(db, "moved-token", async () => visitor),
+    ).resolves.toEqual({ status: "dead" })
+  }
+})
+
+test("visit with a dropped members link to a trashed drawing is dead, also for its space", async () => {
+  const { db } = fakeDb({
+    redirectRows: [{ ...moved, deletedAt: new Date("2026-07-01") }],
+  })
+  const acmeMember = { id: "user-3", spaces: new Set(["acme"]) }
 
   await expect(
-    resolveShareVisit(db, "moved-token", async () => false),
+    resolveShareVisit(db, "moved-token", async () => acmeMember),
   ).resolves.toEqual({ status: "dead" })
 })
 
@@ -372,7 +390,7 @@ test("visit to a trashed drawing serves the identical dead arm, session or not",
   const { db } = fakeDb({ shareRows: [trashed] })
 
   await expect(
-    resolveShareVisit(db, "live-token", async () => true),
+    resolveShareVisit(db, "live-token", async () => teamMember),
   ).resolves.toEqual({ status: "dead" })
 })
 
@@ -380,7 +398,7 @@ test("members link without a session serves the sign-in arm with the name only",
   const { db } = fakeDb({ shareRows: [RESOLVED] })
 
   await expect(
-    resolveShareVisit(db, "live-token", async () => false),
+    resolveShareVisit(db, "live-token", async () => null),
   ).resolves.toEqual({ status: "signin", drawingName: "Wireframe" })
 })
 
@@ -393,7 +411,7 @@ test("members link with a session opens with the drawing and its files", async (
   const { db } = fakeDb({ shareRows: [RESOLVED], fileRows: [row] })
 
   await expect(
-    resolveShareVisit(db, "live-token", async () => true),
+    resolveShareVisit(db, "live-token", async () => teamMember),
   ).resolves.toEqual({
     status: "ok",
     audience: "members",

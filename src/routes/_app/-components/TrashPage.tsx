@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
-import { Lock, type LucideIcon, Trash2, Users } from "lucide-react"
-import { useMemo, useState } from "react"
+import { Lock, type LucideIcon, Trash2 } from "lucide-react"
+import { useCallback, useMemo, useState } from "react"
 import { DangerConfirmDialog } from "@/components/danger-confirm-dialog"
 import { QuietLine } from "@/components/drawing-gallery/GalleryEmpty"
 import { TrashGallery } from "@/components/drawing-gallery/TrashGallery"
+import { useSharedSpaces, useSpaceInfo } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
-import type { Space } from "@/db/schema"
-import { currentUserQueryOptions } from "@/features/account/queries"
+import { PRIVATE_SPACE, type Space } from "@/features/spaces/space-ids"
 import { describeContents } from "@/features/trash/destroy-copy"
 import {
   useDeleteTrashUnitForever,
@@ -23,31 +23,31 @@ import {
 } from "./CommandPalette"
 
 // The trash surface (spec §5.11): the gallery grid in trash mode. No
-// toolbar — trash is a holding pen, not a browse surface. While Team is
-// enabled the page splits into a Private and a Team section; the Team
-// section has no Empty trash, so one click can't wipe everyone's trash.
+// toolbar — trash is a holding pen, not a browse surface. With shared spaces
+// the page splits into a Private section and one per shared space; those
+// have no Empty trash, so one click can't wipe everyone's trash.
 export function TrashPage() {
   const { data, isPending } = useQuery(trashQueryOptions())
-  const { data: teamEnabled = false } = useQuery({
-    ...currentUserQueryOptions(),
-    select: (user) => user.teamEnabled,
-  })
+  const sharedSpaces = useSharedSpaces()
+  const spaceInfo = useSpaceInfo()
+  const spacesEnabled = sharedSpaces.length > 0
   const restoreDrawing = useRestoreTrashedDrawing()
   const restoreFolder = useRestoreTrashedFolder()
   const deleteForever = useDeleteTrashUnitForever()
   const emptyTrash = useEmptyTrash()
   useDocumentTitle(m.sidebar_trash(), { chrome: true })
 
-  const units = useMemo(() => {
-    const inSpace = (space: Space) => ({
+  const units = useCallback(
+    (space: Space) => ({
       drawings: data?.drawings.filter((d) => d.space === space) ?? [],
       folders: data?.folders.filter((f) => f.space === space) ?? [],
-    })
-    return { private: inSpace("private"), team: inSpace("team") }
-  }, [data])
+    }),
+    [data],
+  )
 
+  const privateUnits = units(PRIVATE_SPACE)
   const hasPrivateUnits =
-    units.private.drawings.length + units.private.folders.length > 0
+    privateUnits.drawings.length + privateUnits.folders.length > 0
 
   // The palette's context section here is a single row that closes into the
   // header's count-aware danger dialog — same instance, so palette and
@@ -78,8 +78,8 @@ export function TrashPage() {
 
   const gallery = (space: Space, empty: string) => (
     <TrashGallery
-      drawings={units[space].drawings}
-      folders={units[space].folders}
+      drawings={units(space).drawings}
+      folders={units(space).folders}
       isPending={isPending}
       loadingLabel={m.trash_loading()}
       onRestoreDrawing={restoreDrawing}
@@ -107,7 +107,7 @@ export function TrashPage() {
       }
       title={m.trash_empty_title()}
       description={
-        teamEnabled
+        spacesEnabled
           ? m.trash_empty_description_private({ contents: totalsPhrase })
           : m.trash_empty_description({ contents: totalsPhrase })
       }
@@ -124,10 +124,10 @@ export function TrashPage() {
           <h1 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
             {m.sidebar_trash()}
           </h1>
-          {!teamEnabled && emptyTrashButton}
+          {!spacesEnabled && emptyTrashButton}
         </div>
 
-        {teamEnabled ? (
+        {spacesEnabled ? (
           <>
             <TrashSection
               icon={Lock}
@@ -135,19 +135,25 @@ export function TrashPage() {
               label={m.trash_section_private()}
               action={emptyTrashButton}
             >
-              {gallery("private", m.trash_empty_state_private())}
+              {gallery(PRIVATE_SPACE, m.trash_empty_state_private())}
             </TrashSection>
-            <TrashSection
-              icon={Users}
-              title={m.spaces_team()}
-              label={m.trash_section_team()}
-              className="pt-10"
-            >
-              {gallery("team", m.trash_empty_state_team())}
-            </TrashSection>
+            {sharedSpaces.map(({ id }) => {
+              const { label, icon } = spaceInfo(id)
+              return (
+                <TrashSection
+                  key={id}
+                  icon={icon}
+                  title={label}
+                  label={m.trash_section_team({ space: label })}
+                  className="pt-10"
+                >
+                  {gallery(id, m.trash_empty_state_team({ space: label }))}
+                </TrashSection>
+              )
+            })}
           </>
         ) : (
-          gallery("private", m.trash_empty_state())
+          gallery(PRIVATE_SPACE, m.trash_empty_state())
         )}
       </div>
     </div>

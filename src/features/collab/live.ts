@@ -1,6 +1,10 @@
-// Live badge payload. A Map scan with no db reads, so a ~25 s poll is cheap.
+// Live badge payload. A Map scan; the caller reads the member's spaces once.
 
-import { canAccess } from "@/features/spaces/access"
+import {
+  canAccess,
+  isSharedSpace,
+  type SpaceMember,
+} from "@/features/spaces/access"
 import type { Participant } from "./protocol"
 import type { RoomRegistry } from "./room-session"
 
@@ -16,8 +20,8 @@ export type LiveDrawing = {
 
 export type LiveSnapshot = {
   drawings: LiveDrawing[]
-  /** People live anywhere in Team, once each, minus the caller. */
-  teamCount: number
+  /** Per shared space: people live anywhere in it, once each, minus the caller. */
+  spaceCounts: Record<string, number>
 }
 
 /** Avatars shown before a "+N" tail. */
@@ -28,11 +32,16 @@ export const MAX_LIVE_AVATARS = 4
  * don't count; a Room that failed to load is never shown. A member counts
  * once however many tabs they have; each guest connection is one person.
  */
-export function liveFor(registry: RoomRegistry, userId: string): LiveSnapshot {
+export function liveFor(
+  registry: RoomRegistry,
+  member: SpaceMember,
+): LiveSnapshot {
+  const userId = member.id
   const drawings: LiveDrawing[] = []
-  const inTeam = new Set<string>()
+  const inSpaces = new Map<string, Set<string>>()
   for (const [drawingId, room] of registry.rooms) {
-    if (!room.access || !canAccess(room.access, userId)) continue
+    if (!room.access || !canAccess(room.access, member)) continue
+    const { space } = room.access
 
     // Keyed by userId, or by connection id for guests.
     const people = new Map<string, LiveParticipant>()
@@ -42,7 +51,11 @@ export function liveFor(registry: RoomRegistry, userId: string): LiveSnapshot {
       if (people.has(key)) continue
       const { name, color, image } = seat.participant
       people.set(key, { name, color, image })
-      if (room.access.space === "team") inTeam.add(key)
+      if (isSharedSpace(space)) {
+        const inSpace = inSpaces.get(space) ?? new Set<string>()
+        inSpace.add(key)
+        inSpaces.set(space, inSpace)
+      }
     }
     if (people.size === 0) continue
 
@@ -52,5 +65,8 @@ export function liveFor(registry: RoomRegistry, userId: string): LiveSnapshot {
       participants: [...people.values()].slice(0, MAX_LIVE_AVATARS),
     })
   }
-  return { drawings, teamCount: inTeam.size }
+  const spaceCounts = Object.fromEntries(
+    [...inSpaces].map(([space, people]) => [space, people.size]),
+  )
+  return { drawings, spaceCounts }
 }

@@ -14,6 +14,7 @@ import {
   evictNonMembers,
   rejoinLinkVisitors,
 } from "@/features/collab/room-session"
+import { loadSpaceMember } from "@/features/spaces/access"
 import { auth } from "@/lib/auth"
 import { authMiddleware } from "@/middleware/auth"
 import { admitsGuests } from "./access"
@@ -118,11 +119,10 @@ export const resolveShareToken = createServerFn({ method: "GET" })
   .validator(z.string())
   .handler(async ({ data: token }): Promise<ShareVisit> => {
     const headers = getRequestHeaders()
-    const visit = await resolveShareVisit(
-      db,
-      token,
-      async () => (await auth.api.getSession({ headers })) !== null,
-    )
+    const visit = await resolveShareVisit(db, token, async () => {
+      const session = await auth.api.getSession({ headers })
+      return session ? loadSpaceMember(db, session.user.id) : null
+    })
     if (
       visit.status === "dead" &&
       !spendFailedTokenLookup({ headers, socketIp: getRequestIP() })

@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
+import { cachedSpaceName } from "@/features/spaces/space-name"
 import { useOptimisticListMutation } from "@/hooks/use-optimistic-list-mutation"
 import { m } from "@/paraglide/messages"
 import {
   moveDrawingsToFolder,
-  moveDrawingsToTeam,
+  moveDrawingsToSpace,
   restoreDrawings,
   setDrawingsStarred,
   trashDrawings,
@@ -109,17 +110,16 @@ export function useBulkTrash() {
   }
 }
 
-/** Private → Team root, after the confirm. */
-export function useBulkMoveToTeam() {
+/** Private → a shared space's root, after the confirm. */
+export function useBulkMoveToSpace() {
   const queryClient = useQueryClient()
   const queryKey = drawingsQueryOptions().queryKey
   return useMutation({
-    mutationFn: moveDrawingsToTeam,
-    onSuccess: (_result, { data: ids }) => {
+    mutationFn: moveDrawingsToSpace,
+    onSuccess: (_result, { data: { ids, space } }) => {
       queryClient.setQueryData<Drawing[]>(
         queryKey,
-        (list) =>
-          list && patchIds(list, ids, { space: "team", folderId: null }),
+        (list) => list && patchIds(list, ids, { space, folderId: null }),
       )
       // Members links are gone.
       for (const id of ids)
@@ -127,8 +127,16 @@ export function useBulkMoveToTeam() {
           queryKey: drawingShareQueryOptions(id).queryKey,
         })
       void queryClient.invalidateQueries({ queryKey })
-      toast(m.spaces_moved_many({ count: ids.length }))
+      toast(
+        m.spaces_moved_many({
+          count: ids.length,
+          space: cachedSpaceName(queryClient, space),
+        }),
+      )
     },
-    onError: () => toast.error(m.spaces_move_failed()),
+    onError: (_error, { data: { space } }) =>
+      toast.error(
+        m.spaces_move_failed({ space: cachedSpaceName(queryClient, space) }),
+      ),
   })
 }

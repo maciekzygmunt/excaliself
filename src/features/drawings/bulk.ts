@@ -69,7 +69,9 @@ export async function moveDrawingsToFolder(
       .where(
         and(
           actionable(userId, ids),
-          targetSpace && eq(drawings.space, targetSpace),
+          targetSpace === undefined
+            ? undefined
+            : eq(drawings.space, targetSpace),
         ),
       )
       .returning({ id: drawings.id })

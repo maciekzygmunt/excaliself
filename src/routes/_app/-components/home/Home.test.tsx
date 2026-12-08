@@ -37,16 +37,16 @@ vi.mock("@/features/drawings/import-files", () => ({
 // Cards and rows poll for live sessions (spec §1.5); these tests are not
 // about the badge, so the poll answers "nobody".
 vi.mock("@/features/collab/server", () => ({
-  getLiveDrawings: vi.fn(async () => ({ drawings: [], teamCount: 0 })),
+  getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
 }))
 
 vi.mock("../CreateDialog", () => ({
   useCreateDialog: () => ({ openCreateDrawingDialog, openCreateFolderDialog }),
 }))
 
-// The confirm and its Team gate are covered by MoveToTeamDialog.test
-vi.mock("../MoveToTeamDialog", () => ({
-  useMoveToTeamDialog: () => ({ requestMoveToTeam: null }),
+// The confirm and its Team gate are covered by MoveToSpaceDialog.test
+vi.mock("../MoveToSpaceDialog", () => ({
+  useMoveToSpaceDialog: () => ({ requestMoveToSpace: null }),
 }))
 
 vi.mock("@tanstack/react-router", () => ({
@@ -79,7 +79,7 @@ vi.mock("@tanstack/react-router", () => ({
   useSearch: () => routerSearch.current,
 }))
 
-// The current user only matters here for teamEnabled.
+// The current user only matters here for its shared spaces.
 vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 
 // jsdom cannot rasterize Excalidraw scenes — assert the renderer is invoked
@@ -165,7 +165,8 @@ function renderHome({
     role: "user",
     image: null,
     hasPassword: true,
-    teamEnabled,
+    sharedSpaces: teamEnabled ? [{ id: "team", name: null, icon: null }] : [],
+    inTeam: teamEnabled,
   })
   return render(
     <QueryClientProvider client={client}>
@@ -537,6 +538,18 @@ test("browsing Team shows Team drawings and View all keeps the scope", () => {
   expect(
     screen.getByRole("link", { name: /view all/i }).getAttribute("href"),
   ).toBe("/drawings?space=team")
+})
+
+// A space the member left, from an old link or a revoked membership.
+test("a space param the member is not in browses Private, drops included", () => {
+  renderHome({ drawings: mixedSpaces, teamEnabled: true, space: "acme" })
+
+  expect(cardHrefs()).toEqual(["/draw/mine"])
+  const file = dropFile()
+  expect(importFiles).toHaveBeenCalledWith([file], {
+    folderId: null,
+    space: "private",
+  })
 })
 
 const dropFile = () => {

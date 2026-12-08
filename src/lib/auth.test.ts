@@ -14,12 +14,18 @@ const store = vi.hoisted(
 vi.mock("better-auth/adapters/drizzle", () => ({
   drizzleAdapter: () => memoryAdapter(store),
 }))
-// Tables the hooks delete from with drizzle, outside better-auth's store.
+// Tables the hooks write to with drizzle, outside better-auth's store.
 const drizzleDeletes = vi.hoisted(() => [] as unknown[])
+const drizzleInserts = vi.hoisted(() => [] as unknown[])
 vi.mock("@/db", () => ({
   db: {
     delete: (table: unknown) => ({
       where: async () => drizzleDeletes.push(table),
+    }),
+    insert: () => ({
+      values: (values: unknown) => ({
+        onConflictDoNothing: async () => drizzleInserts.push(values),
+      }),
     }),
   },
 }))
@@ -89,6 +95,15 @@ async function signedInHeaders() {
     .join("; ")
   return new Headers({ cookie })
 }
+
+test("a new member joins Team", async () => {
+  drizzleInserts.length = 0
+  const { user } = await auth.api.signUpEmail({
+    body: { email: "new@example.com", password: "password-123", name: "New" },
+  })
+
+  expect(drizzleInserts).toEqual([{ spaceId: "team", userId: user.id }])
+})
 
 test("a session deleted from the db is refused at once", async () => {
   const headers = await signedInHeaders()
@@ -169,6 +184,7 @@ async function seat(roomId: string, owner: Device) {
     displayName: "Dave",
     image: null,
     canEdit: true,
+    spaces: new Set(["team"]),
   })
   // Draws one element named after the socket.
   const edit = JSON.stringify({

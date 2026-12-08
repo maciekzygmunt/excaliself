@@ -43,17 +43,26 @@ export function FolderEmpty({
   )
 }
 
-/** Tier-2 state of an empty Team space, with its create action. */
-export function TeamEmpty({ onCreate }: { onCreate: () => void }) {
+/** Tier-2 state of an empty shared space, with its create action. */
+export function TeamEmpty({
+  space,
+  onCreate,
+}: {
+  /** The space's name. */
+  space: string
+  onCreate: () => void
+}) {
   return (
     <div className="flex flex-col items-center py-16">
-      <p className="text-sm text-muted-foreground">{m.gallery_team_empty()}</p>
+      <p className="text-sm text-muted-foreground">
+        {m.gallery_team_empty({ space })}
+      </p>
       <button
         type="button"
         onClick={() => onCreate()}
         className="mt-3 text-[13px] font-medium text-iris transition-colors duration-150 hover:text-iris-strong"
       >
-        {m.gallery_team_empty_create()}
+        {m.gallery_team_empty_create({ space })}
       </button>
     </div>
   )

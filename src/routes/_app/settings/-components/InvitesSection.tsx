@@ -1,21 +1,38 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, Copy, Plus } from "lucide-react"
+import { useState } from "react"
+import { sharedSpaceName } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { pendingInvitesQueryOptions } from "@/features/invites/queries"
 import { createInvite, deleteInvite } from "@/features/invites/server"
+import { adminSpacesQueryOptions } from "@/features/spaces/admin-queries"
+import { TEAM_SPACE } from "@/features/spaces/space-ids"
 import { useCopy } from "@/hooks/use-copy"
 import { useDelayedVisible } from "@/hooks/use-delayed-visible"
 import { m } from "@/paraglide/messages"
 import { getLocale } from "@/paraglide/runtime"
 
-// Today's invite model, unchanged (issue #64): anonymous single-use links
-// with a fixed 7-day expiry that always create a Member. Copy doubles as
+// Anonymous single-use links with a fixed 7-day expiry that always create a
+// Member (issue #64). Each names the space the new member joins: Team by
+// default, or another shared space, such as a client's. Copy doubles as
 // resend — a pending link can be handed out again as long as it's unused.
 export function InvitesSection() {
   const queryClient = useQueryClient()
   const invitesKey = pendingInvitesQueryOptions().queryKey
   const { data: invites, isPending } = useQuery(pendingInvitesQueryOptions())
+  const { data: spaces = [] } = useQuery(adminSpacesQueryOptions())
+  const [joins, setJoins] = useState(TEAM_SPACE)
+  const spaceLabels = Object.fromEntries(
+    spaces.map((space) => [space.id, sharedSpaceName(space)]),
+  )
   const { copied, copy } = useCopy()
   // Keyed by token: rows render on the server too, where there is no window.
   const copyInviteLink = (token: string) =>
@@ -25,7 +42,10 @@ export function InvitesSection() {
     isPending: isCreatingInvite,
     error: createInviteError,
   } = useMutation({
-    mutationFn: () => createInvite(),
+    mutationFn: () =>
+      createInvite({
+        data: { spaceIds: joins === TEAM_SPACE ? null : [joins] },
+      }),
     onSuccess: (data) => {
       copyInviteLink(data.token)
     },
@@ -55,18 +75,42 @@ export function InvitesSection() {
             {m.settings_invites_description()}
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => createInviteMutation()}
-          disabled={isCreatingInvite}
-          className="h-7 shrink-0 gap-1 px-2.5 text-xs"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          {isCreatingInvite
-            ? m.settings_invites_generating()
-            : m.settings_invites_generate()}
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          {spaces.length > 1 && (
+            <Select
+              value={joins}
+              items={spaceLabels}
+              onValueChange={(space) => space && setJoins(space)}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label={m.settings_invites_joins()}
+                className="h-7 max-w-40 text-xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {spaces.map((space) => (
+                  <SelectItem key={space.id} value={space.id}>
+                    {spaceLabels[space.id]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => createInviteMutation()}
+            disabled={isCreatingInvite}
+            className="h-7 shrink-0 gap-1 px-2.5 text-xs"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {isCreatingInvite
+              ? m.settings_invites_generating()
+              : m.settings_invites_generate()}
+          </Button>
+        </div>
       </div>
 
       {createInviteError?.message && (
@@ -94,6 +138,13 @@ export function InvitesSection() {
                     getLocale(),
                   ),
                 })}
+                {invite.spaceIds &&
+                  ` · ${m.settings_invites_joins_space({
+                    space: invite.spaceIds
+                      .map((id) => spaceLabels[id])
+                      .filter(Boolean)
+                      .join(", "),
+                  })}`}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1">

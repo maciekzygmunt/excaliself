@@ -9,9 +9,10 @@ import { sessions, users } from "@/db/schema"
 import { translateAuthError } from "@/features/auth/api-error"
 import { setupFieldsSchema } from "@/features/auth/schema"
 import { endRooms, rooms } from "@/features/collab/room-registry"
-import { evictUser } from "@/features/collab/room-session"
+import { evictUser, rejoinUser } from "@/features/collab/room-session"
 import { auth } from "@/lib/auth"
 import { adminMiddleware } from "@/middleware/admin"
+import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import { m } from "@/paraglide/messages"
 import {
   countOwnedContent,
@@ -73,8 +74,10 @@ export const getAllUsers = createServerFn({ method: "GET" })
   .middleware([adminMiddleware])
   .handler(async () => db.select().from(users))
 
+// Admins are in every shared space, so a role change also changes the
+// member's spaces: their open drawings rejoin and every tab refetches.
 export const setUserRole = createServerFn({ method: "POST" })
-  .middleware([adminMiddleware])
+  .middleware([adminMiddleware, listsChangedMiddleware])
   .validator(z.object({ userId: z.string(), role: z.enum(["admin", "user"]) }))
   .handler(async ({ data, context }) => {
     const callerId = context.session.user.id
@@ -120,6 +123,7 @@ export const setUserRole = createServerFn({ method: "POST" })
         throw new Error(`User not found: ${data.userId}`)
       }
     })
+    await rejoinUser(rooms, data.userId)
   })
 
 export const deleteUser = createServerFn({ method: "POST" })

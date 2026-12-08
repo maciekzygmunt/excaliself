@@ -3,16 +3,17 @@
 import { randomBytes, randomUUID } from "node:crypto"
 import { createServerFn } from "@tanstack/react-start"
 import { getRequestHeaders } from "@tanstack/react-start/server"
-import { and, eq, gt, isNull } from "drizzle-orm"
+import { and, eq, gt, inArray, isNull } from "drizzle-orm"
 import z from "zod"
 import { db } from "@/db"
-import { invites, users } from "@/db/schema"
+import { invites, spaces, users } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { translateAuthError } from "@/features/auth/api-error"
 import { registerFieldsSchema } from "@/features/auth/schema"
 import { auth } from "@/lib/auth"
 import { adminMiddleware } from "@/middleware/admin"
 import { m } from "@/paraglide/messages"
+import { inviteSpaces } from "./invite-spaces"
 
 const usableInvite = (token: string) =>
   and(
@@ -56,7 +57,7 @@ export const registerWithInvite = createServerFn({ method: "POST" })
       .update(invites)
       .set({ usedAt: new Date() })
       .where(usableInvite(data.token))
-      .returning({ id: invites.id })
+      .returning({ id: invites.id, spaceIds: invites.spaceIds })
     if (!invite) {
       throw new Error(m.auth_invite_error_invalid_link())
     }
@@ -65,8 +66,8 @@ export const registerWithInvite = createServerFn({ method: "POST" })
     // (autoSignIn default) and the tanstackStartCookies plugin copies its
     // set-cookie onto this server function's response, so the browser is
     // authenticated when this call returns.
-    const result = await auth.api
-      .signUpEmail({
+    const signUp = () =>
+      auth.api.signUpEmail({
         // Preview derives its base URL from the request.
         headers: getRequestHeaders(),
         body: {
@@ -77,14 +78,19 @@ export const registerWithInvite = createServerFn({ method: "POST" })
           name: "",
         },
       })
-      .catch(async (error: unknown) => {
-        // No account was made (e.g. the email is taken): free the invite.
-        await db
-          .update(invites)
-          .set({ usedAt: null })
-          .where(eq(invites.id, invite.id))
-        throw translateAuthError(error, m.auth_invite_failed())
-      })
+    // A space invite's member joins only its spaces, never Team.
+    const { spaceIds } = invite
+    const result = await (spaceIds
+      ? inviteSpaces.run(spaceIds, signUp)
+      : signUp()
+    ).catch(async (error: unknown) => {
+      // No account was made (e.g. the email is taken): free the invite.
+      await db
+        .update(invites)
+        .set({ usedAt: null })
+        .where(eq(invites.id, invite.id))
+      throw translateAuthError(error, m.auth_invite_failed())
+    })
 
     if (!result.user || !result.token) {
       throw new Error(m.auth_invite_failed())
@@ -95,9 +101,22 @@ export const registerWithInvite = createServerFn({ method: "POST" })
       .where(eq(invites.id, invite.id))
   })
 
+/** `spaceIds` null: the invitee joins Team, like any new member. */
 export const createInvite = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
-  .handler(async ({ context }) => {
+  .validator(
+    z.object({ spaceIds: z.array(z.string()).min(1).nullable() }).optional(),
+  )
+  .handler(async ({ data, context }) => {
+    const spaceIds = data?.spaceIds ?? null
+    if (spaceIds) {
+      const found = await db
+        .select({ id: spaces.id })
+        .from(spaces)
+        .where(inArray(spaces.id, spaceIds))
+      if (found.length !== new Set(spaceIds).size)
+        throw new Error("Space not found")
+    }
     const id = randomUUID()
     const token = randomBytes(32).toString("hex")
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
@@ -107,6 +126,7 @@ export const createInvite = createServerFn({ method: "POST" })
       token,
       invitedBy: context.session.user.id,
       expiresAt,
+      spaceIds,
       createdAt: new Date(),
     })
 

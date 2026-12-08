@@ -12,7 +12,7 @@ import {
 import type { Folder } from "@/features/folders/queries"
 import { CommandPaletteProvider } from "./CommandPalette"
 import { DrawingPaletteContext } from "./DrawingPaletteContext"
-import { MoveToTeamProvider, useMoveToTeamDialog } from "./MoveToTeamDialog"
+import { MoveToSpaceProvider, useMoveToSpaceDialog } from "./MoveToSpaceDialog"
 
 const { navigate, addComment, toastMock } = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -47,13 +47,13 @@ vi.mock("@/features/folders/server", () => ({
   restoreFolder: vi.fn(),
 }))
 
-// The palette reads teamEnabled off the current user.
+// The palette reads the shared spaces off the current user.
 vi.mock("@/features/account/server", () => ({
-  getCurrentUser: vi.fn(async () => ({ teamEnabled: false })),
+  getCurrentUser: vi.fn(async () => ({ sharedSpaces: [], inTeam: false })),
 }))
 
 // The canvas's autosave flush is shared through the Move to Team provider.
-vi.mock("@/features/spaces/server", () => ({ moveToTeam: vi.fn() }))
+vi.mock("@/features/spaces/server", () => ({ moveToSpace: vi.fn() }))
 vi.mock("@/features/shares/server", () => ({ getDrawingShare: vi.fn() }))
 
 vi.mock("./CreateDialog", () => ({
@@ -116,9 +116,9 @@ function setup(
   queryClient.setQueryData<Folder[]>(["folders"], folders)
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
-      <MoveToTeamProvider>
+      <MoveToSpaceProvider>
         <CommandPaletteProvider>{children}</CommandPaletteProvider>
-      </MoveToTeamProvider>
+      </MoveToSpaceProvider>
     </QueryClientProvider>
   )
   render(
@@ -180,7 +180,7 @@ test("Add comment closes the palette and starts placing a comment", () => {
 
 /** Stands in for the open canvas: registers its autosave flush. */
 function Canvas({ flush }: { flush: () => Promise<void> }) {
-  const { registerFlush } = useMoveToTeamDialog()
+  const { registerFlush } = useMoveToSpaceDialog()
   useEffect(() => registerFlush(flush), [registerFlush, flush])
   return null
 }

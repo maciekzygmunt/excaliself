@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { eq } from "drizzle-orm"
 import { expect, test, vi } from "vitest"
-import { invites, users } from "@/db/schema"
+import { invites, spaceMembers, spaces, users } from "@/db/schema"
 
 // Server fns without the Start compiler: each one is its validator + handler.
 vi.mock("@tanstack/react-start", () => {
@@ -52,11 +52,12 @@ const { demoAdmin } = await import("@/db/demo-content")
 const { auth } = await import("@/lib/auth")
 const { registerWithInvite } = await import("./server")
 
-async function issueInvite(token: string) {
+async function issueInvite(token: string, spaceIds: string[] | null = null) {
   await db.insert(invites).values({
     id: token,
     token,
     invitedBy: demoAdmin.id,
+    spaceIds,
     expiresAt: new Date(Date.now() + 60_000),
   })
 }
@@ -104,4 +105,25 @@ test("a failed registration leaves the invite usable", async () => {
   await expect(register("token-retry", "again@invite.test")).rejects.toThrow(
     "Invalid or expired invite link",
   )
+})
+
+const spacesOf = async (email: string) => {
+  const [user] = await db.select().from(users).where(eq(users.email, email))
+  const rows = await db
+    .select({ spaceId: spaceMembers.spaceId })
+    .from(spaceMembers)
+    .where(eq(spaceMembers.userId, user.id))
+  return rows.map((row) => row.spaceId).sort()
+}
+
+test("an invite joins Team, or only the spaces it names that still exist", async () => {
+  await db.insert(spaces).values({ id: "acme", name: "Acme" })
+  await issueInvite("token-team")
+  await issueInvite("token-acme", ["acme", "deleted-since"])
+
+  await register("token-team", "team@spaces.test")
+  await register("token-acme", "client@spaces.test")
+
+  expect(await spacesOf("team@spaces.test")).toEqual(["team"])
+  expect(await spacesOf("client@spaces.test")).toEqual(["acme"])
 })

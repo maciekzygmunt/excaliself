@@ -35,7 +35,8 @@ const user: CurrentUser = {
   role: "user",
   image: null,
   hasPassword: true,
-  teamEnabled: false,
+  sharedSpaces: [],
+  inTeam: false,
 }
 
 let queryClient: QueryClient

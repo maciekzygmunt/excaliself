@@ -17,10 +17,10 @@ test("a swipe needs 20 px across, clearly more across than down", () => {
   expect(onSwipe).not.toHaveBeenCalled()
 
   result.current(wheel(30, 19))
-  expect(onSwipe).toHaveBeenLastCalledWith("team")
+  expect(onSwipe).toHaveBeenLastCalledWith(true)
   vi.advanceTimersByTime(600)
   result.current(wheel(-20))
-  expect(onSwipe).toHaveBeenLastCalledWith("private")
+  expect(onSwipe).toHaveBeenLastCalledWith(false)
 })
 
 test("one swipe's stream of wheel events switches once per 600 ms", () => {
@@ -35,7 +35,7 @@ test("one swipe's stream of wheel events switches once per 600 ms", () => {
   vi.advanceTimersByTime(1)
   result.current(wheel(-40))
   expect(onSwipe).toHaveBeenCalledTimes(2)
-  expect(onSwipe).toHaveBeenLastCalledWith("private")
+  expect(onSwipe).toHaveBeenLastCalledWith(false)
 })
 
 test("spring-load fires 450 ms after arming; repeated arming doesn't restart it", () => {

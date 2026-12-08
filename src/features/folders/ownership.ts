@@ -10,7 +10,7 @@ import type { Tx } from "./tree-lock"
  * Throws "not found" so others can't tell a private folder exists.
  *
  * Returns the folder's space. Content created in it takes that space, and
- * content moved into it must already be in it: only the move-to-Team engine
+ * content moved into it must already be in it: only the move-to-space engine
  * crosses spaces.
  *
  * Call it under lockFolderTree, so the answer holds until the write commits.

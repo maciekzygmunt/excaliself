@@ -4,7 +4,7 @@
 
 import { count, eq } from "drizzle-orm"
 import type { Db } from "@/db"
-import { drawings, folders, users } from "@/db/schema"
+import { drawings, folders, TEAM_SPACE, users } from "@/db/schema"
 
 /**
  * True once the instance has a second member, or Team holds anything,
@@ -16,12 +16,12 @@ export async function isTeamEnabled(db: Pick<Db, "select">): Promise<boolean> {
     db
       .select({ id: drawings.id })
       .from(drawings)
-      .where(eq(drawings.space, "team"))
+      .where(eq(drawings.space, TEAM_SPACE))
       .limit(1),
     db
       .select({ id: folders.id })
       .from(folders)
-      .where(eq(folders.space, "team"))
+      .where(eq(folders.space, TEAM_SPACE))
       .limit(1),
   ])
   return members.count > 1 || teamDrawings.length > 0 || teamFolders.length > 0

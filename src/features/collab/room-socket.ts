@@ -108,8 +108,14 @@ export const defineRoomSocket = (
         await leaveRoom(rooms, context.roomId, peer)
         return peer.close(LINK_DEAD_CLOSE_CODE, LINK_DEAD_CLOSE_REASON)
       }
-      // The link's permission changed during the handshake: rejoin under it.
-      if (recheck.identity.canEdit !== context.identity.canEdit) {
+      // The link's permission or the member's spaces changed during the
+      // handshake: rejoin under them, as no eviction saw this seat.
+      const { canEdit, spaces } = recheck.identity
+      if (
+        canEdit !== context.identity.canEdit ||
+        spaces.size !== context.identity.spaces.size ||
+        [...spaces].some((space) => !context.identity.spaces.has(space))
+      ) {
         await leaveRoom(rooms, context.roomId, peer)
         return peer.close(1000, "Rejoin")
       }
