@@ -40,7 +40,7 @@ export type DrawingEdit = {
   changes: string[]
   /** New and changed elements, whole. */
   elements: SceneElement[]
-  /** Bytes of new images the drawing doesn't store yet; the tab adds them. */
+  /** New images' bytes, for the tab to add; dropped once not pending. */
   files: RoomFile[]
   /** Element id → the revision the edit was planned on. */
   base: Record<string, Revision>
@@ -67,6 +67,8 @@ export function createEditStore(now: () => number = () => Date.now()) {
 
   const settle = (edit: DrawingEdit, status: EditStatus) => {
     edit.status = status
+    // Images can be megabytes; only a pending card shows or applies them.
+    edit.files = []
     // Waiters want the outcome, not the claim.
     if (status === "applying") return
     for (const wake of waiters.get(edit.id) ?? []) wake()

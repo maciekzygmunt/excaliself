@@ -68,7 +68,7 @@ test("sizes an image as given, by its aspect ratio, or capped at 1440", () => {
   ])
 })
 
-test("plans a pending image element and sends only bytes the drawing lacks", () => {
+test("plans one file per image, and marks a stored image saved", () => {
   const first = planImages([place(), place({ x: 100 })], none)
   const [element] = first.elements
   expect(element).toMatchObject({
@@ -87,8 +87,14 @@ test("plans a pending image element and sends only bytes the drawing lacks", () 
     "Add image 3 × 2 at (100, 20)",
   ])
 
-  const stored = { fileIds: new Set([element.fileId as string]), bytes: 70 }
-  expect(planImages([place()], stored).files).toEqual([])
+  // Already stored: no budget used, and other tabs fetch it.
+  const stored = {
+    fileIds: new Set([element.fileId as string]),
+    bytes: MAX_DRAWING_IMAGE_BYTES,
+  }
+  const again = planImages([place()], stored)
+  expect(again.elements[0].status).toBe("saved")
+  expect(again.files).toEqual(first.files)
 })
 
 test("refuses bad images and images past the drawing's budget", () => {

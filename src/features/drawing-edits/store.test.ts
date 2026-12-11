@@ -20,11 +20,14 @@ const proposal = (overrides: Partial<ProposedEdit> = {}): ProposedEdit => ({
 
 test("a new proposal replaces the member's open one on that drawing", () => {
   const store = createEditStore()
-  const first = store.propose(proposal())
+  const image = { fileId: "f1", mimeType: "image/png", dataUrl: "data:," }
+  const first = store.propose(proposal({ files: [image] }))
   const other = store.propose(proposal({ userId: "u2" }))
   const second = store.propose(proposal())
 
   expect(first.status).toBe("replaced")
+  // A decided proposal doesn't keep image bytes in memory.
+  expect(first.files).toEqual([])
   expect(store.pending("u1", "d1")?.id).toBe(second.id)
   expect(store.pending("u2", "d1")?.id).toBe(other.id)
 })

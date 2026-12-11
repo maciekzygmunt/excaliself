@@ -138,8 +138,8 @@ function placedSize(placement: ImagePlacement, natural: Size | null) {
 }
 
 /**
- * Image elements for the placements, and the files the drawing doesn't store
- * yet. Throws SceneInputError listing every problem.
+ * Image elements for the placements, and one file per distinct image. Throws
+ * SceneInputError listing every problem.
  */
 export function planImages(
   placements: readonly ImagePlacement[],
@@ -178,8 +178,10 @@ export function planImages(
     }
     // A content hash, as Excalidraw names a pasted file.
     const fileId = createHash("sha1").update(data).digest("hex")
-    if (!stored.fileIds.has(fileId) && !files.has(fileId)) {
-      bytes += data.length
+    const isStored = stored.fileIds.has(fileId)
+    if (!files.has(fileId)) {
+      if (!isStored) bytes += data.length
+      // Sent even when stored: the applying tab may not have the bytes.
       // Base64, as the editor and the stored files have it.
       files.set(fileId, {
         fileId,
@@ -196,8 +198,9 @@ export function planImages(
         { roundness: null, boundElements: [] },
       ),
       fileId,
-      // Not stored yet: the tab's Room upload or solo save picks it up.
-      status: "pending",
+      // Pending: the tab's Room upload or solo save stores it. Saved: other
+      // tabs fetch the stored bytes.
+      status: isStored ? "saved" : "pending",
       scale: [1, 1],
       crop: null,
     })
