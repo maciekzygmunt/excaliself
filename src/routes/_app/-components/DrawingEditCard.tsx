@@ -17,6 +17,7 @@ import type {
   OrderedExcalidrawElement,
 } from "@excalidraw/excalidraw/element/types"
 import type {
+  BinaryFileData,
   BinaryFiles,
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types"
@@ -77,6 +78,27 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
         : [],
     [edit, elements, excalidrawAPI],
   )
+  // New images' bytes, as the editor takes them.
+  const files = useMemo(
+    () =>
+      (edit?.files ?? []).map(
+        (file): BinaryFileData => ({
+          id: file.fileId as BinaryFileData["id"],
+          mimeType: file.mimeType as BinaryFileData["mimeType"],
+          dataURL: file.dataUrl as BinaryFileData["dataURL"],
+          created: Date.now(),
+        }),
+      ),
+    [edit],
+  )
+  // Snapshot with the preview: the canvas's images plus the new ones.
+  const previewFiles = useMemo(
+    () => ({
+      ...excalidrawAPI?.getFiles(),
+      ...Object.fromEntries(files.map((file) => [file.id, file])),
+    }),
+    [files, excalidrawAPI],
+  )
 
   const decide = useMutation({
     // The id rides along: the claim refetches the query to null mid-apply.
@@ -103,11 +125,14 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
     // Checked and applied with no await between, so no remote edit slips in.
     const current = excalidrawAPI.getSceneElementsIncludingDeleted()
     const stale = isStale(current, edit.base)
-    if (!stale)
+    if (!stale) {
+      // Files first, so the images never show as missing.
+      excalidrawAPI.addFiles(files)
       excalidrawAPI.updateScene({
         elements: withEdit(current, elements as OrderedExcalidrawElement[]),
         captureUpdate: CaptureUpdateAction.IMMEDIATELY,
       })
+    }
     await decide.mutateAsync({
       id: edit.id,
       decision: stale ? "stale" : "applied",
@@ -167,11 +192,7 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
           aria-label={m.drawing_edit_view_larger_label()}
           className="group flex cursor-zoom-in flex-col gap-1 rounded-md border border-border bg-background p-2"
         >
-          <PreviewImage
-            elements={preview}
-            files={excalidrawAPI.getFiles()}
-            theme={theme}
-          />
+          <PreviewImage elements={preview} files={previewFiles} theme={theme} />
           <span className="flex items-center justify-end gap-1 text-[11px] text-muted-foreground transition-colors group-hover:text-foreground">
             <Maximize2Icon className="size-3" />
             {m.drawing_edit_view_larger()}
@@ -194,7 +215,7 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
             <Excalidraw
               initialData={{
                 elements: preview,
-                files: excalidrawAPI.getFiles(),
+                files: previewFiles,
               }}
               // Look, zoom, and pan; nothing here can be edited or saved.
               viewModeEnabled

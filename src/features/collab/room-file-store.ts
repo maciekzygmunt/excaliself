@@ -27,6 +27,18 @@ export async function storedImageBytes(
   return row?.total ?? 0
 }
 
+/** The drawing's stored file ids and their bytes in all. */
+export async function storedImages(db: Db, drawingId: string) {
+  const rows = await db
+    .select({ fileId: drawingFiles.fileId })
+    .from(drawingFiles)
+    .where(eq(drawingFiles.drawingId, drawingId))
+  return {
+    fileIds: new Set(rows.map((row) => row.fileId)),
+    bytes: await storedImageBytes(db, drawingId),
+  }
+}
+
 /**
  * First write per fileId wins. The id hashes the pre-downscale file, so bytes
  * can't be verified against it.

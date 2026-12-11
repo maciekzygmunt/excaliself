@@ -128,7 +128,8 @@ export function textBox({ layout, position }: FreeText): Box {
   return { x, y, width: layout.width, height: layout.height }
 }
 
-function base(
+/** The fields every element has, at version 1. */
+export function baseElement(
   id: string,
   type: string,
   box: Box,
@@ -178,7 +179,7 @@ function textElement(options: {
   autoResize: boolean
 }) {
   return {
-    ...base(
+    ...baseElement(
       options.id,
       "text",
       options.box,
@@ -221,7 +222,7 @@ export function emitShape(shape: Shape, arrows: BoundElement[]) {
       ? null
       : { type: shape.type === "rectangle" ? 3 : 2 }
   return withText(
-    base(shape.id, shape.type, shape.box, shape.style, {
+    baseElement(shape.id, shape.type, shape.box, shape.style, {
       roundness,
       boundElements: arrows,
     }),
@@ -266,7 +267,7 @@ export function boundText(
 export function emitCluster(cluster: ClusterBox, arrows: BoundElement[]) {
   const { id, box, title } = cluster
   return withText(
-    base(id, "rectangle", box, CLUSTER_STYLE, {
+    baseElement(id, "rectangle", box, CLUSTER_STYLE, {
       roundness: { type: 3 },
       boundElements: arrows,
     }),
@@ -385,7 +386,7 @@ export function emitConnector(connector: Connector) {
     target ? centerBinding(target.id) : null
 
   const element = {
-    ...base(
+    ...baseElement(
       connector.id,
       type,
       box,
