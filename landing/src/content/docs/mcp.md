@@ -172,7 +172,8 @@ client still works, but you can't open the app.
   `x` and `y` set the top-left corner of each copy. Items with images can't
   be placed, because the library does not keep image files.
 - `edit_drawing` proposes a change to an existing drawing: shapes, text, and
-  arrows to add, change, or remove. Nothing changes until you click **Apply**.
+  arrows to add, change, or remove, and images to add. Nothing changes until
+  you click **Apply**.
   See [Change a drawing](#change-a-drawing). `get_drawing_edit` tells the
   client whether you applied it.
 - `create_folder` makes a folder in your private space or in Team, optionally
@@ -197,6 +198,13 @@ change yet.
 The client can also place items from your Team library, for example "Add a
 login form made from the library's buttons". Each copy keeps its groups, labels,
 and arrows. The library item does not change.
+
+The client can add images too, for example a screenshot or a picture it made,
+and point arrows and text at them. It sends each image in the call as a data
+URL: PNG, JPEG, GIF, WebP, SVG, BMP, ICO, or AVIF, up to 2 MB each. The whole
+call can be up to 4 MB, and a drawing holds up to 20 MB of images. The server
+does not download images from links. Most AI clients write the image out as
+text, so this works best for small images and SVG.
 
 1. Open the drawing in Excaliself. The client gives you its link. If the
    drawing is open already, the proposal shows at once.

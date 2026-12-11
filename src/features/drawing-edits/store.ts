@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto"
 import type { SceneElement } from "@/features/collab/protocol"
+import type { RoomFile } from "@/features/collab/room-files"
 import { processSingleton } from "@/lib/process-singleton"
 import type { Revision } from "./apply"
 
@@ -39,6 +40,8 @@ export type DrawingEdit = {
   changes: string[]
   /** New and changed elements, whole. */
   elements: SceneElement[]
+  /** New images' bytes, for the tab to add; dropped once not pending. */
+  files: RoomFile[]
   /** Element id → the revision the edit was planned on. */
   base: Record<string, Revision>
   createdAt: number
@@ -64,6 +67,8 @@ export function createEditStore(now: () => number = () => Date.now()) {
 
   const settle = (edit: DrawingEdit, status: EditStatus) => {
     edit.status = status
+    // Images can be megabytes; only a pending card shows or applies them.
+    edit.files = []
     // Waiters want the outcome, not the claim.
     if (status === "applying") return
     for (const wake of waiters.get(edit.id) ?? []) wake()

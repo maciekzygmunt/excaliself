@@ -13,7 +13,11 @@ import { z } from "zod"
 import type { Db } from "@/db"
 import { drawings, type Space, spaces } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
-import { MAX_DRAWING_IMAGE_BYTES } from "@/features/collab/room-files"
+import { storedImages } from "@/features/collab/room-file-store"
+import {
+  MAX_DRAWING_IMAGE_BYTES,
+  MAX_IMAGE_BYTES,
+} from "@/features/collab/room-files"
 import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
 import {
   MAX_ROOM_ELEMENTS,
@@ -60,6 +64,7 @@ import { listLibraryItems, planLibraryPlacements } from "./library"
 import { buildScene } from "./scene/build"
 import { elementChange, planEdit } from "./scene/edit"
 import { withIndices } from "./scene/elements"
+import { imagePlacement, planImages } from "./scene/images"
 import { parseImportedScene } from "./scene/import"
 import { parseMermaid } from "./scene/mermaid"
 import {
@@ -700,6 +705,7 @@ Up to ${MAX_ROOM_ELEMENTS.toLocaleString("en")} elements and ${MAX_ROOM_SCENE_BY
 
 Read the drawing with read_drawing first, and refer to its elements by the [id â€¦] it shows.
 - add: new elements, in create_drawing's format. Arrows may join existing shapes by element id ("from", "to"). Give new shapes x/y next to the shapes they relate to (read_drawing gives positions); without x/y they are laid out beside the drawing.
+- images: pictures as data URLs (up to ${MAX_IMAGE_BYTES / 1024 / 1024} MB each, and the whole call under 4 MB), placed by their top-left corner. They sit below the elements in add, so arrows and text can point at them.
 - libraryItems: place copies of Team library items. Get item ids and sizes with list_library_items; x/y position each copy's top-left corner. This accepts library item ids, not drawing ids.
 - change: by element id. Shapes take label, x/y (move), width/height, colors, and strokeStyle; text takes text, x/y, and strokeColor; arrows take label, strokeColor, and strokeStyle. Arrows bound to a moved shape follow it. To attach an arrow to other shapes, remove it and add a new one.
 - remove: element ids. A shape's label goes with it; arrows bound to it stay, unattached.`,
@@ -716,6 +722,7 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
             'One line the member reads before Apply, e.g. "Add a CDN in front of the API".',
           ),
         add: z.array(elementSkeleton).max(MAX_ELEMENTS).default([]),
+        images: z.array(imagePlacement).max(MAX_ELEMENTS).default([]),
         libraryItems: libraryPlacements,
         change: z.array(elementChange).max(MAX_ELEMENTS).default([]),
         remove: z
@@ -731,13 +738,17 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
         idempotentHint: false,
       },
     },
-    async ({ id, summary, add, libraryItems, change, remove }) => {
+    async ({ id, summary, add, images, libraryItems, change, remove }) => {
       if (
-        add.length + libraryItems.length + change.length + remove.length ===
+        add.length +
+          images.length +
+          libraryItems.length +
+          change.length +
+          remove.length ===
         0
       )
         throw new Error(
-          "Nothing to change: give add, libraryItems, change, or remove.",
+          "Nothing to change: give add, images, libraryItems, change, or remove.",
         )
       const drawing = await findDrawing(id)
       // A live Room holds newer edits than the stored scene.
@@ -747,8 +758,20 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
         throw new Error("This drawing's data is damaged and can't be changed.")
       const current = live ?? stored?.elements ?? []
       const plan = planEdit(current, { add, change, remove })
-      const library = await planLibraryPlacements(db, libraryItems, add.length)
-      const elements = plan.elements.concat(library.elements)
+      const pictures = images.length
+        ? planImages(images, await storedImages(db, id), current)
+        : { elements: [], files: [], changes: [] }
+      const library = await planLibraryPlacements(
+        db,
+        libraryItems,
+        add.length + images.length,
+      )
+      // New elements go on top in this order: images under the adds.
+      const elements = [
+        ...pictures.elements,
+        ...plan.elements,
+        ...library.elements,
+      ]
       // Copies grow the scene, and the Room refuses growth past its caps.
       const merged = withEdit(current, elements)
       if (
@@ -766,7 +789,8 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
         summary,
         base: plan.base,
         elements,
-        changes: plan.changes.concat(library.changes),
+        files: pictures.files,
+        changes: [...pictures.changes, ...plan.changes, ...library.changes],
       })
       listUpdates.notify(EDITS_CHANGED)
       const decided = await drawingEdits.wait(edit.id, member.id, EDIT_WAIT_MS)
