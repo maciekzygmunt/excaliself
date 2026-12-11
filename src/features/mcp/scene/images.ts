@@ -144,7 +144,16 @@ function placedSize(placement: ImagePlacement, natural: Size | null) {
 export function planImages(
   placements: readonly ImagePlacement[],
   stored: StoredImages,
+  scene: readonly SceneElement[],
 ): { elements: SceneElement[]; files: RoomFile[]; changes: string[] } {
+  // A live saved image keeps its file safe from the Room's cleanup.
+  const saved = new Set(
+    scene
+      .filter(
+        (el) => el.type === "image" && !el.isDeleted && el.status === "saved",
+      )
+      .map((el) => el.fileId),
+  )
   const errors: string[] = []
   const elements: SceneElement[] = []
   const files = new Map<string, RoomFile>()
@@ -178,9 +187,8 @@ export function planImages(
     }
     // A content hash, as Excalidraw names a pasted file.
     const fileId = createHash("sha1").update(data).digest("hex")
-    const isStored = stored.fileIds.has(fileId)
     if (!files.has(fileId)) {
-      if (!isStored) bytes += data.length
+      if (!stored.fileIds.has(fileId)) bytes += data.length
       // Sent even when stored: the applying tab may not have the bytes.
       // Base64, as the editor and the stored files have it.
       files.set(fileId, {
@@ -198,9 +206,9 @@ export function planImages(
         { roundness: null, boundElements: [] },
       ),
       fileId,
-      // Pending: the tab's Room upload or solo save stores it. Saved: other
-      // tabs fetch the stored bytes.
-      status: isStored ? "saved" : "pending",
+      // Pending: the tab's Room upload or solo save stores it, as a paste.
+      // Saved: other tabs fetch the stored bytes.
+      status: saved.has(fileId) ? "saved" : "pending",
       scale: [1, 1],
       crop: null,
     })

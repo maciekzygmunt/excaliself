@@ -759,7 +759,7 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
       const current = live ?? stored?.elements ?? []
       const plan = planEdit(current, { add, change, remove })
       const pictures = images.length
-        ? planImages(images, await storedImages(db, id))
+        ? planImages(images, await storedImages(db, id), current)
         : { elements: [], files: [], changes: [] }
       const library = await planLibraryPlacements(
         db,

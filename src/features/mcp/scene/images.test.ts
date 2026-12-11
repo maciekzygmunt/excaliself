@@ -59,6 +59,7 @@ test("sizes an image as given, by its aspect ratio, or capped at 1440", () => {
       }),
     ],
     none,
+    [],
   ).elements.map(({ width, height }) => [width, height])
   expect(sizes).toEqual([
     [50, 50],
@@ -69,7 +70,7 @@ test("sizes an image as given, by its aspect ratio, or capped at 1440", () => {
 })
 
 test("plans one file per image, and marks a stored image saved", () => {
-  const first = planImages([place(), place({ x: 100 })], none)
+  const first = planImages([place(), place({ x: 100 })], none, [])
   const [element] = first.elements
   expect(element).toMatchObject({
     type: "image",
@@ -87,14 +88,17 @@ test("plans one file per image, and marks a stored image saved", () => {
     "Add image 3 × 2 at (100, 20)",
   ])
 
-  // Already stored: no budget used, and other tabs fetch it.
+  // Stored: no budget used. Saved only while a live image uses the file,
+  // since the Room's cleanup can drop an unused one before Apply.
   const stored = {
     fileIds: new Set([element.fileId as string]),
     bytes: MAX_DRAWING_IMAGE_BYTES,
   }
-  const again = planImages([place()], stored)
-  expect(again.elements[0].status).toBe("saved")
-  expect(again.files).toEqual(first.files)
+  const unused = planImages([place()], stored, [])
+  expect(unused.elements[0].status).toBe("pending")
+  expect(unused.files).toEqual(first.files)
+  const inUse = planImages([place()], stored, [{ ...element, status: "saved" }])
+  expect(inUse.elements[0].status).toBe("saved")
 })
 
 test("refuses bad images and images past the drawing's budget", () => {
@@ -105,14 +109,19 @@ test("refuses bad images and images past the drawing's budget", () => {
         place({ dataUrl: "data:image/bmp;base64,Qk0=" }),
       ],
       none,
+      [],
     ),
   ).toThrow(
     /images\[0\]: needs a data URL[\s\S]*images\[1\]: can't read the image's size/,
   )
   expect(() =>
-    planImages([place()], {
-      fileIds: new Set(),
-      bytes: MAX_DRAWING_IMAGE_BYTES - 10,
-    }),
+    planImages(
+      [place()],
+      {
+        fileIds: new Set(),
+        bytes: MAX_DRAWING_IMAGE_BYTES - 10,
+      },
+      [],
+    ),
   ).toThrow(SceneInputError)
 })
