@@ -552,9 +552,11 @@ function renderImage(
 
   if (!scene.symbols.has(symbolId)) {
     scene.symbols.add(symbolId)
+    // An <svg>, not Excalidraw's <symbol>: resvg resolves "100%" in a
+    // <symbol> against the whole drawing, but in an <svg> against the <use>.
     scene.defs.unshift(
       tag(
-        "symbol",
+        "svg",
         { id: symbolId },
         tag("image", {
           href: file.dataURL,
