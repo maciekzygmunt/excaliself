@@ -27,6 +27,7 @@ import {
   type PersistedFile,
 } from "@/features/drawings/scene"
 import { useDrawingViewport } from "@/features/drawings/use-drawing-viewport"
+import { useEmbeds } from "@/features/embeds/use-embeds"
 import type { SharePermission } from "@/features/shares/access"
 import { useBlockClearCanvasShortcut } from "@/hooks/use-block-clear-canvas-shortcut"
 import { cn } from "@/lib/utils"
@@ -118,15 +119,18 @@ export function SharedCanvas({
   // Guests show the local name so the server's stand-in pseudonym never flashes.
   const shownName = isGuest ? name : (room.self?.name ?? name)
   const canEdit = room.canEdit ?? permission === "edit"
+  const embeds = useEmbeds(excalidrawAPI, !canEdit)
 
   return (
     <div
+      ref={embeds.canvasRef}
       className={cn(
         "@container/canvas relative h-dvh w-full",
         !canEdit && VIEW_ONLY_CLASS,
       )}
     >
       <Excalidraw
+        {...embeds.props}
         initialData={getInitialData}
         initialState={initialState}
         onExcalidrawAPI={setExcalidrawAPI}
@@ -193,6 +197,7 @@ export function SharedCanvas({
             <MainMenu.Separator />
           </div>
           {isGuest && <MenuSignIn token={token} />}
+          {embeds.menu}
           <MainMenu.DefaultItems.Export />
           <MainMenu.DefaultItems.SaveAsImage />
           <MainMenu.DefaultItems.SearchMenu />
@@ -206,6 +211,7 @@ export function SharedCanvas({
           <GuestAttribution token={token} showSignIn={isGuest} />
         </FooterRightPortal>
       </Excalidraw>
+      {embeds.controls}
     </div>
   )
 }

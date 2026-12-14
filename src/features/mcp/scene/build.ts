@@ -24,6 +24,7 @@ import {
   textSpace,
   withIndices,
 } from "./elements"
+import { placeEmbeds, type ResolvedEmbed } from "./embeds"
 import { type Box, layoutGraph, type Point, union } from "./layout"
 import {
   MAX_ELEMENTS,
@@ -67,9 +68,13 @@ export type Drawn = {
  * Builds a scene's elements, or the elements added to `drawn`. Throws
  * SceneInputError listing every problem in the input.
  */
-export function buildScene(graph: SceneGraph, drawn?: Drawn): BuiltElement[] {
+export function buildScene(
+  graph: SceneGraph & { embeds?: ResolvedEmbed[] },
+  drawn?: Drawn,
+): BuiltElement[] {
   // Checked first: layout time grows fast with the number of edges.
-  const count = graph.elements.length + graph.clusters.length
+  const count =
+    graph.elements.length + graph.clusters.length + (graph.embeds?.length ?? 0)
   if (count > MAX_ELEMENTS) {
     throw new SceneInputError(
       `This scene has ${count} elements; the limit is ${MAX_ELEMENTS}.`,
@@ -188,13 +193,14 @@ export function buildScene(graph: SceneGraph, drawn?: Drawn): BuiltElement[] {
 
   if (errors.length > 0) throw new SceneInputError(errors.join("\n"))
 
-  autoLayout(
+  const screens = autoLayout(
     graph.direction,
     clusters,
     shapes,
     connectors,
     texts,
     drawn?.bounds ?? null,
+    graph.embeds ?? [],
   )
 
   const boundTo = (target: Target) =>
@@ -203,6 +209,7 @@ export function buildScene(graph: SceneGraph, drawn?: Drawn): BuiltElement[] {
     )
   // Outer clusters first, so each box sits behind what it holds.
   return withIndices([
+    ...screens,
     ...[...clusters.values()].flatMap((cluster) =>
       emitCluster(cluster, boundTo(cluster)),
     ),
@@ -293,12 +300,13 @@ function autoLayout(
   connectors: Connector[],
   texts: FreeText[],
   drawnBounds: Box | null,
+  embeds: ResolvedEmbed[],
 ) {
   const clusters = [...clustersByRef.values()]
   const shapes = [...shapesByRef.values()]
   const placed = shapes.filter((shape) => shape.positioned)
   const floating = shapes.filter((shape) => !shape.positioned)
-  const placedBounds = boundsOf([
+  const fixedBounds = boundsOf([
     ...(drawnBounds ? [drawnBounds] : []),
     ...placed.map((shape) => shape.box),
     ...connectors.flatMap(({ skeleton }) =>
@@ -308,6 +316,11 @@ function autoLayout(
     ),
     ...texts.flatMap((text) => (text.position ? [textBox(text)] : [])),
   ])
+
+  const { elements: screens, bounds: placedBounds } = placeEmbeds(
+    embeds,
+    fixedBounds,
+  )
 
   if (floating.length > 0 || clusters.length > 0) {
     // Edges to a cluster can't be laid out; they are drawn straight.
@@ -386,6 +399,7 @@ function autoLayout(
     text.position = [bounds?.x ?? 0, y]
     y += heights[index] + 20
   }
+  return screens
 }
 
 function boundsOf(boxes: Box[]): Box | null {

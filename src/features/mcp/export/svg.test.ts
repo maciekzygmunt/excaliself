@@ -502,3 +502,25 @@ test("an empty or all-deleted scene has nothing to draw", async () => {
     await renderSvg([{ ...scene[0], isDeleted: true }], new Map(), options),
   ).toBeNull()
 })
+
+test("inline embed placeholders use escaped titles, never the source or marker", async () => {
+  const result = await renderSvg(
+    [
+      {
+        id: "embed",
+        type: "embeddable",
+        x: 0,
+        y: 0,
+        width: 300,
+        height: 150,
+        link: "#HTML",
+        customData: { embedHtml: "<h2>One &amp; two</h2><p>hidden draft</p>" },
+      },
+    ],
+    new Map(),
+    options,
+  )
+  expect(result?.svg).toContain("One &amp; two")
+  expect(result?.svg).not.toContain("#HTML")
+  expect(result?.svg).not.toContain("hidden draft")
+})

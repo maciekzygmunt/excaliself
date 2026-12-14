@@ -323,3 +323,14 @@ code {
     @apply bg-background text-foreground;
   }
 }
+
+/* Inline embeds use Edit embed. Their fragment is an internal marker. */
+.excalidraw .excalidraw-hyperlinkContainer:has(a[href="#HTML"]) {
+  display: none;
+}
+
+/* Keep controls near the left edge clickable while interacting with a screen. */
+.excalidraw:has(iframe[data-active-embed])
+[data-viewport-ui-name="stylesPanel"] {
+  display: none;
+}

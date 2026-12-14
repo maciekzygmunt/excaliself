@@ -1,6 +1,7 @@
 // The fields the exporter draws with, read out of a stored element's untyped
 // JSON with Excalidraw's defaults, so old or partial elements still render.
 
+import { embedTitle } from "@/features/embeds/html"
 import { defaultLineHeight } from "./fonts"
 
 export type Point = readonly [number, number]
@@ -70,7 +71,7 @@ export type Element = {
     naturalWidth: number
     naturalHeight: number
   } | null
-  // Frames.
+  // Frames and inline embed titles.
   name: string | null
   /** When it was made, in epoch ms: a sticky note's footer shows the date. */
   created: number | null
@@ -218,7 +219,7 @@ export function readElement(raw: Record<string, unknown>): Element {
     fileId: strOrNull(raw.fileId),
     scale: point(raw.scale) ?? [1, 1],
     crop,
-    name: strOrNull(raw.name),
+    name: type === "embeddable" ? embedTitle(raw) : strOrNull(raw.name),
     created: typeof raw.created === "number" ? raw.created : null,
   }
   return type === "stickynote" ? stickyNote(element, raw) : element

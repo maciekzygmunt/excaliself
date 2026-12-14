@@ -27,23 +27,37 @@ interface MyRouterContext {
   queryClient: QueryClient
 }
 
-const getSiteOrigin = createServerFn({ method: "GET" }).handler(async () => {
+const getSiteConfig = createServerFn({ method: "GET" }).handler(async () => {
   const request = getRequest()
-  return resolveOrigin({
+  const origin = resolveOrigin({
     baseUrl: env.BASE_URL,
     headers: request.headers,
     requestUrl: request.url,
   })
+  return { origin, embedOrigins: env.EMBED_ORIGINS }
 })
+
+// Capture the server-rendered policy before HeadContent can be replaced
+// during client navigation. The root loader owns it for all canvases.
+const clientOrigins =
+  typeof document === "undefined"
+    ? []
+    : (document
+        .querySelector<HTMLMetaElement>('meta[name="embed-origins"]')
+        ?.content.split(",")
+        .filter(Boolean) ?? [])
 
 export const Route = createRootRouteWithContext<MyRouterContext>()({
   // Crawlers only see the SSR pass, where the origin comes from the request;
   // on the client the loader stays local so navigations never RPC for it.
   loader: async () => {
     if (typeof window !== "undefined") {
-      return { origin: window.location.origin }
+      return {
+        origin: window.location.origin,
+        embedOrigins: clientOrigins,
+      }
     }
-    return { origin: await getSiteOrigin() }
+    return getSiteConfig()
   },
   head: ({ loaderData }) => {
     // og:image must be absolute to resolve in link previews (spec §1).
@@ -54,6 +68,10 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       meta: [
         {
           charSet: "utf-8",
+        },
+        {
+          name: "embed-origins",
+          content: loaderData?.embedOrigins.join(",") ?? "",
         },
         {
           name: "viewport",

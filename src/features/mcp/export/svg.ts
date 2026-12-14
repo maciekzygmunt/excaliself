@@ -225,7 +225,7 @@ function embedLabel(element: Element): Element {
   const text =
     element.type === "iframe"
       ? "IFrame element"
-      : element.link || "Empty Web-Embed"
+      : element.name || element.link || "Empty Web-Embed"
   const fontSize = Math.max(
     Math.min(element.width / 2, element.width / text.length),
     element.width / 30,

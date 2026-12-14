@@ -6,6 +6,7 @@ import { randomInt } from "node:crypto"
 import { z } from "zod"
 import type { SceneElement } from "@/features/collab/protocol"
 import type { Revision } from "@/features/drawing-edits/apply"
+import { embedLinks, htmlSource, readHtml } from "@/features/embeds/model"
 import { buildScene, cleanText, containerSize } from "./build"
 import {
   arrowLabel,
@@ -18,6 +19,7 @@ import {
   type Target,
   textSpace,
 } from "./elements"
+import { type EmbedPlacement, MAX_EMBED_EDITS, planEmbeds } from "./embeds"
 import { type Box, type Point, union } from "./layout"
 import {
   color,
@@ -32,6 +34,14 @@ import { FONT_SIZE, measureText, wrapText } from "./text"
 
 export const elementChange = z.object({
   id: ref.describe("An element id from read_drawing."),
+  html: htmlSource
+    .optional()
+    .describe("Replace the HTML of an existing inline embed."),
+  links: embedLinks
+    .optional()
+    .describe(
+      "Replace all button destinations of an HTML embed. Pass [] to clear.",
+    ),
   label: z
     .string()
     .max(2000)
@@ -45,9 +55,9 @@ export const elementChange = z.object({
     .describe("New text of a text element."),
   x: coordinate
     .optional()
-    .describe("Moves a shape or text: new left edge. Leave out to keep it."),
+    .describe("New left edge of a shape, text or HTML embed."),
   y: coordinate.optional().describe("New top edge. Leave out to keep it."),
-  width: size.optional().describe("Resizes a shape."),
+  width: size.optional().describe("Resizes a shape or HTML embed."),
   height: size.optional(),
   strokeColor: color.optional(),
   backgroundColor: color.optional().describe("Shapes only."),
@@ -57,6 +67,7 @@ export const elementChange = z.object({
 export type ElementChange = z.infer<typeof elementChange>
 
 export type EditInput = {
+  embeds?: EmbedPlacement[]
   add: ElementSkeleton[]
   change: ElementChange[]
   remove: string[]
@@ -71,10 +82,11 @@ export type EditPlan = {
   changes: string[]
 }
 
-type Kind = "shape" | "text" | "connector"
+type Kind = "embed" | "shape" | "text" | "connector"
 
 const SHAPE_TYPES = new Set(["rectangle", "ellipse", "diamond"])
 const FIELDS: Record<Kind, (keyof ElementChange)[]> = {
+  embed: ["html", "links", "x", "y", "width", "height"],
   shape: [
     "label",
     "x",
@@ -95,6 +107,7 @@ const str = (value: unknown) => (typeof value === "string" ? value : "")
 
 function kindOf(element: SceneElement): Kind | null {
   const type = str(element.type)
+  if (readHtml(element)) return "embed"
   if (SHAPE_TYPES.has(type)) return "shape"
   if (type === "text") return "text"
   if (type === "arrow" || type === "line") return "connector"
@@ -197,6 +210,7 @@ export function planEdit(
     else removed.add(id)
   })
 
+  let embedCount = input.embeds?.length ?? 0
   const changed = new Set<string>()
   input.change.forEach((change, index) => {
     const where = `change[${index}]`
@@ -217,6 +231,7 @@ export function planEdit(
       return
     }
     const kind = kindOf(element)
+    if (kind === "embed") embedCount++
     if (!kind) {
       errors.push(`${where}: a ${str(element.type)} can only be removed.`)
       return
@@ -231,10 +246,13 @@ export function planEdit(
     if (change.label !== undefined && element.type === "line")
       errors.push(`${where}: a line can't have a label.`)
   })
+  if (embedCount > MAX_EMBED_EDITS)
+    errors.push(`Propose up to ${MAX_EMBED_EDITS} embeds at a time.`)
   if (errors.length > 0) throw new SceneInputError(errors.join("\n"))
 
   const next = new Map<string, SceneElement>()
   const base: Record<string, Revision> = {}
+  const embeds = planEmbeds(input.embeds ?? [], live, removed)
   const created: SceneElement[] = []
   const lines: string[] = []
 
@@ -370,16 +388,27 @@ export function planEdit(
       element.y = change.y ?? element.y
       what.push("position")
     }
+    if (change.width !== undefined) element.width = change.width
+    if (change.height !== undefined) element.height = change.height
+    if (change.width !== undefined || change.height !== undefined)
+      what.push("size")
     const label =
       change.label === undefined ? null : cleanText(change.label) || ""
     if (change.label !== undefined) what.push("label")
 
     switch (kindOf(original)) {
+      case "embed": {
+        if (what.includes("position") || what.includes("size"))
+          moved.add(element.id)
+        if (change.html !== undefined || change.links !== undefined) {
+          const html = change.html ?? readHtml(original)
+          if (html) embeds.setContent(element, html, change.links)
+        }
+        if (change.html !== undefined) what.push("HTML")
+        if (change.links !== undefined) what.push("button destinations")
+        break
+      }
       case "shape": {
-        if (change.width !== undefined) element.width = change.width
-        if (change.height !== undefined) element.height = change.height
-        if (change.width !== undefined || change.height !== undefined)
-          what.push("size")
         // A label that no longer fits grows the shape, as in create_drawing.
         const text = label ?? str(labels.get(element.id)?.originalText)
         if (text) {
@@ -488,7 +517,12 @@ export function planEdit(
   let built: SceneElement[] = []
   try {
     built = buildScene(
-      { elements: input.add, clusters: [], direction: "TB" },
+      {
+        elements: input.add,
+        clusters: [],
+        direction: "TB",
+        embeds: embeds.added,
+      },
       { targets, bounds },
     ).map((element) => ({ ...element, index: null }))
   } catch (error) {
@@ -511,12 +545,19 @@ export function planEdit(
   for (const element of [...next.values(), ...created, ...built])
     after.set(element.id, element)
   const describeAfter = namer(after)
-  for (const element of built)
-    if (!str(element.containerId)) lines.push(`Add ${describeAfter(element)}`)
+  for (const element of built) {
+    if (element.type === "embeddable") lines.push("Add HTML embed")
+    else if (!str(element.containerId))
+      lines.push(`Add ${describeAfter(element)}`)
+  }
 
   // Tabs place new elements on top; null tells Excalidraw to index them.
   const elements = [...next.values(), ...created, ...built].map((element) =>
     next.has(element.id) ? element : { ...element, index: null },
   )
-  return { elements, base, changes: lines }
+  return {
+    elements,
+    base,
+    changes: lines,
+  }
 }

@@ -40,6 +40,29 @@ export const env = createEnv({
         z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin),
       ),
     ),
+    // These are public, exact origins. A path would silently grant more
+    // access than the administrator specified.
+    EMBED_ORIGINS: list().pipe(
+      z.array(
+        z.url({ protocol: /^https$/ }).transform((value, ctx) => {
+          const url = new URL(value)
+          if (
+            url.username ||
+            url.password ||
+            url.href !== `${url.origin}/` ||
+            !/^[a-z0-9.-]+$/i.test(url.hostname)
+          ) {
+            ctx.addIssue({
+              code: "custom",
+              message:
+                "Expected an HTTPS origin with a DNS name or IPv4 address and optional port",
+            })
+            return z.NEVER
+          }
+          return url.origin
+        }),
+      ),
+    ),
     PREVIEW_MODE: flag(),
     // Comma-separated host patterns a preview answers on, e.g.
     // "*.draw.example.com". Auth refuses any other host.

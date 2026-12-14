@@ -17,6 +17,9 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.5.10
         version: 0.5.10
+      '@excalidraw/element':
+        specifier: 0.18.0-3c916c5
+        version: 0.18.0-3c916c5
       '@excalidraw/excalidraw':
         specifier: 0.18.0-3c916c5
         version: 0.18.0-3c916c5(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -95,6 +98,9 @@ importers:
       nitro:
         specifier: 3.0.260903-beta
         version: 3.0.260903-beta
+      parse5:
+        specifier: 8.0.1
+        version: 8.0.1
       perfect-freehand:
         specifier: 1.2.0
         version: 1.2.0

@@ -14,6 +14,7 @@ import {
   buildInitialSceneData,
   selectOversizedImages,
 } from "@/features/drawings/scene"
+import { useEmbeds } from "@/features/embeds/use-embeds"
 import { useCanvasTheme, useStoredTheme } from "@/hooks/use-theme"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
@@ -84,6 +85,7 @@ function Canvas({
   const [stored] = useState(
     () => new Set(drawing.files.map((file) => file.fileId)),
   )
+  const embeds = useEmbeds(api, isDataCorrupt)
   const draft = useDeviceDraft(isDataCorrupt ? null : owner, drawing.id)
   const { base, writer } = draft
   useEffect(() => {
@@ -110,13 +112,15 @@ function Canvas({
         </span>
       </div>
       <div
+        ref={embeds.canvasRef}
         // On a phone, view mode shows a button to leave it, which does nothing here.
         className={cn(
-          "min-h-0 flex-1",
+          "relative isolate min-h-0 flex-1",
           isDataCorrupt && "[&_button.disable-view-mode]:hidden!",
         )}
       >
         <Excalidraw
+          {...embeds.props}
           theme={theme}
           initialData={{ ...initialData, scrollToContent: true }}
           viewModeEnabled={isDataCorrupt || undefined}
@@ -141,12 +145,14 @@ function Canvas({
         >
           <MainMenu>
             <MainMenu.DefaultItems.SaveToActiveFile />
+            {embeds.menu}
             <MainMenu.DefaultItems.Export />
             <MainMenu.DefaultItems.SaveAsImage />
             <MainMenu.DefaultItems.ClearCanvas />
             <MainMenu.DefaultItems.ChangeCanvasBackground />
           </MainMenu>
         </Excalidraw>
+        {embeds.controls}
       </div>
     </section>
   )

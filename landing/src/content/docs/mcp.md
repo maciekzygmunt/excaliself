@@ -152,13 +152,15 @@ client still works, but you can't open the app.
 - `list_drawings`, `search_drawings`, and `list_folders` find drawings, with
   their space and folder.
 - `read_drawing` describes a drawing: its shapes, text, and what the arrows
-  connect. It does not send the raw Excalidraw JSON.
+  connect. It includes HTML screen titles, element IDs and the first five
+  button destinations on each screen. Pass
+  `embedId` to [inspect one screen](#connect-html-screens).
 - `export_drawing` exports a drawing as a PNG or SVG image, for example to put
   it in your documentation. `export_scene` exports it as an `.excalidraw`
   file. See [Export a drawing](#export-a-drawing).
 - `create_drawing` makes a new drawing in your private space or in Team,
   optionally in a folder. Use Team library items on their own or combine them
-  with shapes, arrows, and a Mermaid flowchart.
+  with shapes, arrows, [clickable HTML screens](#connect-html-screens) and a Mermaid flowchart.
   Mermaid `style` lines color the nodes (`fill` and `stroke`, as hex or named colors).
 - `import_scene` makes a new drawing from a `.excalidraw` file, as
   Excalidraw's **Save to file** writes it, with its images. It takes an
@@ -172,7 +174,7 @@ client still works, but you can't open the app.
   `x` and `y` set the top-left corner of each copy. Items with images can't
   be placed, because the library does not keep image files.
 - `edit_drawing` proposes a change to an existing drawing: shapes, text, and
-  arrows to add, change, or remove, and images to add. Nothing changes until
+  arrows or HTML screens to add, change, or remove, and images to add. Nothing changes until
   you click **Apply**.
   See [Change a drawing](#change-a-drawing). `get_drawing_edit` tells the
   client whether you applied it.
@@ -226,6 +228,53 @@ discarded it.
   replaces the old one. Proposals are kept in memory, so a restart of the
   instance drops them, and nothing changes.
 
+### Connect HTML screens
+
+Ask your client to “Create a clickable trip planner with an overview, a
+packing checklist and a button to go back.” Excaliself tells the client
+about prototypes when it connects. The tool descriptions include a working
+example. If your client has cached an older tool list, reconnect it.
+
+With `create_drawing`, the client can create up to ten linked
+[HTML screens](/docs/web-embed/) in one call. It can leave out the
+coordinates to place the screens in a row, or set both `x` and `y` on
+a screen to position it manually.
+
+```json
+{
+  "name": "Trip planner",
+  "embeds": [
+    {
+      "id": "overview",
+      "html": "<h1>Overview</h1><button id='next'>Start packing</button>",
+      "links": [{ "button": "next", "to": "packing" }]
+    },
+    {
+      "id": "packing",
+      "html": "<h1>Packing list</h1><label><input type='checkbox'> Water</label><button id='back'>Back</button>",
+      "links": [{ "button": "back", "to": "overview" }]
+    }
+  ]
+}
+```
+
+Each `button` matches a button's HTML ID. Each `to` names a screen in the
+same call. The result includes the drawing URL and a `screenIds` map from
+these local names to the saved element IDs.
+
+For an existing drawing, use the same `embeds` field in `edit_drawing`.
+A destination can also be an existing screen's element ID. You can
+inspect the proposed HTML before you click **Apply**.
+
+To inspect a screen, call `read_drawing` with the drawing's `id` and
+the screen's element ID as `embedId`. It returns `html`, `buttons` and
+`links`. Use the exact `key` from each button, especially when labels
+repeat or a button has no HTML ID.
+
+Use `change` with the screen's element ID to update `x`, `y`, `width`,
+`height`, `html` or `links`. Omitting `links` keeps links on surviving
+buttons with unique IDs or unambiguous labels. Passing an empty list clears them.
+
 ## Export a drawing
 
 Ask your AI client for an image, for example "Put the System overview drawing
@@ -238,6 +287,9 @@ in the README as an SVG". The image looks like Excalidraw's own
 - **SVG** stays sharp at any size. It contains the drawing's fonts, so its text
   looks the same everywhere, also in an `<img>` tag. Because of the fonts, a
   small drawing is still about 40 KB.
+
+PNG and SVG exports show the title of each HTML screen as a placeholder.
+Use `export_scene` to keep the HTML and its button destinations.
 
 A PNG has no emoji font, so each emoji in its text becomes a space. A sign
 that the text's font does not have, such as an arrow, comes from one of
