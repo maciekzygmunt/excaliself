@@ -27,10 +27,11 @@ import {
   type ElementSkeleton,
   ref,
   SceneInputError,
+  shapeSkeleton,
   size,
   strokeStyle,
 } from "./skeleton"
-import { FONT_SIZE, measureText, wrapText } from "./text"
+import { FONT_FAMILY, FONT_SIZE, measureText, wrapText } from "./text"
 
 export const elementChange = z.object({
   id: ref.describe("An element id from read_drawing."),
@@ -112,6 +113,34 @@ function kindOf(element: SceneElement): Kind | null {
   if (type === "text") return "text"
   if (type === "arrow" || type === "line") return "connector"
   return null
+}
+
+const labelDefaults = z.object({
+  mcpLabel: shapeSkeleton.pick({
+    fontFamily: true,
+    fontSize: true,
+    textAlign: true,
+  }),
+})
+
+function fontOf(text: SceneElement | undefined, container?: SceneElement) {
+  if (text)
+    return {
+      fontSize: num(text.fontSize, FONT_SIZE),
+      fontFamily: num(text.fontFamily, FONT_FAMILY["hand-drawn"]),
+      lineHeight:
+        typeof text.lineHeight === "number" ? text.lineHeight : undefined,
+      textAlign:
+        text.textAlign === "left" || text.textAlign === "right"
+          ? text.textAlign
+          : "center",
+    } as const
+  const defaults = labelDefaults.safeParse(container?.customData).data?.mcpLabel
+  return {
+    fontSize: defaults?.fontSize ?? FONT_SIZE,
+    fontFamily: FONT_FAMILY[defaults?.fontFamily ?? "hand-drawn"],
+    textAlign: defaults?.textAlign,
+  }
 }
 
 const boxOf = (element: SceneElement): Box => ({
@@ -297,11 +326,11 @@ export function planEdit(
       return
     }
     if (!working && original === null) return
-    const fontSize = num(working?.fontSize, FONT_SIZE)
     const label: Label = {
       text: original ?? str(working?.text),
       original: original ?? str(working?.originalText),
-      fontSize,
+      ...fontOf(working, container),
+      opacity: num(working?.opacity, num(container.opacity, 100)),
     }
     const placed = place(label, strokeColor)
     if (!text) {
@@ -331,10 +360,15 @@ export function planEdit(
       const target = targetOf(shape)
       const text = wrapText(
         label.original,
-        label.fontSize,
+        label,
         textSpace(target.type, target.box.width),
       )
-      return boundText(target, { ...label, text }, stroke) as SceneElement
+      return boundText(
+        target,
+        { ...label, text },
+        stroke,
+        labels.get(shape.id)?.verticalAlign === "top" ? "top" : "middle",
+      ) as SceneElement
     }
   const connectorLabel =
     (connector: SceneElement) => (label: Label, stroke: string) =>
@@ -413,16 +447,13 @@ export function planEdit(
         const text = label ?? str(labels.get(element.id)?.originalText)
         if (text) {
           const type = targetOf(element).type
-          const fontSize = num(labels.get(element.id)?.fontSize, FONT_SIZE)
+          const font = fontOf(labels.get(element.id), element)
           const wrapped = wrapText(
             text,
-            fontSize,
+            font,
             textSpace(type, num(element.width)),
           )
-          const needed = containerSize(
-            type,
-            measureText(wrapped, fontSize).height,
-          )
+          const needed = containerSize(type, measureText(wrapped, font).height)
           if (needed > num(element.height)) element.height = needed
         }
         const geometry =
@@ -437,12 +468,12 @@ export function planEdit(
       case "text": {
         if (change.text !== undefined) {
           const text = cleanText(change.text)
-          const fontSize = num(element.fontSize, FONT_SIZE)
+          const font = fontOf(element)
           const wrapped =
             element.autoResize === false
-              ? wrapText(text, fontSize, num(element.width))
+              ? wrapText(text, font, num(element.width))
               : text
-          const measured = measureText(wrapped, fontSize)
+          const measured = measureText(wrapped, font)
           Object.assign(element, {
             text: wrapped,
             originalText: text,

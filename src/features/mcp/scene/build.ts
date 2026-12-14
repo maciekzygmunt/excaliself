@@ -7,7 +7,6 @@ import {
   type BuiltElement,
   type ClusterBox,
   type Connector,
-  DEFAULT_STYLE,
   emitCluster,
   emitConnector,
   emitFreeText,
@@ -27,13 +26,14 @@ import {
 import { placeEmbeds, type ResolvedEmbed } from "./embeds"
 import { type Box, layoutGraph, type Point, union } from "./layout"
 import {
+  type DrawingStyle,
   MAX_ELEMENTS,
   type SceneGraph,
   SceneInputError,
   type ShapeSkeleton,
   type TextSkeleton,
 } from "./skeleton"
-import { FONT_SIZE, measureText, wrapText } from "./text"
+import { FONT_FAMILY, FONT_SIZE, measureText, wrapText } from "./text"
 
 const MIN_SIZE: Record<ShapeType, [number, number]> = {
   rectangle: [120, 60],
@@ -104,12 +104,16 @@ export function buildScene(
       id: newId(),
       type: "rectangle",
       box: { x: 0, y: 0, width: 0, height: 0 },
-      title: labelOf(cluster.label, CLUSTER_FONT_SIZE),
+      title: optionalLabel(cluster.label, {
+        ...graph.style,
+        fontSize: CLUSTER_FONT_SIZE,
+      }),
       parent: cluster.parent,
     })
   }
 
-  graph.elements.forEach((element, index) => {
+  graph.elements.forEach((input, index) => {
+    const element = { ...graph.style, ...input }
     const where = `elements[${index}]`
     claim(element.id, where)
     const checkPosition = ({ x, y }: { x?: number; y?: number }) => {
@@ -128,13 +132,7 @@ export function buildScene(
           ...sizeShape(element),
           id,
           type: element.type,
-          style: {
-            ...DEFAULT_STYLE,
-            strokeColor: element.strokeColor ?? DEFAULT_STYLE.strokeColor,
-            backgroundColor:
-              element.backgroundColor ?? DEFAULT_STYLE.backgroundColor,
-            strokeStyle: element.strokeStyle ?? DEFAULT_STYLE.strokeStyle,
-          },
+          style: element,
           parent: (element.id && clusterOf.get(element.id)) || null,
         })
         break
@@ -156,9 +154,7 @@ export function buildScene(
           id: newId(),
           index,
           skeleton: element,
-          label: element.label
-            ? labelOf(element.label, element.fontSize ?? FONT_SIZE)
-            : null,
+          label: optionalLabel(element.label, element),
           from: null,
           to: null,
           route: null,
@@ -211,7 +207,7 @@ export function buildScene(
   return withIndices([
     ...screens,
     ...[...clusters.values()].flatMap((cluster) =>
-      emitCluster(cluster, boundTo(cluster)),
+      emitCluster(cluster, boundTo(cluster), graph.style),
     ),
     ...[...shapes.values()].flatMap((shape) =>
       emitShape(shape, boundTo(shape)),
@@ -225,10 +221,30 @@ export function cleanText(text: string): string {
   return text.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").trim()
 }
 
-/** A label that doesn't wrap. */
-function labelOf(text: string, fontSize: number): Label | null {
+function optionalLabel(
+  text: string | undefined,
+  style: DrawingStyle & { fontSize?: number },
+) {
+  if (!text) return null
+  const label = labelOf(text, style)
+  return label.text ? label : null
+}
+
+function labelOf(
+  text: string,
+  style: DrawingStyle & { fontSize?: number },
+): Label {
   const original = cleanText(text)
-  return original ? { text: original, original, fontSize } : null
+  return {
+    text: original,
+    original,
+    fontSize: style.fontSize ?? FONT_SIZE,
+    fontFamily: FONT_FAMILY[style.fontFamily ?? "hand-drawn"],
+    textAlign: style.textAlign,
+    opacity: style.opacity,
+    roughness: style.roughness,
+    fillStyle: style.fillStyle,
+  }
 }
 
 // Excalidraw's computeContainerDimensionForBoundText: the container size
@@ -250,25 +266,23 @@ function sizeShape(
 ): Pick<Shape, "box" | "positioned" | "label"> {
   const { type } = skeleton
   const [minWidth, minHeight] = MIN_SIZE[type]
-  const fontSize = skeleton.fontSize ?? FONT_SIZE
-  const original = cleanText(skeleton.label ?? "")
-  let label: Label | null = null
+  const label = optionalLabel(skeleton.label, skeleton)
   let width = skeleton.width
   let height = skeleton.height
-  if (original) {
+  if (label) {
+    const { original } = label
     if (width === undefined) {
       const fit = measureText(
-        wrapText(original, fontSize, AUTO_WRAP_WIDTH[type]),
-        fontSize,
+        wrapText(original, label, AUTO_WRAP_WIDTH[type]),
+        label,
       )
       width = Math.max(
         minWidth,
         containerSize(type, fit.width + LABEL_MARGIN.x * 2),
       )
     }
-    const text = wrapText(original, fontSize, textSpace(type, width))
-    label = { text, original, fontSize }
-    const textHeight = measureText(text, fontSize).height
+    label.text = wrapText(original, label, textSpace(type, width))
+    const textHeight = measureText(label.text, label).height
     height =
       height === undefined
         ? Math.max(
@@ -345,14 +359,13 @@ function autoLayout(
       edges: routed.map(({ from, to, label }) => ({
         from: from.id,
         to: to.id,
-        label: label ? measureText(label.text, label.fontSize) : undefined,
+        label: label ? measureText(label.text, label) : undefined,
       })),
       clusters: clusters.map((cluster) => ({
         id: cluster.id,
         parent: parentId(cluster),
         titleHeight: cluster.title
-          ? measureText(cluster.title.text, cluster.title.fontSize).height +
-            PADDING * 2
+          ? measureText(cluster.title.text, cluster.title).height + PADDING * 2
           : 0,
       })),
     })
@@ -382,7 +395,7 @@ function autoLayout(
   // Cluster titles don't wrap: the box widens to fit them instead.
   for (const { box, title } of clusters) {
     if (!title) continue
-    const { width } = measureText(title.text, title.fontSize)
+    const { width } = measureText(title.text, title)
     box.width = Math.max(box.width, width + PADDING * 2 + 10)
   }
 
@@ -408,19 +421,17 @@ function boundsOf(boxes: Box[]): Box | null {
 
 /** Free text wraps only past FREE_TEXT_MAX_WIDTH; then its width is fixed. */
 function freeTextLayout(skeleton: TextSkeleton): TextLayout {
-  const fontSize = skeleton.fontSize ?? FONT_SIZE
-  const original = cleanText(skeleton.text)
-  const natural = measureText(original, fontSize)
+  const label = labelOf(skeleton.text, skeleton)
+  const natural = measureText(label.original, label)
   if (natural.width <= FREE_TEXT_MAX_WIDTH) {
-    return { fontSize, original, text: original, ...natural, autoResize: true }
+    return { ...label, ...natural, autoResize: true }
   }
-  const text = wrapText(original, fontSize, FREE_TEXT_MAX_WIDTH)
+  const text = wrapText(label.original, label, FREE_TEXT_MAX_WIDTH)
   return {
-    fontSize,
-    original,
+    ...label,
     text,
     width: FREE_TEXT_MAX_WIDTH,
-    height: measureText(text, fontSize).height,
+    height: measureText(text, label).height,
     autoResize: false,
   }
 }

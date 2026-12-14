@@ -191,6 +191,36 @@ client still works, but you can't open the app.
   resolves or reopens a thread. Comments appear at once, shown as yours
   "via" the client's name.
 
+## Style a drawing
+
+Ask for “a clean architecture diagram with straight lines, square corners and a
+regular font.” The client can set `style` once in `create_drawing`, including
+when Mermaid lays out the diagram.
+
+```json
+{
+  "name": "Request path",
+  "mermaid": "flowchart LR\n  web[Web app] --> api[API] --> db[(Database)]",
+  "style": { "roughness": 0, "roundness": "sharp", "fontFamily": "normal" }
+}
+```
+
+These settings apply to shapes, connectors, text and Mermaid subgraphs.
+Library copies and HTML screens keep their own appearance. A field on an
+individual element overrides the drawing style for that element and its label.
+The same fields work on new elements in `edit_drawing`'s `add` list.
+
+- `fontFamily` accepts `hand-drawn` (Excalifont, the default), `normal` (Nunito)
+  or `code` (Cascadia Code). Labels wrap and shapes size to fit the chosen font.
+- `roughness` sets the stroke to clean (`0`), hand-drawn (`1`, the default) or
+  extra sketchy (`2`).
+- `fillStyle` sets how a background color fills a shape. Choose `solid` (the
+  default), `hachure` or `cross-hatch`.
+- `roundness` sets corners and bends to `sharp` or `round` (the default).
+- `opacity` ranges from `0` (invisible) to `100` (fully opaque, the default).
+- `textAlign` accepts `left`, `center` or `right`. By default, labels are centered
+  and standalone text and subgraph titles align left.
+
 ## Change a drawing
 
 Ask your AI client for a change, for example "Add a CDN in front of the API".

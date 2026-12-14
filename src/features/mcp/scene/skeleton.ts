@@ -19,6 +19,16 @@ const arrowhead = z
   .enum(["arrow", "triangle", "circle", "bar", "diamond"])
   .nullable()
 
+export const drawingStyle = z.object({
+  fontFamily: z.enum(["hand-drawn", "normal", "code"]).optional(),
+  roughness: z.number().int().min(0).max(2).optional(),
+  fillStyle: z.enum(["solid", "hachure", "cross-hatch"]).optional(),
+  roundness: z.enum(["sharp", "round"]).optional(),
+  opacity: z.number().min(0).max(100).optional(),
+  textAlign: z.enum(["left", "center", "right"]).optional(),
+})
+export type DrawingStyle = z.infer<typeof drawingStyle>
+
 export const shapeSkeleton = z.object({
   type: z.enum(["rectangle", "ellipse", "diamond"]),
   id: ref.optional().describe("Your own id, for arrows to refer to."),
@@ -26,8 +36,13 @@ export const shapeSkeleton = z.object({
   y: coordinate.optional().describe("Top edge."),
   width: size.optional().describe("Omit to fit the label."),
   height: size.optional().describe("Omit to fit the label."),
-  label: z.string().max(2000).optional().describe("Text centered inside."),
+  label: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe("Text inside, centered by default."),
   fontSize: fontSize.optional(),
+  ...drawingStyle.shape,
   strokeColor: color.optional(),
   backgroundColor: color.optional(),
   strokeStyle: strokeStyle.optional(),
@@ -40,6 +55,7 @@ export const textSkeleton = z.object({
   y: coordinate.optional(),
   text: z.string().min(1).max(5000),
   fontSize: fontSize.optional(),
+  ...drawingStyle.shape,
   strokeColor: color.optional(),
 })
 
@@ -58,6 +74,7 @@ export const connectorSkeleton = z.object({
     .describe("End point [x, y] when it is not attached to a shape."),
   label: z.string().max(500).optional(),
   fontSize: fontSize.optional(),
+  ...drawingStyle.shape,
   strokeColor: color.optional(),
   strokeStyle: strokeStyle.optional(),
   strokeWidth: z.number().min(1).max(8).optional().describe("Default 2."),
@@ -100,6 +117,7 @@ export type Cluster = {
 }
 
 export type SceneGraph = {
+  style?: DrawingStyle
   elements: ElementSkeleton[]
   clusters: Cluster[]
   /** Flow of the auto-layout. */

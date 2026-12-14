@@ -4,6 +4,7 @@ import { parseMermaid } from "./mermaid"
 import {
   type Cluster,
   type ElementSkeleton,
+  elementSkeleton,
   type SceneGraph,
   SceneInputError,
 } from "./skeleton"
@@ -169,7 +170,14 @@ test("Excalidraw restores a built scene without dropping or detaching anything",
   const elements = build(
     [
       { type: "rectangle", id: "web", label: "Web" },
-      { type: "diamond", id: "cache", label: "Cached?" },
+      {
+        type: "diamond",
+        id: "cache",
+        label: "Cached?",
+        fontFamily: "code",
+        textAlign: "right",
+        roundness: "round",
+      },
       { type: "ellipse", id: "db", label: "Postgres" },
       { type: "arrow", from: "web", to: "cache" },
       { type: "arrow", from: "cache", to: "db", label: "miss" },
@@ -178,6 +186,13 @@ test("Excalidraw restores a built scene without dropping or detaching anything",
       { type: "line", start: [0, 0], end: [100, 50] },
     ],
     {
+      style: {
+        fontFamily: "normal",
+        roughness: 0,
+        roundness: "sharp",
+        opacity: 80,
+        fillStyle: "cross-hatch",
+      },
       clusters: [
         { id: "backend", label: "Backend", parent: null, members: ["db"] },
       ],
@@ -369,4 +384,109 @@ test("every problem in the input is reported at once", () => {
       'elements[6]: give "to" (a shape id) or "end" (a point).',
     ].join("\n"),
   )
+})
+
+test("drawing styles reach Mermaid subgraphs, nodes, arrows and labels", () => {
+  const elements = buildScene({
+    ...parseMermaid(`flowchart LR
+      subgraph cloud [Cloud]
+        a[API Gateway] -. HTTP .-> b[Backend]
+      end
+      style a fill:#a5d8ff`),
+    style: {
+      fontFamily: "normal",
+      roughness: 0,
+      opacity: 65,
+      fillStyle: "hachure",
+      roundness: "sharp",
+    },
+  })
+  const [cluster, title, gateway, label, , , arrow, edge] = elements
+  expect(cluster).toMatchObject({ strokeStyle: "dashed", fillStyle: "hachure" })
+  expect(gateway).toMatchObject({
+    backgroundColor: "#a5d8ff",
+    fillStyle: "hachure",
+  })
+  expect(arrow).toMatchObject({ type: "arrow", strokeStyle: "dashed" })
+  for (const element of elements)
+    expect(element).toMatchObject({
+      roughness: 0,
+      opacity: 65,
+      roundness: null,
+    })
+  for (const text of [title, label, edge])
+    expect(text).toMatchObject({ fontFamily: 6, lineHeight: 1.25 })
+  expect(label.width).toBeCloseTo(119, 0)
+})
+
+test("element overrides use their own font to wrap, size and align labels", () => {
+  const [box, label, note] = build(
+    [
+      {
+        type: "rectangle",
+        label: "iiii iiii",
+        width: 80,
+        height: 20,
+        fontFamily: "code",
+        textAlign: "right",
+        roundness: "round",
+        opacity: 0,
+      },
+      { type: "text", text: "iiii\nWWWW", fontFamily: "hand-drawn" },
+    ],
+    {
+      style: {
+        fontFamily: "normal",
+        textAlign: "center",
+        roundness: "sharp",
+        opacity: 80,
+      },
+    },
+  )
+  expect(box).toMatchObject({ roundness: { type: 3 }, opacity: 0, height: 58 })
+  expect(label).toMatchObject({
+    fontFamily: 3,
+    lineHeight: 1.2,
+    text: "iiii\niiii",
+    textAlign: "right",
+    height: 48,
+    opacity: 0,
+  })
+  expect(label.x + label.width).toBeCloseTo(box.x + box.width - 5)
+  expect(note).toMatchObject({
+    fontFamily: 5,
+    textAlign: "center",
+    opacity: 80,
+  })
+})
+
+test("unstyled calls keep the original appearance and invalid styles fail validation", () => {
+  const shape = { type: "rectangle", label: "API" }
+  const [box, label] = build([
+    { ...elementSkeleton.parse(shape), strokeColor: undefined },
+  ])
+  expect(box).toMatchObject({
+    strokeColor: "#1e1e1e",
+    roughness: 1,
+    fillStyle: "solid",
+    opacity: 100,
+    roundness: { type: 3 },
+  })
+  expect(label).toMatchObject({
+    fontFamily: 5,
+    textAlign: "center",
+    lineHeight: 1.25,
+  })
+  for (const style of [
+    { fontFamily: 3 },
+    { roughness: 1.5 },
+    { opacity: 101 },
+    { roundness: "square" },
+    { fillStyle: "invalid" },
+    { textAlign: "top" },
+  ]) {
+    expect(elementSkeleton.safeParse({ ...shape, ...style }).success).toBe(
+      false,
+    )
+  }
 })

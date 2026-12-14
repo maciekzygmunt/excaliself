@@ -35,7 +35,7 @@ To update it:
 3. Run the checks. The tests in `src/features/mcp` compare the server's own
    drawing code with the real package, so they show what to port.
 4. Run `pnpm tsx scripts/export-fonts.ts` and
-   `pnpm tsx scripts/excalifont-widths.ts`, which read the package's fonts.
+   `pnpm tsx scripts/font-widths.ts`, which read the package's fonts.
 
 ## Pull requests
 

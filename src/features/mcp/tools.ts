@@ -79,6 +79,7 @@ import { parseMermaid } from "./scene/mermaid"
 import {
   coordinate,
   directions,
+  drawingStyle,
   elementSkeleton,
   MAX_ELEMENTS,
   type SceneGraph,
@@ -544,6 +545,11 @@ Colors: Excalidraw's palette reads best, e.g. backgrounds "#a5d8ff" (blue), "#b2
           .string()
           .optional()
           .describe("Put it in this folder (see list_folders)."),
+        style: drawingStyle
+          .optional()
+          .describe(
+            'Defaults for elements and Mermaid, including labels. Individual elements override them. For clean diagrams use {"roughness":0,"fontFamily":"normal","roundness":"sharp"}.',
+          ),
         elements: z.array(elementSkeleton).max(MAX_ELEMENTS).optional(),
         embeds: embedPlacements,
         libraryItems: libraryPlacements,
@@ -574,6 +580,7 @@ Colors: Excalidraw's palette reads best, e.g. backgrounds "#a5d8ff" (blue), "#b2
       const built = buildScene({
         embeds: screens.added,
         elements: skeletons,
+        style: input.style,
         clusters: flowchart.clusters,
         direction: input.direction ?? flowchart.direction,
       })
