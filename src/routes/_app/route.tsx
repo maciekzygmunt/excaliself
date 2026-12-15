@@ -61,7 +61,12 @@ function AppShellLayout() {
   return (
     <SidebarProvider
       defaultOpen
-      style={{ "--sidebar-width": "240px" } as React.CSSProperties}
+      style={
+        {
+          "--sidebar-width":
+            (currentUser?.sharedSpaces.length ?? 0) > 1 ? "264px" : "240px",
+        } as React.CSSProperties
+      }
     >
       <ActiveSpaceProvider>
         <CreateDialogProvider>

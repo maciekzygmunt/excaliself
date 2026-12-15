@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { File, Folder, PanelLeft, Plus, Search, Trash2 } from "lucide-react"
 import { useEffect, useMemo } from "react"
 import { Mark } from "@/components/identity"
+import { useSharedSpaces, useSpaceInfo } from "@/components/space-label"
 import { KEYCAP_CLASS } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -31,7 +32,7 @@ import { useCreateDialog } from "../CreateDialog"
 import { GitHubStarPrompt } from "./GitHubStarPrompt"
 import { SidebarNav, SidebarNavItem } from "./SidebarNav"
 import { type SidebarUser, SidebarUserMenu } from "./SidebarUserMenu"
-import { SpaceSegments } from "./SpaceSegments"
+import { SpaceRail, SpaceSegments } from "./SpaceSegments"
 import { StarredSection } from "./StarredSection"
 import { useSpaceSwipe } from "./space-gestures"
 import { TreeNodeItem } from "./TreeNodeItem"
@@ -50,6 +51,9 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
   const { data: drawings = [] } = useQuery(drawingsQueryOptions())
   const { data: folders = [] } = useQuery(foldersQueryOptions())
   const { activeSpace, sharedSpace } = useActiveSpace()
+  const spaces = useSharedSpaces()
+  const showRail = spaces.length > 1
+  const { label, icon: Icon } = useSpaceInfo()(activeSpace ?? PRIVATE_SPACE)
   const { openCreateDrawingDialog } = useCreateDialog()
   const { openCommandPalette } = useCommandPalette()
   const isApplePlatform = useIsApplePlatform()
@@ -80,105 +84,121 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
 
   return (
     <SidebarDnDProvider drawings={drawings} foldersById={foldersById}>
-      {/* p-0 drops the inset variant's outer padding so the sidebar content
-          spans the full 240px, flush with the chrome — per the prototype. */}
       <Sidebar collapsible="offcanvas" variant="inset" className="p-0">
-        <SidebarHeader className="gap-0 px-2 pt-2 pb-0.5">
-          {/* The link's and toggle's click-target padding is pulled out of
-              the layout flow (-my) so the header keeps the mockup's height. */}
-          <div className="flex items-center px-2 py-1.5">
-            <Link
-              to="/draw"
-              className="-mx-1 -my-0.5 flex items-center gap-2.5 rounded-md px-1 py-0.5 focus-visible:bg-sidebar-accent focus-visible:outline-none"
-            >
-              <Mark className="h-5 w-auto shrink-0 text-iris" />
-              <span className="text-sm font-semibold tracking-[-0.01em] text-foreground">
-                Excaliself
-              </span>
-            </Link>
-            <SidebarToggle />
-          </div>
-        </SidebarHeader>
-
-        <div className="px-2 pt-1 pb-1.5">
-          <button
-            type="button"
-            data-tour="new-drawing"
-            onClick={() => openCreateDrawingDialog()}
-            className={cn(
-              KEYCAP_CLASS,
-              "flex w-full items-center justify-center gap-1.5 py-2 text-[13px] font-medium",
-            )}
-          >
-            <Plus className="h-3 w-3 text-iris" strokeWidth={2.5} />
-            {m.sidebar_new_drawing()}
-            <Kbd>N</Kbd>
-          </button>
-        </div>
-
-        {/* Styled like a search field but it's a palette trigger — no inline
-            tree filter remains (spec §2.3). */}
-        <div className="px-2 pb-1">
-          <button
-            type="button"
-            data-tour="search"
-            onClick={openCommandPalette}
-            className="flex w-full items-center gap-2 rounded-md bg-well px-2.5 py-2 text-[13px] text-muted-foreground/70 shadow-well transition-colors hover:bg-well-hover hover:text-muted-foreground focus-visible:bg-well-hover focus-visible:outline-none"
-          >
-            <Search
-              className="h-3.25 w-3.25 shrink-0 text-muted-foreground/50"
-              strokeWidth={2.5}
-            />
-            <span className="flex-1 truncate text-left">
-              {m.sidebar_search()}
-            </span>
-            <Kbd>{isApplePlatform ? "⌘K" : "Ctrl K"}</Kbd>
-          </button>
-        </div>
-
-        {activeSpace && sharedSpace && (
-          <SpaceSegments activeSpace={activeSpace} sharedSpace={sharedSpace} />
-        )}
-
-        <SidebarNav />
-
-        {activeSpace && sharedSpace ? (
-          <SpaceTrack
-            activeSpace={activeSpace}
-            sharedSpace={sharedSpace}
-            drawings={drawings}
-            folders={folders}
-          />
-        ) : (
-          // Solo instance: today's sidebar, one scroll region, no track.
-          <SidebarContent className="gap-0 pt-0.5 [scrollbar-width:none]">
-            <SpaceBody
-              space={PRIVATE_SPACE}
-              drawings={drawings}
-              folders={folders}
-            />
-          </SidebarContent>
-        )}
-
-        <SidebarFooter className="gap-0 p-2">
-          {user.isAdmin && (
-            <GitHubStarPrompt
-              userId={user.id}
-              createdAt={user.createdAt}
-              drawingCount={drawings.length}
-            />
+        <div className="flex min-h-0 flex-1">
+          {showRail && activeSpace && (
+            <SpaceRail activeSpace={activeSpace} spaces={spaces} />
           )}
-          {/* Pinned below the scroll region — Trash stays reachable no
+          <div className="flex min-w-0 flex-1 flex-col">
+            <SidebarHeader className="gap-0 px-2 pt-2 pb-0.5">
+              {/* The link's and toggle's click-target padding is pulled out of
+              the layout flow (-my) so the header keeps the mockup's height. */}
+              <div className="flex items-center px-2 py-1.5">
+                <Link
+                  to="/draw"
+                  search={
+                    showRail && activeSpace ? { space: activeSpace } : undefined
+                  }
+                  title={showRail ? label : undefined}
+                  className="-mx-1 -my-0.5 flex min-w-0 items-center gap-2.5 rounded-md px-1 py-0.5 focus-visible:bg-sidebar-accent focus-visible:outline-none"
+                >
+                  {showRail ? (
+                    <Icon className="size-4 shrink-0 text-iris" />
+                  ) : (
+                    <Mark className="h-5 w-auto shrink-0 text-iris" />
+                  )}
+                  <span className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">
+                    {showRail ? label : "Excaliself"}
+                  </span>
+                </Link>
+                <SidebarToggle />
+              </div>
+            </SidebarHeader>
+
+            <div className="px-2 pt-1 pb-1.5">
+              <button
+                type="button"
+                data-tour="new-drawing"
+                onClick={() => openCreateDrawingDialog()}
+                className={cn(
+                  KEYCAP_CLASS,
+                  "flex w-full items-center justify-center gap-1.5 py-2 text-[13px] font-medium",
+                )}
+              >
+                <Plus className="h-3 w-3 text-iris" strokeWidth={2.5} />
+                {m.sidebar_new_drawing()}
+                <Kbd>N</Kbd>
+              </button>
+            </div>
+
+            {/* Styled like a search field but it's a palette trigger — no inline
+            tree filter remains (spec §2.3). */}
+            <div className="px-2 pb-1">
+              <button
+                type="button"
+                data-tour="search"
+                onClick={openCommandPalette}
+                className="flex w-full items-center gap-2 rounded-md bg-well px-2.5 py-2 text-[13px] text-muted-foreground/70 shadow-well transition-colors hover:bg-well-hover hover:text-muted-foreground focus-visible:bg-well-hover focus-visible:outline-none"
+              >
+                <Search
+                  className="h-3.25 w-3.25 shrink-0 text-muted-foreground/50"
+                  strokeWidth={2.5}
+                />
+                <span className="flex-1 truncate text-left">
+                  {m.sidebar_search()}
+                </span>
+                <Kbd>{isApplePlatform ? "⌘K" : "Ctrl K"}</Kbd>
+              </button>
+            </div>
+
+            {!showRail && activeSpace && sharedSpace && (
+              <SpaceSegments
+                activeSpace={activeSpace}
+                sharedSpace={sharedSpace}
+              />
+            )}
+
+            <SidebarNav />
+
+            {activeSpace && sharedSpace ? (
+              <SpaceTrack
+                activeSpace={activeSpace}
+                sharedSpace={sharedSpace}
+                drawings={drawings}
+                folders={folders}
+              />
+            ) : (
+              // Solo instance: today's sidebar, one scroll region, no track.
+              <SidebarContent className="gap-0 pt-0.5 [scrollbar-width:none]">
+                <SpaceBody
+                  space={PRIVATE_SPACE}
+                  drawings={drawings}
+                  folders={folders}
+                />
+              </SidebarContent>
+            )}
+
+            <SidebarFooter className="gap-0 p-2">
+              {user.isAdmin && (
+                <GitHubStarPrompt
+                  userId={user.id}
+                  createdAt={user.createdAt}
+                  drawingCount={drawings.length}
+                />
+              )}
+              {/* Pinned below the scroll region — Trash stays reachable no
               matter how tall the tree grows (spec §2.3). */}
-          <SidebarMenu className="gap-0">
-            <SidebarNavItem
-              to="/trash"
-              label={m.sidebar_trash()}
-              icon={Trash2}
-            />
-          </SidebarMenu>
-          <SidebarUserMenu user={user} />
-        </SidebarFooter>
+              <SidebarMenu className="gap-0">
+                <SidebarNavItem
+                  to="/trash"
+                  label={m.sidebar_trash()}
+                  icon={Trash2}
+                />
+              </SidebarMenu>
+              <SidebarUserMenu user={user} />
+            </SidebarFooter>
+          </div>
+        </div>
       </Sidebar>
     </SidebarDnDProvider>
   )
@@ -191,7 +211,7 @@ function SidebarToggle() {
       type="button"
       onClick={toggleSidebar}
       aria-label={m.sidebar_toggle()}
-      className="-m-1.5 ml-auto rounded-md p-1.5 text-muted-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-muted-foreground focus-visible:bg-sidebar-accent focus-visible:outline-none"
+      className="-m-1.5 ml-auto shrink-0 rounded-md p-1.5 text-muted-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-muted-foreground focus-visible:bg-sidebar-accent focus-visible:outline-none"
     >
       <PanelLeft className="h-3.5 w-3.5" />
     </button>

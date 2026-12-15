@@ -1,8 +1,8 @@
 // The space the sidebar shows (spec: Sidebar). On Home and All drawings the
 // `space` param is the truth and switching rewrites it; elsewhere the open
 // Drawing or folder sets it. Home without a param opens this device's
-// last-used space. The switch has two sides: Private, and one shared space
-// at a time (`sharedSpace`), picked from the member's shared spaces.
+// last-used space. Swiping switches between Private and
+// the last shared space, even when the rail lists several shared spaces.
 
 import { useQuery } from "@tanstack/react-query"
 import { useLocation, useNavigate } from "@tanstack/react-router"
@@ -39,7 +39,7 @@ function writeLastSpace(space: Space) {
 type ActiveSpaceValue = {
   /** Null without shared spaces: one space, no switch. */
   activeSpace: Space | null
-  /** The shared side of the switch; null without shared spaces. */
+  /** The shared pane of the sidebar; null without shared spaces. */
   sharedSpace: string | null
   setActiveSpace: (space: Space) => void
 }

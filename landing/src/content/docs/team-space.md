@@ -11,9 +11,14 @@ Every drawing and folder lives in one space:
 - **Other shared spaces** work like Team, but only for the members an admin
   adds. Use one for a client or a project that not everyone should see.
 
-The **Private | Team** switch is in the sidebar. It appears once the instance
-has a second member, or once Team holds something. If you are in more than one
-shared space, the second half of the switch is a menu: pick the space to show.
+If you belong to one shared space, use the switch in the sidebar to go
+between **Private** and that space. Team appears once the instance has a
+second member or Team holds something.
+
+If you belong to several shared spaces, their icons appear down the left
+edge of the sidebar. The lock at the top opens **Private**. Hover over an
+icon to see the space name, or select it to show its drawings. The name
+of the current space appears at the top of the sidebar.
 
 ## Manage shared spaces
 
@@ -21,7 +26,7 @@ Admins manage spaces in **Settings**, then **Spaces**. **New space** opens a
 dialog, and so does a click on a space:
 
 - Give the space a **name** and pick an **icon**. The icon shows in the
-  sidebar and in the space menu.
+  sidebar and in the move dialog.
 - Under **Members**, search for members and tick the ones who are in the
   space. Changes apply when you click **Save**.
 - Admins are in every space. They are always ticked, and they get every new

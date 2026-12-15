@@ -165,12 +165,22 @@ beforeEach(() => {
   })
 })
 
-function renderSidebar(teamEnabled: boolean) {
-  vi.mocked(getCurrentUser).mockResolvedValue(user(teamEnabled))
+function renderSidebar(teamEnabled: boolean, withAcme = false) {
+  const account = user(teamEnabled)
+  const member = withAcme
+    ? {
+        ...account,
+        sharedSpaces: [
+          ...account.sharedSpaces,
+          { id: "acme", name: "Acme", icon: "rocket" as const },
+        ],
+      }
+    : account
+  vi.mocked(getCurrentUser).mockResolvedValue(member)
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
-  client.setQueryData(currentUserQueryOptions().queryKey, user(teamEnabled))
+  client.setQueryData(currentUserQueryOptions().queryKey, member)
   client.setQueryData(drawingsQueryOptions().queryKey, drawings)
   client.setQueryData(foldersQueryOptions().queryKey, FOLDERS)
   render(
@@ -219,6 +229,47 @@ test("a solo instance gets today's sidebar; the control appears, on Private, onc
   const privateSegment = await screen.findByRole("button", { name: "Private" })
   expect(privateSegment.getAttribute("aria-pressed")).toBe("true")
   expect(segment("Team").getAttribute("aria-pressed")).toBe("false")
+})
+
+test("the rail switches directly between shared spaces and falls back to Private when access ends", async () => {
+  drawings = [...DRAWINGS, drawing("a-plan", "Client plan", { space: "acme" })]
+  vi.mocked(getLiveDrawings).mockResolvedValue({
+    drawings: [],
+    spaceCounts: { acme: 3 },
+  })
+  const client = renderSidebar(true, true)
+  const rail = screen.getByRole("navigation", { name: "Choose a space" })
+  expect(rail.querySelectorAll("button")).toHaveLength(3)
+  expect(segment("Private").getAttribute("aria-pressed")).toBe("true")
+  fireEvent.click(segment("Team"))
+  const acme = await screen.findByRole("button", { name: /^Acme\s*3$/ })
+  fireEvent.click(acme)
+  expect(screen.getByRole("link", { name: "Acme" })).toBeTruthy()
+  expect(rail.querySelector('[aria-pressed="true"]')).toBe(acme)
+  expect(paneOf("Client plan").hasAttribute("inert")).toBe(false)
+  expect(screen.queryByText("Q4 roadmap")).toBeNull()
+
+  act(() => client.setQueryData(currentUserQueryOptions().queryKey, user(true)))
+  await waitFor(() => expect(rail.isConnected).toBe(false))
+  expect(segment("Private").getAttribute("aria-pressed")).toBe("true")
+  expect(screen.queryByText("Client plan")).toBeNull()
+})
+
+test("dropping on a rail icon confirms the named destination before moving", async () => {
+  renderSidebar(true, true)
+  const dt = dataTransfer()
+  const target = screen.getByRole("button", { name: "Acme" })
+  fireEvent.dragStart(screen.getByText("Meeting notes"), { dataTransfer: dt })
+  fireEvent.dragOver(target, { dataTransfer: dt })
+  fireEvent.drop(target, { dataTransfer: dt })
+  expect(screen.getByRole("heading").textContent).toBe(
+    "Move “Meeting notes” to Acme?",
+  )
+  expect(moveToSpace).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Move to Acme" }))
+  await waitFor(() => expect(moveToSpace).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(moveToSpace).mock.calls[0]?.[0].data.space).toBe("acme")
+  expect(target.getAttribute("aria-pressed")).toBe("true")
 })
 
 test("each space has its own pane, stars and count; the hidden pane is inert", () => {

@@ -1,24 +1,13 @@
-// The sidebar's Private | shared space control, ported 1:1 from prototype
-// variant A: a trough with a sliding pill. Each segment is also a drop
-// target, and holding a drag over the inactive one spring-loads the switch.
-// With more than one shared space, a menu on the shared side picks which.
-
 import { useQuery } from "@tanstack/react-query"
-import { Check, ChevronDown } from "lucide-react"
-import { spaceIcon } from "@/components/space-icon"
+import { useSpaceInfo } from "@/components/space-label"
 import {
-  sharedSpaceName,
-  useSharedSpaces,
-  useSpaceInfo,
-} from "@/components/space-label"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { liveDrawingsQueryOptions } from "@/features/collab/queries"
 import { isFileDrag } from "@/features/drawings/file-drop"
+import type { SharedSpace } from "@/features/spaces/shared-spaces"
 import { PRIVATE_SPACE, type Space } from "@/features/spaces/space-ids"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
@@ -38,7 +27,6 @@ export function SpaceSegments({
     ...liveDrawingsQueryOptions(),
     select: (live) => live.spaceCounts[sharedSpace] ?? 0,
   })
-  const sharedSpaces = useSharedSpaces()
 
   return (
     <div className="px-2 pb-1">
@@ -53,67 +41,73 @@ export function SpaceSegments({
             activeSpace !== PRIVATE_SPACE && "translate-x-full",
           )}
         />
-        <Segment space={PRIVATE_SPACE} active={activeSpace === PRIVATE_SPACE} />
-        <div className="relative z-10 grid">
-          <Segment
-            space={sharedSpace}
-            active={activeSpace === sharedSpace}
-            liveCount={sharedLive}
-            withPicker={sharedSpaces.length > 1}
-          />
-          {sharedSpaces.length > 1 && <SpacePicker sharedSpace={sharedSpace} />}
-        </div>
+        <SpaceButton
+          space={PRIVATE_SPACE}
+          active={activeSpace === PRIVATE_SPACE}
+        />
+        <SpaceButton
+          space={sharedSpace}
+          active={activeSpace === sharedSpace}
+          liveCount={sharedLive}
+        />
       </div>
     </div>
   )
 }
 
-/** The shared side's menu: which of the member's shared spaces it shows. */
-function SpacePicker({ sharedSpace }: { sharedSpace: string }) {
-  const sharedSpaces = useSharedSpaces()
-  const { setActiveSpace } = useActiveSpace()
+/** The icon column scrolls independently of the current space's tree. */
+export function SpaceRail({
+  activeSpace,
+  spaces,
+}: {
+  activeSpace: Space
+  spaces: SharedSpace[]
+}) {
+  const { data: counts } = useQuery({
+    ...liveDrawingsQueryOptions(),
+    select: (live) => live.spaceCounts,
+  })
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={m.spaces_pick()}
-        // Above the segment button, which also has z-10.
-        className="absolute top-0 right-0 bottom-0 z-20 flex w-6 items-center justify-center rounded-[5px] text-muted-foreground/60 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-iris-ring"
-      >
-        <ChevronDown className="h-3 w-3" strokeWidth={2.25} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
-        {sharedSpaces.map((space) => {
-          const Icon = spaceIcon(space)
-          const current = space.id === sharedSpace
-          return (
-            <DropdownMenuItem
-              key={space.id}
-              aria-current={current || undefined}
-              onClick={() => setActiveSpace(space.id)}
-              className={cn(current && "bg-accent/60")}
-            >
-              <Icon className="text-muted-foreground" strokeWidth={2.25} />
-              <span className="flex-1 truncate">{sharedSpaceName(space)}</span>
-              {current && <Check className="text-iris" strokeWidth={2.5} />}
-            </DropdownMenuItem>
-          )
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <nav
+      aria-label={m.spaces_pick()}
+      data-tour="spaces"
+      className="flex w-11 shrink-0 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-r border-hairline bg-well py-2.5 [scrollbar-width:none]"
+    >
+      <SpaceButton
+        rail
+        space={PRIVATE_SPACE}
+        active={activeSpace === PRIVATE_SPACE}
+      />
+      <div className="my-0.5 h-px w-6 shrink-0 bg-border" />
+      {spaces.map(({ id }) => (
+        <SpaceButton
+          key={id}
+          rail
+          space={id}
+          active={activeSpace === id}
+          liveCount={counts?.[id]}
+        />
+      ))}
+    </nav>
   )
 }
 
-function Segment({
+// Following a drawing link can activate a space outside the visible rail.
+function revealSpace(button: HTMLButtonElement | null) {
+  button?.scrollIntoView?.({ block: "nearest" })
+}
+
+// Both layouts accept drops and switch panes after a short drag hover.
+function SpaceButton({
   space,
   active,
   liveCount = 0,
-  withPicker = false,
+  rail = false,
 }: {
   space: Space
   active: boolean
   liveCount?: number
-  /** Leaves room on the right for the SpacePicker trigger. */
-  withPicker?: boolean
+  rail?: boolean
 }) {
   const { setActiveSpace } = useActiveSpace()
   const { dragItem, dropTarget, canDrop, onDragOver, onDragLeave, onDrop } =
@@ -126,8 +120,9 @@ function Segment({
   const over = dropTarget?.type === "root" && dropTarget.space === space
   const { label, icon: Icon } = useSpaceInfo()(space)
 
-  return (
+  const button = (
     <button
+      ref={rail && active ? revealSpace : undefined}
       type="button"
       onClick={() => setActiveSpace(space)}
       aria-pressed={active}
@@ -144,28 +139,46 @@ function Segment({
         onDrop(target)(e)
       }}
       className={cn(
-        "relative z-10 flex min-w-0 items-center justify-center gap-1.5 rounded-[5px] py-1 text-[12px] font-medium transition-colors",
-        withPicker && "pr-5 pl-1",
-        active
-          ? "text-foreground"
-          : "text-muted-foreground/70 hover:text-muted-foreground",
+        "relative flex min-w-0 items-center justify-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        rail
+          ? "size-8.5 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+          : "z-10 gap-1.5 rounded-[5px] py-1 text-[12px] text-muted-foreground/70 hover:text-muted-foreground",
+        active && "text-foreground",
+        rail && active && "bg-keycap-from shadow-keycap hover:bg-keycap-from",
         invited && !over && "ring-1 ring-iris-ring",
         over && "bg-iris-muted text-iris-strong ring-2 ring-iris-ring",
       )}
     >
       <Icon
         className={cn(
-          "h-3 w-3",
-          active ? "text-iris" : "text-muted-foreground/50",
+          rail ? "pointer-events-none size-4.25" : "size-3",
+          active && "text-iris",
+          !active && !rail && "text-muted-foreground/50",
         )}
-        strokeWidth={2.25}
+        strokeWidth={rail ? 1.85 : 2.25}
       />
-      <span className="truncate">{label}</span>
+      <span className={rail ? "sr-only" : "truncate"}>{label}</span>
       {liveCount > 0 && (
-        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-live-muted px-1 text-[10px] font-semibold text-live tabular-nums">
+        <span
+          className={cn(
+            "flex h-4 min-w-4 items-center justify-center rounded-full bg-live-muted px-1 text-[10px] font-semibold text-live tabular-nums",
+            rail &&
+              "pointer-events-none absolute -top-1 -right-1 bg-sidebar ring-1 ring-sidebar before:absolute before:inset-0 before:rounded-full before:bg-live-muted",
+          )}
+        >
           {liveCount}
         </span>
       )}
     </button>
+  )
+
+  if (!rail) return button
+  return (
+    <Tooltip>
+      <TooltipTrigger render={button} />
+      <TooltipContent side="right" className="max-w-60 wrap-anywhere">
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }

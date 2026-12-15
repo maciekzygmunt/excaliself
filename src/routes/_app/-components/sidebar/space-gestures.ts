@@ -1,7 +1,7 @@
 // The two gestures that switch the sidebar's space besides a click, ported
 // from the sidebar prototype (variant A) with its numbers.
 
-import { useCallback, useRef, type WheelEvent } from "react"
+import { useCallback, useEffect, useRef, type WheelEvent } from "react"
 
 /**
  * Spring-loading, as macOS Finder folders do it: hold a drag over a space
@@ -22,6 +22,7 @@ export function useSpringLoad(fire: () => void, delayMs = 450) {
     clearTimeout(timer.current)
     timer.current = null
   }, [])
+  useEffect(() => disarm, [disarm])
   return { arm, disarm }
 }
 
