@@ -52,6 +52,5 @@ password, the auth secret, and `BASE_URL`, as in
 
 ## Cloud hosts
 
-[Railway](/docs/railway/) and [Hostinger](/docs/hostinger/) deploy Excaliself
-with one click. The image is also on
+[Railway](/docs/railway/) deploys Excaliself with one click. The image is also on
 [Docker Hub](https://hub.docker.com/r/maciekzygmunt/excaliself).

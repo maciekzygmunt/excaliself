@@ -8,6 +8,7 @@ import {
   nestedDeeperThan,
   type SceneElement,
 } from "@/features/collab/protocol"
+import { copyEmbedLinks } from "@/features/embeds/model"
 import { readElement } from "../export/elements"
 import { elementBounds, generateShape } from "../export/shape"
 import { describeIssues, sceneElement } from "./element-input"
@@ -109,7 +110,7 @@ export function instantiateLibraryItem(
       : null)
 
   return sources.map((source) => ({
-    ...source,
+    ...copyEmbedLinks(source, (id) => ids.get(id)),
     id: ids.get(source.id as string) as string,
     x: source.x - left + x,
     y: source.y - top + y,

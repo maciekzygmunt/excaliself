@@ -7,7 +7,8 @@ date: 2026-11-12
 [ExcaliDash](https://github.com/ZimengXiong/ExcaliDash) and
 [Excaliself](https://github.com/maciekzygmunt/excaliself) solve the same
 problem: the Excalidraw editor on your own server, with accounts, a list of
-drawings, and live collaboration. I maintain Excaliself. I checked ExcaliDash
+drawings, and live collaboration. I maintain Excaliself, a
+[self-hosted Excalidraw](/) app. I checked ExcaliDash
 at v0.6.7 (October 2026) in its repository and docs.
 
 ## Side by side

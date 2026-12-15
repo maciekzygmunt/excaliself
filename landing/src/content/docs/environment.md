@@ -11,6 +11,7 @@ description: The settings of a deployment. Docker Compose takes them from .env, 
 | `BETTER_AUTH_SECRET` | Yes | — | Auth signing secret, min 32 chars (`openssl rand -base64 32`) |
 | `BASE_URL` | In production | `http://localhost:3000` | Public URL users open in the browser. Sign-in refuses pages from any other origin; live collaboration and image uploads refuse pages from any other host. Add more addresses with `TRUSTED_ORIGINS` |
 | `TRUSTED_ORIGINS` | No | — | Comma-separated extra origins users may also open, e.g. `http://192.168.1.20:3000,http://nas.local:3000`. See [More than one address](#more-than-one-address) |
+| `EMBED_ORIGINS` | No | — | Extra HTTPS origins allowed in [Web Embed](/docs/web-embed/). See [Website embeds](#website-embeds) |
 | `EXCALISELF_VERSION` | No | `latest` | Image tag to run: `latest`, a release like `1.2.3` or `1.2`, or `main` |
 | `EXCALISELF_PORT` | No | `3000` | Host port for the app. `127.0.0.1:3000` keeps it local to a reverse proxy |
 | `POSTGRES_USER` | No | `excaliself` | Database user |
@@ -48,6 +49,24 @@ Optional. Each provider is on when its variables are set. See
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` | Microsoft Entra ID sign-in, for one tenant |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Sign-in with one OIDC provider |
 | `OIDC_NAME` | Label of the OIDC button (default `SSO`) |
+
+## Website embeds
+
+To let people embed pages from another site, set `EMBED_ORIGINS` and
+recreate the app container. For example, to allow two sites, use
+
+```dotenv
+EMBED_ORIGINS=https://docs.example.com,https://demo.example.com:8443
+```
+
+Use a DNS name or IPv4 address. Each entry allows every page on that
+exact HTTPS origin. A different
+subdomain or port needs its own entry. Omit paths, credentials, query
+strings and wildcards. Invalid entries stop the app from starting.
+
+The list is public. Choose sites you trust to load in viewers' browsers.
+This setting leaves sign-in and `TRUSTED_ORIGINS` unchanged. The website
+can still block embedding.
 
 ## Limits
 

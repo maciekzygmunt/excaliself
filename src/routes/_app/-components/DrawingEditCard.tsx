@@ -17,6 +17,7 @@ import type {
   OrderedExcalidrawElement,
 } from "@excalidraw/excalidraw/element/types"
 import type {
+  BinaryFileData,
   BinaryFiles,
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types"
@@ -42,6 +43,8 @@ import {
 import { drawingEditQueryOptions } from "@/features/drawing-edits/queries"
 import { decideDrawingEdit } from "@/features/drawing-edits/server"
 import type { Decision } from "@/features/drawing-edits/store"
+import { previewEmbedProps } from "@/features/embeds/EmbedFrame"
+import { readEmbed } from "@/features/embeds/model"
 import { m } from "@/paraglide/messages"
 import { getLocale } from "@/paraglide/runtime"
 
@@ -69,6 +72,18 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
         : [],
     [edit],
   )
+  const sources = useMemo(
+    () =>
+      elements
+        .flatMap((element) => {
+          const embed = !element.isDeleted && readEmbed(element)
+          if (!embed) return []
+          const links = embed.links.map((l) => `${l.button} → ${l.to}`)
+          return [[element.id, embed.html, ...links].join("\n")]
+        })
+        .join("\n\n"),
+    [elements],
+  )
   // A snapshot of the drawing as it would be, taken when the proposal arrives.
   const preview = useMemo(
     () =>
@@ -76,6 +91,27 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
         ? previewScene(excalidrawAPI.getSceneElements(), elements, edit.base)
         : [],
     [edit, elements, excalidrawAPI],
+  )
+  // New images' bytes, as the editor takes them.
+  const files = useMemo(
+    () =>
+      (edit?.files ?? []).map(
+        (file): BinaryFileData => ({
+          id: file.fileId as BinaryFileData["id"],
+          mimeType: file.mimeType as BinaryFileData["mimeType"],
+          dataURL: file.dataUrl as BinaryFileData["dataURL"],
+          created: Date.now(),
+        }),
+      ),
+    [edit],
+  )
+  // Snapshot with the preview: the canvas's images plus the new ones.
+  const previewFiles = useMemo(
+    () => ({
+      ...excalidrawAPI?.getFiles(),
+      ...Object.fromEntries(files.map((file) => [file.id, file])),
+    }),
+    [files, excalidrawAPI],
   )
 
   const decide = useMutation({
@@ -102,12 +138,15 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
     }
     // Checked and applied with no await between, so no remote edit slips in.
     const current = excalidrawAPI.getSceneElementsIncludingDeleted()
-    const stale = isStale(current, edit.base)
-    if (!stale)
+    const stale = isStale(current, edit.base, elements)
+    if (!stale) {
+      // Files first, so the images never show as missing.
+      excalidrawAPI.addFiles(files)
       excalidrawAPI.updateScene({
         elements: withEdit(current, elements as OrderedExcalidrawElement[]),
         captureUpdate: CaptureUpdateAction.IMMEDIATELY,
       })
+    }
     await decide.mutateAsync({
       id: edit.id,
       decision: stale ? "stale" : "applied",
@@ -152,7 +191,7 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
         role="dialog"
         aria-label={m.drawing_edit_label()}
         // Opaque: the card's gradient fades to half-transparent over the canvas.
-        className="pointer-events-auto flex w-[22rem] max-w-full flex-col gap-3 bg-popover p-4"
+        className="pointer-events-auto flex max-h-[calc(100dvh-6rem)] w-[22rem] max-w-full flex-col gap-3 overflow-y-auto bg-popover p-4"
       >
         <div className="flex flex-col gap-1">
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -167,16 +206,20 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
           aria-label={m.drawing_edit_view_larger_label()}
           className="group flex cursor-zoom-in flex-col gap-1 rounded-md border border-border bg-background p-2"
         >
-          <PreviewImage
-            elements={preview}
-            files={excalidrawAPI.getFiles()}
-            theme={theme}
-          />
+          <PreviewImage elements={preview} files={previewFiles} theme={theme} />
           <span className="flex items-center justify-end gap-1 text-[11px] text-muted-foreground transition-colors group-hover:text-foreground">
             <Maximize2Icon className="size-3" />
             {m.drawing_edit_view_larger()}
           </span>
         </button>
+        {sources.length > 0 && (
+          <details className="text-xs">
+            <summary>{m.embed_source()}</summary>
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+              {sources}
+            </pre>
+          </details>
+        )}
         <p className="text-xs text-muted-foreground">{m.drawing_edit_hint()}</p>
         <div className="flex justify-end gap-2">{actions}</div>
       </Card>
@@ -192,9 +235,10 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
           </DialogHeader>
           <div className="drawing-edit-preview min-h-0 flex-1 overflow-hidden rounded-md border border-border">
             <Excalidraw
+              {...previewEmbedProps}
               initialData={{
                 elements: preview,
-                files: excalidrawAPI.getFiles(),
+                files: previewFiles,
               }}
               // Look, zoom, and pan; nothing here can be edited or saved.
               viewModeEnabled
@@ -281,7 +325,9 @@ function PreviewImage({
     }
   }, [elements, files, theme])
 
-  return <div ref={ref} aria-hidden className="flex min-h-16 items-center" />
+  // Exported SVGs contain live links. Only the enclosing preview button
+  // should handle clicks or take focus.
+  return <div ref={ref} inert className="flex min-h-16 items-center" />
 }
 
 /**

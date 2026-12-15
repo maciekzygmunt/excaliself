@@ -5,7 +5,7 @@
 <h1 align="center">Excaliself</h1>
 
 <p align="center">
-  Your team's whiteboard, on your server.<br>
+  Self-hosted Excalidraw with live collaboration, accounts, folders, and search.<br>
   The <a href="https://excalidraw.com">Excalidraw</a> canvas in a small self-hosted app: live collaboration,
   a shared team space, folders, and search, with every drawing stored in your own Postgres.
 </p>
@@ -116,15 +116,6 @@ auth secret and a domain, so there is nothing to configure. Open the domain to c
 the admin account. To set it up by hand or to upgrade, see the
 [docs](https://excaliself.com/docs/railway/).
 
-### Hostinger
-
-[![Deploy on Hostinger](https://assets.hostinger.com/vps/deploy.svg)](https://www.hostinger.com/docker-hosting?compose_url=https://raw.githubusercontent.com/maciekzygmunt/excaliself/main/docker-compose.yaml)
-
-The button opens Hostinger's Docker Manager with `docker-compose.yaml`. Before
-you deploy, set `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, and `BASE_URL` in the
-project's environment, as for [Docker Compose](#docker-compose). Open `BASE_URL`
-to create the admin account. See the [docs](https://excaliself.com/docs/hostinger/).
-
 ### App stores
 
 - **TrueNAS**: in **Apps**, search for Excaliself (community train). Set
@@ -149,6 +140,7 @@ Docker Compose reads these from `.env`. Coolify sets them for you.
 | `EXCALISELF_VERSION` | No | Image tag to run: `latest` (default), a release like `1.0.0` or `1.0`, or `main` |
 | `EXCALISELF_PORT` | No | Host port for the app (default `3000`). `127.0.0.1:3000` keeps it local to a reverse proxy |
 | `POSTGRES_USER`, `POSTGRES_DB` | No | Bundled Postgres user and database (default `excaliself`) |
+| `EMBED_ORIGINS` | No | Extra HTTPS origins allowed in [Web Embed](https://excaliself.com/docs/web-embed/), separated by commas. See [Website embeds](https://excaliself.com/docs/environment/#website-embeds) |
 | `IMAGE_UPLOADS_PER_MINUTE` | No | Image uploads allowed per minute, per IP, in each live drawing (default `30`). See [Environment variables](https://excaliself.com/docs/environment/#limits) |
 | `GOOGLE_*`, `MICROSOFT_*`, `OIDC_*`, `SSO_ALLOWED_DOMAINS` | No | Single sign-on. See [Single sign-on](https://excaliself.com/docs/single-sign-on/) |
 | `PREVIEW_MODE` | No | `true` runs a throwaway instance for a pull request preview: an in-memory PGlite instead of Postgres, seeded with an admin and example drawings. It ignores `DATABASE_URL` and `BASE_URL` and makes `BETTER_AUTH_SECRET` optional. `/preview/login` signs in as the admin (`admin@example.com` / `preview-password`), `/preview/login?account=new` as a new member. Data is lost on restart. See [PR previews](./docs/pr-previews.md) |
@@ -163,53 +155,35 @@ If the only admin loses their password, see
 
 Excaliself has an [MCP](https://modelcontextprotocol.io) server at `/api/mcp`.
 Your AI client brings the model, so the instance needs no LLM API key.
+Ask it to create a clickable prototype from a description. It can lay out HTML screens and connect their buttons in one call.
 
-**Claude.ai** (web, desktop, and mobile) signs in with OAuth, with no token.
-In Claude, open **Settings**, then **Connectors**, click **Add custom
-connector**, and enter `https://<your instance>/api/mcp`. Then sign in to
-Excaliself and click **Allow**. The instance must be reachable from the
-public internet over HTTPS.
+In Excaliself, open **Settings**, then **AI assistants**, and click
+**Connect** on your assistant's row:
 
-Other clients use an access token:
+- **Claude** (web, desktop, and mobile): **Add to Claude** opens Claude with
+  the connector filled in. Click **Continue**, choose
+  **Automatic registration (DCR)**, click **Add**, and then **Allow** in
+  Excaliself. No token.
+- **ChatGPT** (web, Business and Enterprise plans): add a custom MCP server
+  under **Plugins** with the URL that the dialog shows, and choose OAuth.
+- **Claude Code** signs in with OAuth too:
 
-1. In Excaliself, open **Settings**, then **MCP**, and click
-   **New token**. Copy the token: you see it only once.
-2. Add the server to your client, with your instance's URL and the token.
+  ```bash
+  claude mcp add --transport http excaliself https://draw.example.com/api/mcp
+  ```
 
-**Claude Code** (the token dialog shows this command filled in):
+  Then run `/mcp` and sign in.
 
-```bash
-claude mcp add --transport http excaliself https://draw.example.com/api/mcp \
-  --header "Authorization: Bearer exs_..."
-```
-
-**Claude Desktop** cannot send a token to a remote server itself, so it
-connects through [`mcp-remote`](https://www.npmjs.com/package/mcp-remote),
-which needs Node. Open **Settings**, then **Developer**, then **Edit Config**,
-add this to `claude_desktop_config.json`, and restart Claude Desktop:
-
-```json
-{
-  "mcpServers": {
-    "excaliself": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "mcp-remote",
-        "https://draw.example.com/api/mcp",
-        "--header",
-        "Authorization:${AUTH_HEADER}"
-      ],
-      "env": { "AUTH_HEADER": "Bearer exs_..." }
-    }
-  }
-}
-```
+Claude and ChatGPT connect from their own servers, so the instance must be
+reachable from the public internet over HTTPS. Claude Code also works on
+your own network.
 
 **Other clients** that use Streamable HTTP: the URL is
 `https://<your instance>/api/mcp`. A client that supports OAuth with dynamic
-client registration signs in by itself. Otherwise, send the header
-`Authorization: Bearer <token>`.
+client registration signs in by itself. Otherwise, create an access token
+under **Access tokens** on the same page, and send the header
+`Authorization: Bearer <token>`. See
+[the MCP docs](https://excaliself.com/docs/mcp/) for every client.
 
 The tools:
 

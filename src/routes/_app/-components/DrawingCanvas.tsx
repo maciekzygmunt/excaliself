@@ -57,6 +57,7 @@ import {
   useSaveScenePayload,
 } from "@/features/drawings/scene"
 import { useDrawingViewport } from "@/features/drawings/use-drawing-viewport"
+import { useEmbeds } from "@/features/embeds/use-embeds"
 import { useTeamLibrary } from "@/features/library/use-team-library"
 import { supportsDeviceDrawings } from "@/features/offline/store"
 import { forgetDeviceDrawingWhenFree } from "@/features/offline/sync"
@@ -489,18 +490,21 @@ export function DrawingCanvas({
     })
   }
 
+  const embeds = useEmbeds(excalidrawAPI, readOnly)
   if (!drawing || !initialData) return null
 
   return (
     // `isolate`: Excalidraw's phone bars have a z-index above the app's
     // sheets and dialogs, and would show through them.
     <div
+      ref={embeds.canvasRef}
       className={cn(
         "@container/canvas relative isolate size-full",
         readOnly && READ_ONLY_CLASS,
       )}
     >
       <Excalidraw
+        {...embeds.props}
         initialData={getInitialData}
         initialState={initialState}
         onExcalidrawAPI={setExcalidrawAPI}
@@ -615,6 +619,7 @@ export function DrawingCanvas({
           <MainMenu.Separator />
           <MainMenu.DefaultItems.LoadScene />
           <MainMenu.DefaultItems.SaveToActiveFile />
+          {embeds.menu}
           <MainMenu.DefaultItems.Export />
           <MainMenu.DefaultItems.SaveAsImage />
           <MainMenu.DefaultItems.SearchMenu />
@@ -642,6 +647,7 @@ export function DrawingCanvas({
           </FooterRightPortal>
         )}
       </Excalidraw>
+      {embeds.controls}
       {/* Trashed: the banner's palette section stands in. */}
       {!readOnly && (
         <DrawingPaletteContext

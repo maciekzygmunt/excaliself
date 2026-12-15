@@ -496,8 +496,24 @@ function bytesOf(element: SceneElement): number {
   return bytes
 }
 
-const sceneBytes = (elements: SceneElement[]) =>
+const sceneBytes = (elements: readonly SceneElement[]) =>
   elements.reduce((total, el) => total + bytesOf(el), 0)
+
+function exceedsLimits(count: number, bytes: number) {
+  return count > MAX_ROOM_ELEMENTS || bytes > MAX_ROOM_SCENE_BYTES
+}
+
+/** Use the same byte accounting and growth exception as live edits. */
+export function exceedsRoomLimits(
+  before: readonly SceneElement[],
+  after: readonly SceneElement[],
+) {
+  const bytes = sceneBytes(after)
+  return (
+    exceedsLimits(after.length, bytes) &&
+    (after.length > before.length || bytes > sceneBytes(before))
+  )
+}
 
 /**
  * Merges a delta; others get the winners, the sender only its corrections.
@@ -530,11 +546,7 @@ function applySceneUpdate(
     bytes += bytesOf(el) - (before ? bytesOf(before) : 0)
   }
   const grows = merged.length > previous.length || bytes > room.bytes
-  if (
-    grows &&
-    (merged.length > MAX_ROOM_ELEMENTS || bytes > MAX_ROOM_SCENE_BYTES)
-  )
-    return false
+  if (grows && exceedsLimits(merged.length, bytes)) return false
   room.elements = merged
   room.bytes = bytes
 

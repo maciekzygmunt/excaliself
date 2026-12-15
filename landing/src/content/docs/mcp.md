@@ -1,50 +1,86 @@
 ---
-title: "Excaliself MCP: connect Claude and other AI clients"
-description: Let Claude.ai, Claude Code, Claude Desktop, and other MCP clients find, read, create, import, change, export, comment on, and trash drawings, with every drawing change applied only by you.
+title: "Excaliself MCP: connect Claude, ChatGPT, and other AI clients"
+description: Let Claude, ChatGPT, Claude Code, and other MCP clients find, read, create, import, change, export, comment on, and trash drawings, with every drawing change applied only by you.
 ---
 
 Excaliself has an [MCP](https://modelcontextprotocol.io) server at `/api/mcp`.
 Your AI client brings the model, so the instance needs no LLM API key.
 
-Clients connect in one of two ways:
+In Excaliself, open **Settings**, then **AI assistants**. Each assistant has a
+row: click **Connect** and follow the steps. Most clients sign in with OAuth:
+they open an Excaliself page where you sign in and click **Allow**. You need
+no token.
 
-- **Sign in with OAuth.** Claude.ai and other clients that support OAuth
-  open an Excaliself page where you sign in and click **Allow**. You need
-  no token.
-- **An access token.** In Excaliself, open **Settings**, then **MCP**, and
-  click **New token**. Copy the token: you see it only once. Then add the
-  server to your client, with your instance's URL and the token.
-
-## Claude.ai
+## Claude
 
 This works in Claude on the web, on desktop, and on mobile.
 
-1. In Claude, open **Settings**, then **Connectors**, and click
-   **Add custom connector**.
-2. Give it a name, such as Excaliself, and enter the URL
-   `https://<your instance>/api/mcp`. Leave the advanced OAuth settings
-   empty.
-3. Click **Connect**. Claude opens Excaliself. Sign in if you need to,
-   with your password or single sign-on, and click **Allow**.
+1. Under **AI assistants**, click **Connect** on the Claude row, then
+   **Add to Claude**. Claude opens its **Add custom connector** dialog with
+   the name and URL filled in. Click **Continue**.
+2. Keep **OAuth** as the sign-in method, choose
+   **Automatic registration (DCR)**, and click **Add**.
+3. When Excaliself opens, sign in if you need to, with your password or
+   single sign-on, and click **Allow**.
+
+To add it by hand instead, open **Customize**, then **Connectors** in Claude,
+click **+ Add**, then **Add custom connector**, and enter the URL
+`https://<your instance>/api/mcp`. Then follow steps 2 and 3.
 
 Anthropic's servers connect to your instance, not your browser. The instance
-must be on the public internet over HTTPS, with an IPv4 address. If a
-firewall stands in front of it, allow Claude's IP range `160.79.104.0/21`.
+must be on the public internet over HTTPS on the standard port 443, with an
+IPv4 address. Claude can't connect to a URL with another port, such as
+`https://draw.example.com:8443`. If a firewall stands in front of it, allow
+Claude's IP range `160.79.104.0/21`.
+When the instance runs on plain HTTP, on a private address, or on another
+port, the settings page says that Claude can't reach it.
+
+## ChatGPT
+
+OpenAI lets you add a custom MCP server on the web only. Full tool access
+needs a Business, Enterprise, or Edu plan. On other plans, ChatGPT may limit
+the server to read tools. On Business plans, only workspace admins and
+owners can add one. On Enterprise and Edu, admins choose who can.
+
+1. Under **AI assistants**, click **Connect** on the ChatGPT row, and copy
+   the server URL.
+2. In ChatGPT, open **Plugins**. Click **+**, then **Add custom MCP server**.
+3. Name it Excaliself, paste the URL, and choose **OAuth**.
+4. Accept the warning, click **Create as a plugin**, and install it. When
+   Excaliself opens, click **Allow**.
+
+Like Claude, ChatGPT connects from its own servers, so the instance must be
+on public HTTPS.
 
 ## Claude Code
 
-The token dialog shows this command filled in:
+Claude Code signs in with OAuth too, and it also works with an instance on
+your own network:
+
+```bash
+claude mcp add --transport http excaliself https://draw.example.com/api/mcp
+```
+
+Then run `/mcp` in Claude Code, choose **excaliself**, and sign in.
+
+## Other clients
+
+For clients that use Streamable HTTP, the URL is
+`https://<your instance>/api/mcp`. A client that supports OAuth with
+dynamic client registration signs in by itself.
+
+Otherwise, create an access token: under **AI assistants**, click
+**New token** in **Access tokens**. Copy the token: you see it only once.
+Then send the header `Authorization: Bearer <token>`. For Claude Code:
 
 ```bash
 claude mcp add --transport http excaliself https://draw.example.com/api/mcp \
   --header "Authorization: Bearer exs_..."
 ```
 
-## Claude Desktop
-
-Claude Desktop cannot send a token to a remote server itself, so it connects
-through [`mcp-remote`](https://www.npmjs.com/package/mcp-remote), which needs
-Node. Open **Settings**, then **Developer**, then **Edit Config**, add this to
+Claude Desktop can also connect through
+[`mcp-remote`](https://www.npmjs.com/package/mcp-remote), which needs Node.
+Open **Settings**, then **Developer**, then **Edit Config**, add this to
 `claude_desktop_config.json`, and restart Claude Desktop:
 
 ```json
@@ -64,13 +100,6 @@ Node. Open **Settings**, then **Developer**, then **Edit Config**, add this to
   }
 }
 ```
-
-## Other clients
-
-For clients that use Streamable HTTP, the URL is
-`https://<your instance>/api/mcp`. A client that supports OAuth with
-dynamic client registration signs in by itself. Otherwise, send the header
-`Authorization: Bearer <token>`.
 
 ## Try it in preview mode
 
@@ -123,13 +152,16 @@ client still works, but you can't open the app.
 - `list_drawings`, `search_drawings`, and `list_folders` find drawings, with
   their space and folder.
 - `read_drawing` describes a drawing: its shapes, text, and what the arrows
-  connect. It does not send the raw Excalidraw JSON.
+  connect. It includes HTML screen titles, element IDs and the first five
+  button destinations on each screen. Pass
+  `embedId` to [inspect one screen](#connect-html-screens).
 - `export_drawing` exports a drawing as a PNG or SVG image, for example to put
   it in your documentation. `export_scene` exports it as an `.excalidraw`
   file. See [Export a drawing](#export-a-drawing).
 - `create_drawing` makes a new drawing in your private space or in a
   [shared space](/docs/team-space/) you are in, optionally in a folder. Use
-  Team library items on their own or combine them with shapes, arrows, and a Mermaid flowchart.
+  Team library items on their own or combine them with shapes, arrows,
+  [clickable HTML screens](#connect-html-screens) and a Mermaid flowchart.
   Mermaid `style` lines color the nodes (`fill` and `stroke`, as hex or named colors).
 - `import_scene` makes a new drawing from a `.excalidraw` file, as
   Excalidraw's **Save to file** writes it, with its images. It takes an
@@ -144,7 +176,8 @@ client still works, but you can't open the app.
   `x` and `y` set the top-left corner of each copy. Items with images can't
   be placed, because the library does not keep image files.
 - `edit_drawing` proposes a change to an existing drawing: shapes, text, and
-  arrows to add, change, or remove. Nothing changes until you click **Apply**.
+  arrows or HTML screens to add, change, or remove, and images to add. Nothing changes until
+  you click **Apply**.
   See [Change a drawing](#change-a-drawing). `get_drawing_edit` tells the
   client whether you applied it.
 - `create_folder` makes a folder in your private space or in a shared space
@@ -160,6 +193,36 @@ client still works, but you can't open the app.
   resolves or reopens a thread. Comments appear at once, shown as yours
   "via" the client's name.
 
+## Style a drawing
+
+Ask for “a clean architecture diagram with straight lines, square corners and a
+regular font.” The client can set `style` once in `create_drawing`, including
+when Mermaid lays out the diagram.
+
+```json
+{
+  "name": "Request path",
+  "mermaid": "flowchart LR\n  web[Web app] --> api[API] --> db[(Database)]",
+  "style": { "roughness": 0, "roundness": "sharp", "fontFamily": "normal" }
+}
+```
+
+These settings apply to shapes, connectors, text and Mermaid subgraphs.
+Library copies and HTML screens keep their own appearance. A field on an
+individual element overrides the drawing style for that element and its label.
+The same fields work on new elements in `edit_drawing`'s `add` list.
+
+- `fontFamily` accepts `hand-drawn` (Excalifont, the default), `normal` (Nunito)
+  or `code` (Cascadia Code). Labels wrap and shapes size to fit the chosen font.
+- `roughness` sets the stroke to clean (`0`), hand-drawn (`1`, the default) or
+  extra sketchy (`2`).
+- `fillStyle` sets how a background color fills a shape. Choose `solid` (the
+  default), `hachure` or `cross-hatch`.
+- `roundness` sets corners and bends to `sharp` or `round` (the default).
+- `opacity` ranges from `0` (invisible) to `100` (fully opaque, the default).
+- `textAlign` accepts `left`, `center` or `right`. By default, labels are centered
+  and standalone text and subgraph titles align left.
+
 ## Change a drawing
 
 Ask your AI client for a change, for example "Add a CDN in front of the API".
@@ -169,6 +232,13 @@ change yet.
 The client can also place items from your Team library, for example "Add a
 login form made from the library's buttons". Each copy keeps its groups, labels,
 and arrows. The library item does not change.
+
+The client can add images too, for example a screenshot or a picture it made,
+and point arrows and text at them. It sends each image in the call as a data
+URL: PNG, JPEG, GIF, WebP, SVG, BMP, ICO, or AVIF, up to 2 MB each. The whole
+call can be up to 4 MB, and a drawing holds up to 20 MB of images. The server
+does not download images from links. Most AI clients write the image out as
+text, so this works best for small images and SVG.
 
 1. Open the drawing in Excaliself. The client gives you its link. If the
    drawing is open already, the proposal shows at once.
@@ -190,6 +260,53 @@ discarded it.
   replaces the old one. Proposals are kept in memory, so a restart of the
   instance drops them, and nothing changes.
 
+### Connect HTML screens
+
+Ask your client to “Create a clickable trip planner with an overview, a
+packing checklist and a button to go back.” Excaliself tells the client
+about prototypes when it connects. The tool descriptions include a working
+example. If your client has cached an older tool list, reconnect it.
+
+With `create_drawing`, the client can create up to ten linked
+[HTML screens](/docs/web-embed/) in one call. It can leave out the
+coordinates to place the screens in a row, or set both `x` and `y` on
+a screen to position it manually.
+
+```json
+{
+  "name": "Trip planner",
+  "embeds": [
+    {
+      "id": "overview",
+      "html": "<h1>Overview</h1><button id='next'>Start packing</button>",
+      "links": [{ "button": "next", "to": "packing" }]
+    },
+    {
+      "id": "packing",
+      "html": "<h1>Packing list</h1><label><input type='checkbox'> Water</label><button id='back'>Back</button>",
+      "links": [{ "button": "back", "to": "overview" }]
+    }
+  ]
+}
+```
+
+Each `button` matches a button's HTML ID. Each `to` names a screen in the
+same call. The result includes the drawing URL and a `screenIds` map from
+these local names to the saved element IDs.
+
+For an existing drawing, use the same `embeds` field in `edit_drawing`.
+A destination can also be an existing screen's element ID. You can
+inspect the proposed HTML before you click **Apply**.
+
+To inspect a screen, call `read_drawing` with the drawing's `id` and
+the screen's element ID as `embedId`. It returns `html`, `buttons` and
+`links`. Use the exact `key` from each button, especially when labels
+repeat or a button has no HTML ID.
+
+Use `change` with the screen's element ID to update `x`, `y`, `width`,
+`height`, `html` or `links`. Omitting `links` keeps links on surviving
+buttons with unique IDs or unambiguous labels. Passing an empty list clears them.
+
 ## Export a drawing
 
 Ask your AI client for an image, for example "Put the System overview drawing
@@ -203,8 +320,12 @@ in the README as an SVG". The image looks like Excalidraw's own
   looks the same everywhere, also in an `<img>` tag. Because of the fonts, a
   small drawing is still about 40 KB.
 
-A PNG has no emoji font, so emoji in its text do not show. An SVG leaves
-emoji to the viewer's system font.
+PNG and SVG exports show the title of each HTML screen as a placeholder.
+Use `export_scene` to keep the HTML and its button destinations.
+
+A PNG has no emoji font, so each emoji in its text becomes a space. A sign
+that the text's font does not have, such as an arrow, comes from one of
+Excalidraw's other fonts. An SVG leaves emoji to the viewer's system font.
 
 The client can also ask for dark mode, a transparent background, more or less
 space around the drawing, and a different size.
@@ -232,5 +353,5 @@ drawings between folders, and read and write comments. It cannot change what
 is in a drawing until you click **Apply**, and it cannot delete anything for good: trashed items stay
 in **Trash** for 30 days,
 where any member who can see them can restore them. Under **Settings**, then
-**MCP**, revoke a token or disconnect an app at any time.
+**AI assistants**, disconnect an assistant or revoke a token at any time.
 When an admin deletes a member, that member's tokens and apps stop working.

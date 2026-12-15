@@ -1,6 +1,6 @@
 ---
-title: Deploy Excaliself with Docker Compose
-description: Run the prebuilt image behind a reverse proxy, pin a version, and upgrade.
+title: Self-host Excalidraw with Docker Compose
+description: Run self-hosted Excalidraw from the prebuilt Excaliself image behind a reverse proxy, pin a version, and upgrade.
 ---
 
 Excaliself ships as a prebuilt multi-arch (amd64, arm64) image, on GitHub

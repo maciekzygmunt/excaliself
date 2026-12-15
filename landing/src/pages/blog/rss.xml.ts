@@ -6,7 +6,7 @@ export async function GET(context: APIContext) {
   const posts = await getPosts()
   return rss({
     title: "Excaliself blog",
-    description: "Notes from the maintainer of Excaliself, self-hosted Excalidraw for teams.",
+    description: "Notes from the maintainer of Excaliself, self-hosted Excalidraw with live collaboration.",
     site: context.site!,
     items: posts.map((post) => ({
       title: post.data.title,

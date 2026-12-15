@@ -1,9 +1,9 @@
 # Excaliself
 
-Your team's whiteboard, on your server. Excaliself is a self-hosted, open-source
+Self-hosted Excalidraw with live collaboration. Excaliself is an open-source
 alternative to Excalidraw+: the full Excalidraw editor with accounts, single
-sign-on, folders, search, live collaboration, a shared team space, and an MCP
-server for AI clients. MIT licensed, multi-arch (amd64 and arm64).
+sign-on, folders, search, a shared team space, and an MCP server for AI
+clients. MIT licensed, multi-arch (amd64 and arm64).
 
 - Docs: <https://excaliself.com/docs/>
 - Source and issues: <https://github.com/maciekzygmunt/excaliself>

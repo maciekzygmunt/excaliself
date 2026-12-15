@@ -6,8 +6,13 @@
 import { randomBytes, randomInt } from "node:crypto"
 import type { SceneElement } from "@/features/collab/protocol"
 import type { Box, Point } from "./layout"
-import type { ConnectorSkeleton, ShapeSkeleton, TextSkeleton } from "./skeleton"
-import { LINE_HEIGHT, measureText, wrapText } from "./text"
+import type {
+  ConnectorSkeleton,
+  DrawingStyle,
+  ShapeSkeleton,
+  TextSkeleton,
+} from "./skeleton"
+import { type Font, lineHeight, measureText, wrapText } from "./text"
 
 export type ShapeType = ShapeSkeleton["type"]
 
@@ -27,7 +32,8 @@ export const centerBinding = (elementId: string) => ({
   mode: "orbit",
 })
 
-export type Style = {
+export type Style = DrawingStyle & {
+  fontSize?: number
   strokeColor: string
   backgroundColor: string
   strokeStyle: "solid" | "dashed" | "dotted"
@@ -48,7 +54,11 @@ const CLUSTER_STYLE: Style = {
   strokeStyle: "dashed",
 }
 
-export type Label = { text: string; original: string; fontSize: number }
+export type Label = Font &
+  Pick<DrawingStyle, "textAlign" | "opacity" | "roughness" | "fillStyle"> & {
+    text: string
+    original: string
+  }
 
 export type Shape = {
   id: string
@@ -56,7 +66,7 @@ export type Shape = {
   box: Box
   positioned: boolean
   label: Label | null
-  style: Style
+  style: Partial<Style>
   /** Ref of the cluster this sits in. */
   parent: string | null
 }
@@ -128,14 +138,18 @@ export function textBox({ layout, position }: FreeText): Box {
   return { x, y, width: layout.width, height: layout.height }
 }
 
-function base(
+/** The fields every element has, at version 1. */
+export function baseElement(
   id: string,
   type: string,
   box: Box,
-  style: Style,
+  style: Partial<Style>,
   links: { roundness: { type: number } | null; boundElements: BoundElement[] },
 ) {
   const now = Date.now()
+  // Only live text carries font and alignment in Excalidraw. Keep explicit
+  // defaults for an MCP label added after creation or after a removal.
+  const { fontFamily, fontSize, textAlign } = style
   return {
     id,
     type,
@@ -144,17 +158,20 @@ function base(
     width: box.width,
     height: box.height,
     angle: 0,
-    strokeColor: style.strokeColor,
-    backgroundColor: style.backgroundColor,
-    fillStyle: "solid",
-    strokeWidth: style.strokeWidth,
-    strokeStyle: style.strokeStyle,
-    roughness: 1,
-    opacity: 100,
+    strokeColor: style.strokeColor ?? DEFAULT_STYLE.strokeColor,
+    backgroundColor: style.backgroundColor ?? DEFAULT_STYLE.backgroundColor,
+    fillStyle: style.fillStyle ?? "solid",
+    strokeWidth: style.strokeWidth ?? DEFAULT_STYLE.strokeWidth,
+    strokeStyle: style.strokeStyle ?? DEFAULT_STYLE.strokeStyle,
+    roughness: style.roughness ?? 1,
+    opacity: style.opacity ?? 100,
+    ...(type !== "line" && (fontFamily || textAlign)
+      ? { customData: { mcpLabel: { fontFamily, fontSize, textAlign } } }
+      : {}),
     groupIds: [],
     frameId: null,
     index: null,
-    roundness: links.roundness,
+    roundness: style.roundness === "sharp" ? null : links.roundness,
     seed: randomInt(1, 2 ** 31),
     version: 1,
     versionNonce: randomInt(1, 2 ** 31),
@@ -173,28 +190,32 @@ function textElement(options: {
   label: Label
   strokeColor: string
   containerId: string | null
-  textAlign: "left" | "center"
+  textAlign: "left" | "center" | "right"
   verticalAlign: "top" | "middle"
   autoResize: boolean
 }) {
   return {
-    ...base(
+    ...baseElement(
       options.id,
       "text",
       options.box,
-      { ...DEFAULT_STYLE, strokeColor: options.strokeColor },
+      {
+        strokeColor: options.strokeColor,
+        opacity: options.label.opacity,
+        roughness: options.label.roughness,
+        fillStyle: options.label.fillStyle,
+      },
       { roundness: null, boundElements: [] },
     ),
     fontSize: options.label.fontSize,
-    // Excalifont
-    fontFamily: 5,
+    fontFamily: options.label.fontFamily,
     text: options.label.text,
     originalText: options.label.original,
     textAlign: options.textAlign,
     verticalAlign: options.verticalAlign,
     containerId: options.containerId,
     autoResize: options.autoResize,
-    lineHeight: LINE_HEIGHT,
+    lineHeight: lineHeight(options.label),
     labelPosition: null,
     baseFontSize: null,
   }
@@ -220,23 +241,25 @@ export function emitShape(shape: Shape, arrows: BoundElement[]) {
     shape.type === "ellipse"
       ? null
       : { type: shape.type === "rectangle" ? 3 : 2 }
+  const element = baseElement(shape.id, shape.type, shape.box, shape.style, {
+    roundness,
+    boundElements: arrows,
+  })
   return withText(
-    base(shape.id, shape.type, shape.box, shape.style, {
-      roundness,
-      boundElements: arrows,
-    }),
-    shape.label && boundText(shape, shape.label, shape.style.strokeColor),
+    element,
+    shape.label && boundText(shape, shape.label, element.strokeColor),
   )
 }
 
-/** Excalidraw's computeBoundTextPosition: centered in the container's text box. */
+/** Excalidraw's computeBoundTextPosition: aligned inside the container. */
 export function boundText(
   container: Target,
   label: Label,
   strokeColor: string,
+  verticalAlign: "top" | "middle" = "middle",
 ) {
   const { type, box } = container
-  const size = measureText(label.text, label.fontSize)
+  const size = measureText(label.text, label)
   let insetX = PADDING
   let insetY = PADDING
   if (type === "ellipse") {
@@ -246,45 +269,52 @@ export function boundText(
     insetX += box.width / 4
     insetY += box.height / 4
   }
+  const textAlign =
+    label.textAlign ?? (verticalAlign === "top" ? "left" : "center")
+  const slack = textSpace(type, box.width) - size.width
   return textElement({
     id: newId(),
     box: {
-      x: box.x + insetX + (textSpace(type, box.width) - size.width) / 2,
-      y: box.y + insetY + (textSpace(type, box.height) - size.height) / 2,
+      x:
+        box.x +
+        insetX +
+        (textAlign === "left" ? 0 : textAlign === "right" ? slack : slack / 2),
+      y:
+        box.y +
+        insetY +
+        (verticalAlign === "top"
+          ? 0
+          : (textSpace(type, box.height) - size.height) / 2),
       ...size,
     },
     label,
     strokeColor,
     containerId: container.id,
-    textAlign: "center",
-    verticalAlign: "middle",
+    textAlign,
+    verticalAlign,
     autoResize: true,
   })
 }
 
-/** A dashed gray box, its title bound top-left. */
-export function emitCluster(cluster: ClusterBox, arrows: BoundElement[]) {
+/** A dashed gray box, its title bound at the top. */
+export function emitCluster(
+  cluster: ClusterBox,
+  arrows: BoundElement[],
+  style?: DrawingStyle,
+) {
   const { id, box, title } = cluster
   return withText(
-    base(id, "rectangle", box, CLUSTER_STYLE, {
-      roundness: { type: 3 },
-      boundElements: arrows,
-    }),
-    title &&
-      textElement({
-        id: newId(),
-        box: {
-          x: box.x + PADDING,
-          y: box.y + PADDING,
-          ...measureText(title.text, title.fontSize),
-        },
-        label: title,
-        strokeColor: "#495057",
-        containerId: id,
-        textAlign: "left",
-        verticalAlign: "top",
-        autoResize: true,
-      }),
+    baseElement(
+      id,
+      "rectangle",
+      box,
+      { ...CLUSTER_STYLE, ...style },
+      {
+        roundness: { type: 3 },
+        boundElements: arrows,
+      },
+    ),
+    title && boundText(cluster, title, "#495057", "top"),
   )
 }
 
@@ -380,23 +410,14 @@ export function emitConnector(connector: Connector) {
   const isLine = skeleton.type === "line"
   // A line attached to shapes is an arrow without heads: lines can't bind.
   const type = isLine && !from && !to ? "line" : "arrow"
-  const strokeColor = skeleton.strokeColor ?? DEFAULT_STYLE.strokeColor
   const binding = (target: Target | null) =>
     target ? centerBinding(target.id) : null
 
   const element = {
-    ...base(
-      connector.id,
-      type,
-      box,
-      {
-        ...DEFAULT_STYLE,
-        strokeColor,
-        strokeStyle: skeleton.strokeStyle ?? DEFAULT_STYLE.strokeStyle,
-        strokeWidth: skeleton.strokeWidth ?? DEFAULT_STYLE.strokeWidth,
-      },
-      { roundness: { type: 2 }, boundElements: [] },
-    ),
+    ...baseElement(connector.id, type, box, skeleton, {
+      roundness: { type: 2 },
+      boundElements: [],
+    }),
     points: local,
     startBinding: type === "arrow" ? binding(from) : null,
     endBinding: type === "arrow" ? binding(to) : null,
@@ -414,7 +435,7 @@ export function emitConnector(connector: Connector) {
   if (type !== "arrow" || !label) return [element]
   return withText(
     element,
-    arrowLabel(connector.id, points, box.width, label, strokeColor),
+    arrowLabel(connector.id, points, box.width, label, element.strokeColor),
   )
 }
 
@@ -428,8 +449,8 @@ export function arrowLabel(
 ) {
   // Excalidraw's getBoundTextMaxWidth for arrows.
   const maxWidth = Math.max(arrowWidth * 0.7, label.fontSize * 11)
-  const text = wrapText(label.original, label.fontSize, maxWidth)
-  const size = measureText(text, label.fontSize)
+  const text = wrapText(label.original, label, maxWidth)
+  const size = measureText(text, label)
   const [mx, my] = midpoint(points)
   return textElement({
     id: newId(),
@@ -437,7 +458,7 @@ export function arrowLabel(
     label: { ...label, text },
     strokeColor,
     containerId: arrowId,
-    textAlign: "center",
+    textAlign: label.textAlign ?? "center",
     verticalAlign: "middle",
     autoResize: true,
   })
@@ -450,7 +471,7 @@ export function emitFreeText(text: FreeText) {
     label: text.layout,
     strokeColor: text.skeleton.strokeColor ?? DEFAULT_STYLE.strokeColor,
     containerId: null,
-    textAlign: "left",
+    textAlign: text.layout.textAlign ?? "left",
     verticalAlign: "top",
     autoResize: text.layout.autoResize,
   })

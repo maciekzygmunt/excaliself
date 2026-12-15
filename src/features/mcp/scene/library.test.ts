@@ -278,3 +278,30 @@ test.each<[string, unknown]>([
   expect(() => instantiateLibraryItem(input, 0, 0)).toThrow(SceneInputError)
   expect(libraryItemSize(input)).toBeNull()
 })
+
+test("linked library screens point to the copies, dropping outside links", () => {
+  const start = shape("start", {
+    type: "embeddable",
+    link: "#HTML",
+    customData: {
+      tags: ["keep"],
+      embedHtml: "<button id=go>Go</button><button id=back>Back</button>",
+      embedLinks: [
+        { button: "go", to: "next" },
+        { button: "back", to: "outside" },
+      ],
+    },
+  })
+  const end = shape("next", {
+    type: "embeddable",
+    link: "#HTML",
+    customData: { embedHtml: "Finish" },
+  })
+  const [copy, next] = instantiateLibraryItem([start, end], 0, 0)
+  expect(copy.customData).toMatchObject({
+    tags: ["keep"],
+    embedLinks: [{ button: "go", to: next.id }],
+  })
+  const [alone] = instantiateLibraryItem([start], 0, 0)
+  expect(alone.customData).not.toHaveProperty("embedLinks")
+})

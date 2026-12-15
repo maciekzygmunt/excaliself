@@ -1,6 +1,6 @@
 ---
-title: Single sign-on
-description: Let members sign in with Google Workspace, Microsoft Entra ID, or your own OIDC provider.
+title: Single sign-on (SSO) for Excalidraw
+description: Add SSO to self-hosted Excalidraw. Members sign in with Google Workspace, Microsoft Entra ID, or your own OIDC provider.
 ---
 
 Members can sign in with Google Workspace, Microsoft Entra ID, or one OIDC

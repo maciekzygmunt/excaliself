@@ -73,3 +73,28 @@ test.each(["0", "-1", "3.5", "many"])(
     )
   },
 )
+
+test("EMBED_ORIGINS canonicalizes exact HTTPS origins", async () => {
+  vi.stubEnv("PREVIEW_MODE", "true")
+  vi.stubEnv(
+    "EMBED_ORIGINS",
+    "https://Demo.example.com/, https://example.net:8443",
+  )
+  expect((await import("./env")).env.EMBED_ORIGINS).toEqual([
+    "https://demo.example.com",
+    "https://example.net:8443",
+  ])
+})
+
+test.each([
+  "http://example.org",
+  "https://*.example.org",
+  "https://example.org;other",
+  "https://user@example.org",
+  "https://example.org/path",
+])("EMBED_ORIGINS refuses %s", async (value) => {
+  vi.stubEnv("PREVIEW_MODE", "true")
+  vi.stubEnv("EMBED_ORIGINS", value)
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  await expect(import("./env")).rejects.toThrow("Invalid environment variables")
+})

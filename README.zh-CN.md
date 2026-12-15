@@ -5,7 +5,7 @@
 <h1 align="center">Excaliself</h1>
 
 <p align="center">
-  部署在自有服务器上的团队白板。<br>
+  自托管的 Excalidraw，支持实时协作、账户、文件夹和搜索。<br>
   Excaliself 是一款轻量的自托管应用，集成了 <a href="https://excalidraw.com">Excalidraw</a> 画布，支持实时协作、团队共享空间、文件夹管理和搜索。所有绘图都保存在你自己的 PostgreSQL 数据库中。
 </p>
 
@@ -100,6 +100,7 @@ Coolify 会创建数据库、生成密钥并分配域名，因此不需要额外
 | `EXCALISELF_VERSION`                                             | 否                               | 镜像标签：默认 `latest`，也可使用 `1.0.0`、`1.0` 或 `main` 等标签                                                                                                                                                                                                                                                                                                                               |
 | `EXCALISELF_PORT`                                                | 否                               | 应用在宿主机上的监听端口，默认为 `3000`。设为 `127.0.0.1:3000` 可限制为仅本机可访问，供本机反向代理转发请求                                                                                                                                                                                                                                                                                         |
 | `POSTGRES_USER`、`POSTGRES_DB`                                 | 否                               | 配套 PostgreSQL 数据库的用户名和数据库名，默认均为 `excaliself`                                                                                                                                                                                                                                                                                                                                       |
+| `EMBED_ORIGINS` | 否 | 允许在[网页嵌入](https://excaliself.com/docs/web-embed/)中使用的额外 HTTPS 源，多个源用英文逗号分隔。参阅[配置说明](https://excaliself.com/docs/environment/#website-embeds) |
 | `IMAGE_UPLOADS_PER_MINUTE` | 否 | 每个实时绘图中每个 IP 每分钟可上传的图片数，默认为 `30`，参阅[英文环境变量文档](https://excaliself.com/docs/environment/#limits) |
 | `GOOGLE_*`、`MICROSOFT_*`、`OIDC_*`、`SSO_ALLOWED_DOMAINS` | 否                               | 单点登录配置，参阅[英文单点登录文档](https://excaliself.com/docs/single-sign-on/)                                                                                                                                                                                                                                                                                                                        |
 | `PREVIEW_MODE`                                                   | 否                               | 设为 `true` 时启动用于预览拉取请求（PR）的临时环境，使用内存中的 PGlite 代替 PostgreSQL，并预置管理员账号和示例绘图。该模式不使用 `DATABASE_URL` 和 `BASE_URL`，`BETTER_AUTH_SECRET` 可以省略。`/preview/login` 以管理员身份登录（`admin@example.com` / `preview-password`）；`/preview/login?account=new` 以新成员身份登录。重启后数据会丢失。参阅 [PR 预览说明](./docs/pr-previews.md) |
@@ -112,6 +113,7 @@ Coolify 会创建数据库、生成密钥并分配域名，因此不需要额外
 ## 连接 AI 客户端（MCP）
 
 Excaliself 在 `/api/mcp` 提供 [MCP（模型上下文协议）](https://modelcontextprotocol.io) 服务。模型调用由 AI 客户端负责，因此 Excaliself 无需配置大语言模型的 API 密钥。
+只需描述想要的交互原型，AI 客户端就能在一次调用中创建多个 HTML 页面、自动排版并设置按钮跳转。
 
 **Claude.ai**（网页版、桌面版和移动版）通过 OAuth 授权连接，无需手动配置访问令牌。在 Claude 中打开 **Settings → Connectors**（设置 → 连接器），点击 **Add custom connector**（添加自定义连接器），填入 `https://<你的实例地址>/api/mcp`，然后登录 Excaliself 并点击 **Allow**（允许）。你的 Excaliself 实例必须能通过公网 HTTPS 访问。
 

@@ -2,7 +2,7 @@
   "type": 3,
   "title": "Excaliself",
   "name": "excaliself",
-  "description": "Self-hosted Excalidraw whiteboards for teams, with accounts, live collaboration, a shared team space, folders and search. Drawings are stored in Postgres. Source: https://github.com/maciekzygmunt/excaliself",
+  "description": "Self-hosted Excalidraw with live collaboration, accounts, a shared team space, folders and search. Drawings are stored in Postgres. Source: https://github.com/maciekzygmunt/excaliself",
   "categories": ["Productivity", "Drawing"],
   "platform": "linux",
   "logo": "https://raw.githubusercontent.com/maciekzygmunt/excaliself/main/public/logo512.png",

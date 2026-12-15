@@ -3,6 +3,9 @@
 // what) in a few lines, instead of the raw element JSON. Each line carries
 // its element's id, which edit_drawing takes.
 
+import { embedTitle } from "@/features/embeds/html"
+import { type EmbedLink, readLinks } from "@/features/embeds/model"
+
 type Box = { x: number; y: number; width: number; height: number }
 type Point = { x: number; y: number }
 type End = { boundId: string; at: Point; arrowhead: boolean }
@@ -17,6 +20,7 @@ type Item = {
   containerId: string
   frameId: string
   name: string
+  screenLinks?: EmbedLink[]
   fill: string
   strokeStyle: string
   /** A connector's ends; for other elements, unused. */
@@ -57,6 +61,7 @@ function read(element: Record<string, unknown>): Item {
       arrowhead: Boolean(arrowhead),
     }
   }
+  const title = embedTitle(element)
   return {
     id: str(element.id),
     type: str(element.type),
@@ -69,7 +74,8 @@ function read(element: Record<string, unknown>): Item {
     text: str(element.originalText) || str(element.text),
     containerId: str(element.containerId),
     frameId: str(element.frameId),
-    name: str(element.name),
+    name: title ?? str(element.name),
+    screenLinks: title ? readLinks(element) : undefined,
     fill: str(element.backgroundColor),
     strokeStyle: str(element.strokeStyle),
     start: end(element.startBinding, points[0], element.startArrowhead),
@@ -169,6 +175,17 @@ export function summarizeScene(
       details.push(`, fill ${shape.fill}`)
     if (shape.strokeStyle && shape.strokeStyle !== "solid")
       details.push(`, ${shape.strokeStyle}`)
+    if (shape.screenLinks?.length) {
+      const links = shape.screenLinks
+        .slice(0, 5)
+        .map(
+          ({ button, to }) =>
+            `${quote(button)} → ${byId.get(to)?.screenLinks ? refs.get(to) : "missing"}`,
+        )
+      if (shape.screenLinks.length > links.length)
+        links.push(`… and ${shape.screenLinks.length - links.length} more`)
+      details.push(`, buttons ${links.join(", ")}`)
+    }
     return details.join("") + placement(shape)
   })
 

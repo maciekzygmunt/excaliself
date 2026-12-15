@@ -2,7 +2,7 @@
 import Layout from "../layouts/Layout.astro"
 ---
 
-<Layout title="Privacy: Excaliself" description="What this website and the Excaliself app collect. In short: anonymous page views, and nothing from the app.">
+<Layout title="Privacy: Excaliself" description="What this website and the Excaliself app collect. In short: anonymous page views, waitlist emails you choose to give, and nothing from the app.">
   <main id="main" class="page pt-16 pb-10 md:pt-24">
     <article class="grid-12 gap-y-10">
       <div class="col-span-12 lg:col-span-4">
@@ -13,6 +13,10 @@ import Layout from "../layouts/Layout.astro"
         <section>
           <h2 class="text-2xl font-semibold tracking-tight">This website</h2>
           <p class="mt-3 text-muted">Static pages and no cookies. Self-hosted OpenPanel counts page views and outgoing link clicks without cookies or personal data. The host also sees ordinary request logs.</p>
+        </section>
+        <section>
+          <h2 class="text-2xl font-semibold tracking-tight">The hosted waitlist</h2>
+          <p class="mt-3 text-muted">If you join the waitlist, your email address is stored in a self-hosted Listmonk on our own server. It is used only to tell you about the hosted version, and it is never shared or sold. Every email has an unsubscribe link that stops the emails. To delete your address completely, ask on GitHub.</p>
         </section>
         <section>
           <h2 class="text-2xl font-semibold tracking-tight">The Excaliself app</h2>

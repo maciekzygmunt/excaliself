@@ -16,6 +16,7 @@ import {
   endLinkRoom,
   evictNonMembers,
   evictUser,
+  exceedsRoomLimits,
   joinRoom,
   leaveRoom,
   MAX_ROOM_ELEMENTS,
@@ -2127,4 +2128,18 @@ test("a permission change sends link visitors to rejoin, not the owner", async (
   expect(ada.closes).toEqual([{ code: 1000, reason: "Rejoin" }])
   expect(visitor.closes).toEqual([{ code: 1000, reason: "Rejoin" }])
   expect(rosterOf(owen.sent.at(-1))).toEqual(["Owen"])
+})
+
+test("proposals follow the room's growth exception even for a scene over the limit", () => {
+  const existing = Array(MAX_ROOM_ELEMENTS + 1).fill(element("existing", 1))
+  const smaller = existing.slice(1)
+  expect(exceedsRoomLimits(smaller, existing)).toBe(true)
+  expect(exceedsRoomLimits(existing, existing)).toBe(false)
+  expect(exceedsRoomLimits(existing, smaller)).toBe(false)
+  expect(
+    exceedsRoomLimits(existing, [
+      ...smaller,
+      element("larger", 2, { text: "longer than before" }),
+    ]),
+  ).toBe(true)
 })

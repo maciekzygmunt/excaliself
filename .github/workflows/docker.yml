@@ -141,5 +141,5 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: maciekzygmunt/excaliself
-          short-description: "Self-hosted, open-source Excalidraw+ alternative for teams: accounts, SSO, folders, live collab, MCP"
+          short-description: "Self-hosted Excalidraw: open-source Excalidraw+ alternative with live collab, SSO, folders, MCP"
           readme-filepath: docs/dockerhub.md

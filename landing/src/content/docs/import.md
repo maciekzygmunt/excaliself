@@ -1,6 +1,6 @@
 ---
-title: Import Excalidraw+ drawings and local files
-description: Bring your drawings over from Excalidraw+ or from files on your computer.
+title: Import Excalidraw files and Excalidraw+ drawings
+description: Import .excalidraw files from your computer, or bring your scenes, collections, and images over from Excalidraw+.
 ---
 
 ## From Excalidraw+ (beta)

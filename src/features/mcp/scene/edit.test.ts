@@ -233,3 +233,65 @@ test("an add that names a missing shape says where", () => {
     plan(elements, { add: [{ type: "arrow", from: "missing", to: api.id }] }),
   ).toThrow('add[0].from: no shape has id "missing".')
 })
+
+test("later edits measure new text in the saved font and keep label alignment", () => {
+  const elements = buildScene({
+    elements: [
+      { type: "rectangle", label: "x", x: 10, y: 0, width: 80, height: 35 },
+      { type: "text", text: "x" },
+    ],
+    style: { fontFamily: "code", textAlign: "right" },
+    clusters: [],
+    direction: "TB",
+  })
+  const [box, label, note] = elements
+  note.lineHeight = 1.25 // Imported text can carry a non-default line height.
+  const result = plan(elements, {
+    change: [
+      { id: box.id, label: "iiii iiii" },
+      { id: note.id, text: "iiii" },
+    ],
+  })
+  const changed = byId(result.elements, label.id)
+  expect(byId(result.elements, box.id).height).toBe(58)
+  expect(changed).toMatchObject({
+    text: "iiii\niiii",
+    textAlign: "right",
+    height: 48,
+    fontFamily: 3,
+  })
+  expect(Number(changed.x) + Number(changed.width)).toBeCloseTo(85)
+  expect(byId(result.elements, note.id)).toMatchObject({
+    width: changed.width,
+    height: 25,
+  })
+})
+
+test("a replacement shape label and a first arrow label inherit the requested style", () => {
+  const elements = buildScene({
+    elements: [
+      { type: "rectangle", label: "x", width: 80, height: 35 },
+      { type: "arrow", start: [0, 100], end: [300, 100], textAlign: "left" },
+    ],
+    style: { fontFamily: "code", textAlign: "right" },
+    clusters: [],
+    direction: "TB",
+  })
+  const [box, , arrow] = elements
+  const removed = plan(elements, { change: [{ id: box.id, label: "" }] })
+  const result = plan([...removed.elements, arrow], {
+    change: [
+      { id: box.id, label: "iiii iiii" },
+      { id: arrow.id, label: "HTTP" },
+    ],
+  })
+  expect(byId(result.elements, box.id).height).toBe(58)
+  expect(result.elements.find((e) => e.containerId === box.id)).toMatchObject({
+    text: "iiii\niiii",
+    fontFamily: 3,
+    textAlign: "right",
+  })
+  expect(result.elements.find((e) => e.containerId === arrow.id)).toMatchObject(
+    { fontFamily: 3, textAlign: "left" },
+  )
+})

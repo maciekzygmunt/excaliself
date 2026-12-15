@@ -58,8 +58,8 @@ which is the reason most people read a post like this one.
 
 ## Excaliself
 
-[Excaliself](https://github.com/maciekzygmunt/excaliself) is one app image
-next to Postgres. It embeds the official `@excalidraw/excalidraw` package
+[Excaliself](https://github.com/maciekzygmunt/excaliself) is a
+[self-hosted Excalidraw](/) app: one image next to Postgres. It embeds the official `@excalidraw/excalidraw` package
 unchanged.
 
 - **Accounts:** the first visitor is the admin. Others join with a

@@ -4,7 +4,7 @@ description: How excalidraw.com syncs drawings between browsers with end-to-end 
 date: 2026-11-16
 ---
 
-I build [Excaliself](https://github.com/maciekzygmunt/excaliself), a self-hosted alternative to Excalidraw+ for teams. It embeds the unmodified `@excalidraw/excalidraw` package, so the editor is the Excalidraw team's work. Around it I wrote the backend: accounts, folders, a shared team space, search, comments, and live collaboration, with every drawing in Postgres.
+I build [Excaliself](https://github.com/maciekzygmunt/excaliself), a [self-hosted Excalidraw](/) app and an open-source alternative to Excalidraw+. It embeds the unmodified `@excalidraw/excalidraw` package, so the editor is the Excalidraw team's work. Around it I wrote the backend: accounts, folders, a shared team space, search, comments, and live collaboration, with every drawing in Postgres.
 
 Live collaboration took the most thought. I kept Excalidraw's message shapes and merge rule, but moved the source of truth from the browsers to the server. This post explains how excalidraw.com does it, why I did not copy that as is, what I built instead, and what it costs.
 

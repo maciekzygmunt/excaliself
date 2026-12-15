@@ -1,9 +1,10 @@
 ---
-title: Quick start
-description: Run Excaliself and its Postgres database on your server with one compose file.
+title: Run Excalidraw locally or on your server
+description: Try self-hosted Excalidraw locally with one Docker command, then install it on your server with one compose file.
 ---
 
-You need a server with Docker. The prebuilt image runs on amd64 and arm64, so
+Excaliself is [self-hosted Excalidraw](/) with live collaboration, accounts,
+folders, and search. You need a server with Docker. The prebuilt image runs on amd64 and arm64, so
 nothing is built on your server.
 
 ## Try it first
@@ -106,8 +107,8 @@ let people sign in with [Google, Microsoft, or OIDC](/docs/single-sign-on/).
 ## Next steps
 
 - Put a reverse proxy with HTTPS in front of it: [Docker Compose](/docs/docker-compose/).
-- Run it on Coolify, Railway, Hostinger, or Unraid instead: [Coolify](/docs/coolify/),
-  [Railway](/docs/railway/), [Hostinger](/docs/hostinger/), [Unraid](/docs/unraid/).
+- Run it on Coolify, Railway, or Unraid instead: [Coolify](/docs/coolify/),
+  [Railway](/docs/railway/), [Unraid](/docs/unraid/).
 - Install it from the TrueNAS, Unraid, or Portainer catalog: [App stores](/docs/app-stores/).
 - See every setting: [Environment variables](/docs/environment/).
 - Bring your team in: [Members and invites](/docs/members/).

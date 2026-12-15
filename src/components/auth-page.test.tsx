@@ -39,7 +39,9 @@ test("title, subtitle and the page's form content all render", () => {
 
 test("the illustration panel carries the tagline and hides at phone widths", () => {
   renderShell()
-  const tagline = screen.getByText("Your team's whiteboard, on your server.")
+  const tagline = screen.getByText(
+    "Self-hosted Excalidraw, for you and your team.",
+  )
   const panel = tagline.closest("[data-auth-panel]")
   expect(panel).not.toBeNull()
   // The app's single breakpoint: the panel exists only from md (768px) up.
