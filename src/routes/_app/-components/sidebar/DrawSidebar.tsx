@@ -164,6 +164,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
               <SpaceTrack
                 activeSpace={activeSpace}
                 sharedSpace={sharedSpace}
+                slide={!showRail}
                 drawings={drawings}
                 folders={folders}
               />
@@ -219,17 +220,19 @@ function SidebarToggle() {
 }
 
 /**
- * Variant A's track: Private and the shown shared space side by side,
- * sliding to the active one. A horizontal swipe over it switches space.
+ * Keep both panes mounted for scrolling and drag-and-drop. Only the
+ * horizontal switch slides between them. The rail switches instantly.
  */
 function SpaceTrack({
   activeSpace,
   sharedSpace,
+  slide,
   drawings,
   folders,
 }: {
   activeSpace: Space
   sharedSpace: string
+  slide: boolean
   drawings: Drawing[]
   folders: FolderModel[]
 }) {
@@ -242,7 +245,9 @@ function SpaceTrack({
     <div className="relative min-h-0 flex-1 overflow-hidden" onWheel={onWheel}>
       <div
         className={cn(
-          "flex h-full w-[200%] transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none",
+          "flex h-full w-[200%]",
+          slide &&
+            "motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.2,0.8,0.2,1)]",
           activeSpace !== PRIVATE_SPACE && "-translate-x-1/2",
         )}
       >
