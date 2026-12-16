@@ -56,9 +56,11 @@ export async function planLibraryPlacements(
     : []
   const sources = new Map(rows.map(({ id, item }) => [id, item]))
   const elements: SceneElement[] = []
+  /** Per element: the index of the placement it copies. */
+  const owners: number[] = []
   const changes: string[] = []
   let bytes = 0
-  for (const { id, x, y } of placements) {
+  for (const [index, { id, x, y }] of placements.entries()) {
     const item = sources.get(id)
     if (!item)
       throw new SceneInputError(
@@ -80,11 +82,12 @@ export async function planLibraryPlacements(
         "The expanded library items exceed the scene size limit.",
       )
     elements.push(...copies)
+    owners.push(...copies.map(() => index))
     // Names can be long, and each placement repeats it.
     const name = item.name?.slice(0, 200) || id
     changes.push(`Add library item ${name} at (${x}, ${y})`)
   }
-  return { elements, changes }
+  return { elements, owners, changes }
 }
 
 /** JSON with sorted keys, so equal content gives equal text whatever the key order. */

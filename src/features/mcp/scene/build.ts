@@ -65,12 +65,23 @@ export type Drawn = {
 }
 
 /**
+ * Where each built element came from: its index in `graph.elements`, a
+ * cluster's id, or its index in `graph.embeds`. Previews use it to point
+ * back at the input.
+ */
+export type InputRefs = Map<
+  string,
+  number | { cluster: string } | { embed: number }
+>
+
+/**
  * Builds a scene's elements, or the elements added to `drawn`. Throws
- * SceneInputError listing every problem in the input.
+ * SceneInputError listing every problem in the input. Fills `sources` if given.
  */
 export function buildScene(
   graph: SceneGraph & { embeds?: ResolvedEmbed[] },
   drawn?: Drawn,
+  sources?: InputRefs,
 ): BuiltElement[] {
   // Checked first: layout time grows fast with the number of edges.
   const count =
@@ -81,6 +92,8 @@ export function buildScene(
     )
   }
   const errors: string[] = []
+  for (const [index, screen] of (graph.embeds ?? []).entries())
+    sources?.set(screen.id, { embed: index })
   // Both keyed by ref. Clusters keep the input's parents-first order.
   const clusters = new Map<string, ClusterBox>()
   const shapes = new Map<string, Shape>()
@@ -100,8 +113,10 @@ export function buildScene(
   for (const cluster of graph.clusters) {
     claim(cluster.id, `subgraph ${cluster.id}`)
     for (const member of cluster.members) clusterOf.set(member, cluster.id)
+    const id = newId()
+    sources?.set(id, { cluster: cluster.id })
     clusters.set(cluster.id, {
-      id: newId(),
+      id,
       type: "rectangle",
       box: { x: 0, y: 0, width: 0, height: 0 },
       title: optionalLabel(cluster.label, {
@@ -126,6 +141,7 @@ export function buildScene(
       case "diamond": {
         checkPosition(element)
         const id = newId()
+        sources?.set(id, index)
         // Without an id of its own, keyed by its random element id, which
         // no client id can collide with.
         shapes.set(element.id ?? id, {
@@ -140,8 +156,10 @@ export function buildScene(
       case "text": {
         checkPosition(element)
         const { x, y } = element
+        const id = newId()
+        sources?.set(id, index)
         texts.push({
-          id: newId(),
+          id,
           skeleton: element,
           layout: freeTextLayout(element),
           position: x !== undefined && y !== undefined ? [x, y] : null,
@@ -149,9 +167,11 @@ export function buildScene(
         break
       }
       case "arrow":
-      case "line":
+      case "line": {
+        const id = newId()
+        sources?.set(id, index)
         connectors.push({
-          id: newId(),
+          id,
           index,
           skeleton: element,
           label: optionalLabel(element.label, element),
@@ -160,6 +180,7 @@ export function buildScene(
           route: null,
         })
         break
+      }
     }
   })
 

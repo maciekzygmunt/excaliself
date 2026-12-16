@@ -39,6 +39,8 @@ export type ExportOptions = {
   padding: number
   /** Multiplies the SVG's width and height; the viewBox stays. */
   scale: number
+  /** The scene area to draw, in place of the elements' bounds and padding. */
+  bounds?: Bounds
   /**
    * "svg" embeds the fonts. "png" leaves them out and names them as the
    * rasterizer knows them; it gets the files in `fontFiles`.
@@ -689,11 +691,12 @@ export async function renderSvg(
     bounds[2] = Math.max(bounds[2], x2)
     bounds[3] = Math.max(bounds[3], y2)
   }
-  const { padding } = options
-  const width = bounds[2] - bounds[0] + padding * 2
-  const height = bounds[3] - bounds[1] + padding * 2
-  scene.offsetX = -bounds[0] + padding
-  scene.offsetY = -bounds[1] + padding
+  const padding = options.bounds ? 0 : options.padding
+  const area = options.bounds ?? bounds
+  const width = area[2] - area[0] + padding * 2
+  const height = area[3] - area[1] + padding * 2
+  scene.offsetX = -area[0] + padding
+  scene.offsetY = -area[1] + padding
 
   const frameClips = elements
     .filter((element) => FRAME_TYPES.has(element.type))

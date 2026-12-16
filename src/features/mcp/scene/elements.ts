@@ -3,7 +3,7 @@
 // centering) and arrow bindings, so a built scene opens as if it had been
 // drawn by hand.
 
-import { randomBytes, randomInt } from "node:crypto"
+import { createHash, randomBytes, randomInt } from "node:crypto"
 import type { SceneElement } from "@/features/collab/protocol"
 import type { Box, Point } from "./layout"
 import type {
@@ -172,7 +172,13 @@ export function baseElement(
     frameId: null,
     index: null,
     roundness: style.roundness === "sharp" ? null : links.roundness,
-    seed: randomInt(1, 2 ** 31),
+    // Keep the stroke identical across preview and submission, while ids
+    // and version nonces remain unique to each independently built scene.
+    seed:
+      createHash("sha256")
+        .update(`${type}:${box.x},${box.y},${box.width},${box.height}`)
+        .digest()
+        .readUInt32BE() >>> 1 || 1,
     version: 1,
     versionNonce: randomInt(1, 2 ** 31),
     isDeleted: false,

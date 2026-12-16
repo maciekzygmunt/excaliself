@@ -1,0 +1,115 @@
+import { expect, test } from "vitest"
+import { buildScene } from "../scene/build"
+import type { ElementSkeleton } from "../scene/skeleton"
+import { diagnose } from "./diagnose"
+
+const scene = (elements: ElementSkeleton[]) =>
+  buildScene({ elements, clusters: [], direction: "TB" })
+
+const kinds = (elements: Record<string, unknown>[], focus?: Set<string>) =>
+  diagnose(elements, focus).map((issue) => issue.kind)
+
+test("an auto-laid-out diagram with labels, arrows and a group box is clean", () => {
+  const elements = buildScene({
+    elements: [
+      { type: "rectangle", id: "a", label: "Web app" },
+      { type: "rectangle", id: "b", label: "API" },
+      { type: "ellipse", id: "c", label: "Postgres database" },
+      { type: "arrow", from: "a", to: "b", label: "REST" },
+      { type: "arrow", from: "b", to: "c" },
+    ],
+    clusters: [
+      { id: "backend", label: "Backend", parent: null, members: ["b", "c"] },
+    ],
+    direction: "LR",
+  })
+  expect(diagnose(elements)).toEqual([])
+})
+
+test("shapes overlapping by accident are flagged, one inside another is not", () => {
+  const elements = scene([
+    { type: "rectangle", x: 0, y: 0, width: 200, height: 100 },
+    { type: "rectangle", x: 150, y: 50, width: 200, height: 100 },
+    { type: "rectangle", x: 500, y: 0, width: 300, height: 300 },
+    { type: "rectangle", x: 550, y: 50, width: 100, height: 100 },
+    { type: "text", x: 560, y: 200, text: "Inside" },
+  ])
+  const issues = diagnose(elements)
+  expect(issues.map((issue) => issue.kind)).toEqual(["overlap"])
+  expect(issues[0].ids.sort()).toEqual([elements[0].id, elements[1].id].sort())
+})
+
+test("text spilling out of a shape is an overflow", () => {
+  const elements = scene([
+    { type: "rectangle", x: 0, y: 0, width: 160, height: 60 },
+    { type: "text", x: 10, y: 20, text: "A note far too long for its box" },
+  ])
+  expect(kinds(elements)).toEqual(["text-overflow"])
+})
+
+test("a label bigger than its shape is an overflow", () => {
+  const [box, label] = scene([
+    { type: "rectangle", x: 0, y: 0, width: 200, label: "Fits" },
+  ])
+  expect(kinds([box, label])).toEqual([])
+  expect(kinds([{ ...box, width: 30 }, label])).toEqual(["text-overflow"])
+})
+
+test("an arrow through a shape it doesn't join is flagged, unless they're grouped", () => {
+  const elements = scene([
+    { type: "rectangle", id: "a", x: 0, y: 0 },
+    { type: "rectangle", id: "middle", x: 250, y: 0 },
+    { type: "rectangle", id: "b", x: 500, y: 0 },
+    { type: "arrow", from: "a", to: "b" },
+  ])
+  const issues = diagnose(elements)
+  expect(issues.map((issue) => issue.kind)).toEqual(["arrow-crosses-shape"])
+  expect(issues[0].ids).toEqual([elements[3].id, elements[1].id])
+  const grouped = elements.map((element, index) =>
+    index === 1 || index === 3 ? { ...element, groupIds: ["g"] } : element,
+  )
+  expect(kinds(grouped)).toEqual([])
+})
+
+test("an unattached arrow pointing into a shape is not crossing it", () => {
+  const elements = scene([
+    { type: "rectangle", x: 0, y: 0, width: 200, height: 100 },
+    { type: "arrow", start: [-100, 50], end: [100, 50] },
+  ])
+  expect(kinds(elements)).toEqual([])
+})
+
+test("anything under an HTML screen is hidden; a frame around it is not", () => {
+  const screen = {
+    id: "screen",
+    type: "embeddable",
+    x: 100,
+    y: 100,
+    width: 300,
+    height: 300,
+  }
+  const [under, frame] = scene([
+    { type: "rectangle", x: 150, y: 150, width: 80, height: 60 },
+    { type: "rectangle", x: 80, y: 80, width: 340, height: 340 },
+  ])
+  expect(kinds([screen, under])).toEqual(["hidden-under-screen"])
+  expect(kinds([frame, screen])).toEqual([])
+})
+
+test("with a focus, only issues touching it count", () => {
+  const elements = scene([
+    { type: "rectangle", x: 0, y: 0, width: 200, height: 100 },
+    { type: "rectangle", x: 150, y: 50, width: 200, height: 100 },
+    { type: "rectangle", x: 600, y: 0, width: 100, height: 100 },
+  ])
+  expect(kinds(elements, new Set([elements[2].id]))).toEqual([])
+  expect(kinds(elements, new Set([elements[1].id]))).toEqual(["overlap"])
+})
+
+test("two shapes in the exact same spot overlap", () => {
+  const elements = scene([
+    { type: "rectangle", x: 0, y: 0, label: "Web" },
+    { type: "rectangle", x: 0, y: 0, label: "API" },
+  ])
+  expect(kinds(elements)).toEqual(["overlap"])
+})

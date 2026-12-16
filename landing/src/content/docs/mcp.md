@@ -163,6 +163,11 @@ client still works, but you can't open the app.
   Team library items on their own or combine them with shapes, arrows,
   [clickable HTML screens](#connect-html-screens) and a Mermaid flowchart.
   Mermaid `style` lines color the nodes (`fill` and `stroke`, as hex or named colors).
+  It returns a picture of the new drawing and its layout issues.
+- `preview_drawing` and `preview_drawing_edit` show what `create_drawing` or
+  `edit_drawing` would make, as a picture with a list of layout issues,
+  without saving or proposing anything. See
+  [Check a drawing before you see it](#check-a-drawing-before-you-see-it).
 - `import_scene` makes a new drawing from a `.excalidraw` file, as
   Excalidraw's **Save to file** writes it, with its images. It takes an
   optional name, space, and folder, like `create_drawing`. The whole call can
@@ -232,6 +237,68 @@ The same fields work on new elements in `edit_drawing`'s `add` list.
 - `opacity` ranges from `0` (invisible) to `100` (fully opaque, the default).
 - `textAlign` accepts `left`, `center` or `right`. By default, labels are centered
   and standalone text and subgraph titles align left.
+
+## Check a drawing before you see it
+
+Excaliself asks your AI client to inspect a PNG, fix layout problems and
+preview again before it creates a drawing or sends you a proposal. This works
+out of the box with the MCP connection. It needs no extra software or API key.
+
+- `preview_drawing` takes the content of `create_drawing`. The client adds
+  the name and destination when it creates the drawing.
+- `preview_drawing_edit` takes the changes from `edit_drawing`. The client
+  adds a summary when it sends you the proposal.
+
+Previews save nothing and never ask you to approve a draft. Your client
+decides whether to use the tools. You still choose **Apply** or **Discard**
+on the final proposal.
+
+The server renders the PNG in memory with the same renderer as
+`export_drawing`. You can leave the drawing closed. A client with image
+support can inspect the PNG, and a text-only client can still read the
+layout issues. The PNG is at most 1568 pixels on its longest side.
+
+An edit preview shows the result of **Apply** on the current drawing.
+If someone edits the drawing before the client sends the proposal, the
+result can change. When the whole drawing would be too small to read, it
+shows the area around the change. The client can ask for the whole drawing
+or only the change.
+
+Each issue points to existing elements by ID and new ones by their place
+in the input, such as `elements[2]` or `add[0]`. The checks flag likely
+problems and can miss some or flag intentional choices.
+
+- Overlaps between shapes, text, images and screens. The checks allow
+  nested shapes, bound labels and parts of the same group.
+- Text that runs past a shape's edge.
+- Arrows that cross unrelated shapes or lose an endpoint during an edit.
+- Elements hidden under an HTML screen.
+- New shapes or labels that use a different stroke or font from the rest
+  of the drawing.
+- HTML content that may need scrolling to fit the screen.
+
+For HTML screens the preview also lists buttons without a destination and what the
+sanitizer removes, such as scripts, remote images, and CSS that loads files.
+
+`create_drawing` returns the same picture and issues for the drawing it made.
+If that picture fails, the drawing is still created, and the result says so.
+A client that doesn't want the picture can pass `"feedback": false`.
+
+### HTML screens in previews
+
+The preview shows a wireframe of the sanitized HTML, including text, form
+controls, inline images and basic styling. This helps the client spot missing
+content and estimate whether it fits. The wireframe approximates the layout.
+Fonts, shadows, grid and positioning can look different on the canvas.
+The preview runs no scripts and loads no external resources.
+
+### What a preview can't show
+
+- Exports have no emoji font. A note names text with characters that the
+  picture leaves out.
+- A website embed appears as a placeholder.
+- An image whose file the server doesn't have yet, for example one that was
+  just pasted, is blank.
 
 ## Change a drawing
 
@@ -331,7 +398,8 @@ in the README as an SVG". The image looks like Excalidraw's own
   small drawing is still about 40 KB.
 
 PNG and SVG exports show the title of each HTML screen as a placeholder.
-Use `export_scene` to keep the HTML and its button destinations.
+Use `export_scene` to keep the HTML and its button destinations. Previews
+show [wireframes of HTML screens](#html-screens-in-previews).
 
 A PNG has no emoji font, so each emoji in its text becomes a space. A sign
 that the text's font does not have, such as an arrow, comes from one of

@@ -7,7 +7,7 @@ import { z } from "zod"
 import type { SceneElement } from "@/features/collab/protocol"
 import type { Revision } from "@/features/drawing-edits/apply"
 import { embedLinks, htmlSource, readHtml } from "@/features/embeds/model"
-import { buildScene, cleanText, containerSize } from "./build"
+import { buildScene, cleanText, containerSize, type InputRefs } from "./build"
 import {
   arrowLabel,
   boundText,
@@ -209,10 +209,14 @@ function namer(scene: Map<string, SceneElement>) {
   }
 }
 
-/** Plans an edit. Throws SceneInputError listing every problem in it. */
+/**
+ * Plans an edit. Throws SceneInputError listing every problem in it. Fills
+ * `refs` with where each added element came from, as buildScene does.
+ */
 export function planEdit(
   scene: readonly SceneElement[],
   input: EditInput,
+  refs?: InputRefs,
 ): EditPlan {
   const live = new Map(
     scene.filter((element) => !element.isDeleted).map((el) => [el.id, el]),
@@ -555,6 +559,7 @@ export function planEdit(
         embeds: embeds.added,
       },
       { targets, bounds },
+      refs,
     ).map((element) => ({ ...element, index: null }))
   } catch (error) {
     if (!(error instanceof SceneInputError)) throw error

@@ -5,7 +5,8 @@ import {
 } from "parse5"
 import { type EmbedLink, readHtml } from "./model"
 
-const tags = new Set(
+/** The tags an HTML embed keeps; others are dropped with their content. */
+export const allowedTags = new Set(
   "a article aside b blockquote br button caption code dd details div dl dt em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr i img input label legend li main mark nav ol optgroup option p pre progress section select small span strong sub summary sup table tbody td textarea tfoot th thead time tr u ul".split(
     " ",
   ),
@@ -109,7 +110,7 @@ export function prepareHtml(source: string) {
       )
         return false
       if (child.tagName === "style") styles.push(text(child))
-      if (!tags.has(child.tagName)) return false
+      if (!allowedTags.has(child.tagName)) return false
       clean(child, depth + 1, inactive)
       return true
     })
