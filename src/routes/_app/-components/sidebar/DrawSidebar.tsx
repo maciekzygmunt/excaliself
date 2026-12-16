@@ -53,7 +53,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
   const { activeSpace, sharedSpace } = useActiveSpace()
   const spaces = useSharedSpaces()
   const showRail = spaces.length > 1
-  const { label, icon: Icon } = useSpaceInfo()(activeSpace ?? PRIVATE_SPACE)
+  const { label } = useSpaceInfo()(activeSpace ?? PRIVATE_SPACE)
   const { openCreateDrawingDialog } = useCreateDialog()
   const { openCommandPalette } = useCommandPalette()
   const isApplePlatform = useIsApplePlatform()
@@ -102,11 +102,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
                   title={showRail ? label : undefined}
                   className="-mx-1 -my-0.5 flex min-w-0 items-center gap-2.5 rounded-md px-1 py-0.5 focus-visible:bg-sidebar-accent focus-visible:outline-none"
                 >
-                  {showRail ? (
-                    <Icon className="size-4 shrink-0 text-iris" />
-                  ) : (
-                    <Mark className="h-5 w-auto shrink-0 text-iris" />
-                  )}
+                  <Mark className="h-5 w-auto shrink-0 text-iris" />
                   <span className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">
                     {showRail ? label : "Excaliself"}
                   </span>
