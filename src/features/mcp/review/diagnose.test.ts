@@ -141,3 +141,31 @@ test("a long arrow reports the crossing at the obstacle", () => {
   ])
   expect(issue.at).toEqual([104, 50])
 })
+
+test("a rotated arrow only crosses obstacles on its rendered path", () => {
+  const box = { type: "rectangle", width: 40, height: 40 }
+  const issues = diagnose(
+    [
+      {
+        type: "arrow",
+        id: "edge",
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 0,
+        angle: Math.PI / 2,
+        roughness: 0,
+        points: [
+          [0, 0],
+          [200, 0],
+        ],
+      },
+      { ...box, id: "hit", x: 80, y: -70 },
+      { ...box, id: "clear", x: 30, y: -20 },
+    ],
+    new Set(["hit", "clear"]),
+  )
+  expect(issues).toEqual([
+    { kind: "arrow-crosses-shape", ids: ["edge", "hit"], at: [100, -66] },
+  ])
+})

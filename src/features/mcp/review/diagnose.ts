@@ -6,6 +6,7 @@
 // an arrow touching its own ends, and parts of one group.
 
 import { type Element, readElement } from "../export/elements"
+import { absoluteCoords, generateShape, rotate } from "../export/shape"
 import { type ShapeType, textSpace } from "../scene/elements"
 
 export type IssueKind =
@@ -330,10 +331,15 @@ export function diagnose(
   const focusedSolids = focus ? primary : solids
   for (const { raw, element: arrow } of elements) {
     if (arrow.type !== "arrow" || arrow.points.length < 2) continue
-    const points: Point[] = arrow.points.map(([dx, dy]) => [
-      arrow.x + dx,
-      arrow.y + dy,
-    ])
+    // The exporter rotates around the drawn path's center, which can differ
+    // from the center of the stored box. Only arrowhead fill uses the color.
+    const pivot = arrow.angle
+      ? absoluteCoords(arrow, generateShape(arrow, "transparent"))
+      : null
+    const points = arrow.points.map(([dx, dy]) => {
+      const point: Point = [arrow.x + dx, arrow.y + dy]
+      return pivot ? rotate(point, [pivot.cx, pivot.cy], arrow.angle) : point
+    })
     const span = rectOf(points)
     const ends = new Set(
       [raw.startBinding, raw.endBinding].flatMap((binding) =>
