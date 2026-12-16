@@ -10,7 +10,7 @@ test("an unknown token is dead", () => {
 
 test("a trashed drawing is dead for every audience and viewer", () => {
   for (const audience of ["members", "anyone"] as const) {
-    for (const viewer of ["team", "other", "anonymous"] as const) {
+    for (const viewer of ["team", "other", "anonymous", "direct"] as const) {
       expect(
         resolveShareAccess({
           share: { audience, drawing: trashedDrawing },

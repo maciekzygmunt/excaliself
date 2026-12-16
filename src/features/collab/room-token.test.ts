@@ -120,6 +120,25 @@ test("a members-only link refuses a member outside Team", async () => {
   expect(await resolve()).toEqual({ status: "refused" })
 })
 
+test("a Private owner outside Team can edit through a members-only view link until trash", async () => {
+  spaces = ["acme"]
+  getSession.mockResolvedValue({ user: ada, session: { id: "session-ada" } })
+  const owned = { ...drawing, createdBy: ada.id }
+  const link = { audience: "members", permission: "view" }
+  resolveShareForRoom.mockResolvedValue({ ...link, drawing: owned })
+
+  expect(await resolve()).toMatchObject({
+    status: "ok",
+    identity: { canEdit: true },
+  })
+
+  resolveShareForRoom.mockResolvedValue({
+    ...link,
+    drawing: { ...owned, deletedAt: new Date() },
+  })
+  expect(await resolve()).toEqual({ status: "refused" })
+})
+
 test("an unknown token is refused", async () => {
   resolveShareForRoom.mockResolvedValue(null)
 
