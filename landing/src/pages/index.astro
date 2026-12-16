@@ -42,7 +42,7 @@ const features = [
   },
   {
     title: "A space the whole team shares",
-    body: "A Private | Team switch in the sidebar. Team folders and drawings belong to everyone, and a badge shows who is in each drawing right now. Move a private drawing over when it is ready.",
+    body: "A Private | Team switch in the sidebar. Team folders and drawings belong to everyone, and a badge shows who is in each drawing right now. Move a private drawing over when it is ready. Admins can add more shared spaces, for a client or a smaller group.",
     note: "shows up with a second member or anything in Team",
     image: teamShot,
     crop: "",
@@ -52,7 +52,7 @@ const features = [
   },
   {
     title: "Let your AI client draw",
-    body: "Connect Claude.ai, Claude Code, Claude Desktop, or another MCP client. Sign in with OAuth or use a personal access token. The client finds and reads the drawings you can see, and draws new ones from a sentence or a Mermaid flowchart. Your client brings the model, so the server needs no AI key.",
+    body: "Connect Claude.ai, Claude Code, Claude Desktop, or another MCP client. Sign in with OAuth or use a personal access token. The client finds and reads the drawings you can see, and draws new ones from a sentence or a Mermaid flowchart. It can preview its drawing and fix overlaps before you see it. Your client brings the model, so the server needs no AI key.",
     note: "Claude Code drew this from one prompt",
     image: mcpShot,
     crop: "",
@@ -120,7 +120,7 @@ const faq: { q: string; a: string; more?: { href: string; label: string } }[] = 
   },
   {
     q: "Can AI tools use my drawings?",
-    a: "Yes, over MCP, if a member connects one. The member connects Claude.ai, Claude Code, Claude Desktop, or another MCP client, and signs in with OAuth or uses an access token from Settings. The client sees only the drawings that member can see. It can search, read, create, and export drawings, create folders, comment on drawings, move drawings between folders, and move drawings and folders to the trash. It can propose a change to a drawing, but nothing changes until you click Apply. It cannot delete anything for good. The server needs no AI API key.",
+    a: "Yes, over MCP, if a member connects one. The member connects Claude.ai, Claude Code, Claude Desktop, or another MCP client, and signs in with OAuth or uses an access token from Settings. The client sees only the drawings that member can see. It can search, read, create, and export drawings, create folders, comment on drawings, move drawings between folders, and move drawings and folders to the trash. It can preview a drawing or a change and fix the layout first, and import shape libraries into the Team library. It can propose a change to a drawing, but nothing changes until you click Apply. It cannot delete anything for good. The server needs no AI API key.",
   },
   {
     q: "What do I need to run it?",
