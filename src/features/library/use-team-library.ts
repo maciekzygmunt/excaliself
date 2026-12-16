@@ -59,12 +59,11 @@ export function useTeamLibrary(
     wasEnabled.current = enabled
   }, [enabled, excalidrawAPI, queryClient])
 
-  // Installs from "Browse libraries": the site sends a tab back with an
-  // `#addLibrary` link, Excalidraw adds the items, and the change saves them.
-  // Held until the team library is shown, which would replace the install;
-  // declared after the effect above so it runs second in the same commit.
+  // Outside Team, "Browse libraries" installs locally right away. For Team
+  // members, handle #addLibrary after the effect above shows the library
+  // so its initial load can't overwrite the install.
   useHandleLibrary({
-    excalidrawAPI: enabled && !isPending ? excalidrawAPI : null,
+    excalidrawAPI: enabled && isPending ? null : excalidrawAPI,
   })
 
   return sync ? sync.change : undefined

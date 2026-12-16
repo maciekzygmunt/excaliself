@@ -44,6 +44,24 @@ vi.mock("./server", () => ({
 
 afterEach(cleanup)
 
+test("outside Team, Browse libraries installs locally without starting sync", () => {
+  const updateLibrary = vi.fn()
+  const excalidrawAPI = { updateLibrary } as unknown as ExcalidrawImperativeAPI
+  const queryClient = new QueryClient()
+  const { result } = renderHook(() => useTeamLibrary(excalidrawAPI, false), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  })
+
+  expect(updateLibrary).toHaveBeenCalledWith({
+    libraryItems: [item("installed")],
+    merge: true,
+  })
+  expect(queryClient.isFetching()).toBe(0)
+  expect(result.current).toBeUndefined()
+})
+
 test("an install waits for the team library, so showing it can't replace the install", async () => {
   const updateLibrary = vi.fn()
   const excalidrawAPI = { updateLibrary } as unknown as ExcalidrawImperativeAPI
