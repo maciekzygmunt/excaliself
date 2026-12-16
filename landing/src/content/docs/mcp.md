@@ -173,6 +173,15 @@ client still works, but you can't open the app.
   pass `libraryItems: [{ id, x, y }]` to `create_drawing` or `edit_drawing`.
   `x` and `y` set the top-left corner of each copy. Items with images can't
   be placed, because the library does not keep image files.
+- `import_library` adds the items of a `.excalidrawlib` file to the Team
+  library. Every member sees them in the Library panel right away. It returns
+  each item's ID with the same details as `list_library_items`, so the client
+  can place them at once. Each item can have up to 500 native elements. If
+  any item contains an image or cannot be placed, the whole import fails and
+  the client learns which items to fix. Importing the same file again
+  returns the IDs of the items already there. Existing items never change. The
+  [library limits](/docs/team-library/#limits) apply. Keep the HTTP request
+  under 4 MB and send large libraries as JSON text.
 - `edit_drawing` proposes a change to an existing drawing: shapes, text, and
   arrows or HTML screens to add, change, or remove, and images to add. Nothing changes until
   you click **Apply**.
@@ -346,10 +355,10 @@ base64 text and can get large. A file can be at most 10 MB.
 ## Access
 
 A token or a connected app acts as you: it sees what you see, and it can
-trash what you can trash. It can create drawings and folders, and move
-drawings between folders, and read and write comments. It cannot change what
-is in a drawing until you click **Apply**, and it cannot delete anything for good: trashed items stay
-in **Trash** for 30 days,
+trash what you can trash. It can create drawings and folders, move drawings
+between folders, read and write comments, and add items to the Team library.
+It cannot change what is in a drawing until you click **Apply**, and it
+cannot delete anything permanently. Trashed items stay in **Trash** for 30 days,
 where any member who can see them can restore them. Under **Settings**, then
 **AI assistants**, disconnect an assistant or revoke a token at any time.
 When an admin deletes a member, that member's tokens and apps stop working.

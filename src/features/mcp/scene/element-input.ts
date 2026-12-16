@@ -35,6 +35,7 @@ const common = {
     .looseObject({ type: num, value: num.optional() })
     .nullable()
     .optional(),
+  boundElementIds: z.array(z.string()).nullable().optional(),
   boundElements: z
     .array(z.looseObject({ id: z.string(), type: z.enum(["arrow", "text"]) }))
     .nullable()
@@ -87,6 +88,8 @@ export const sceneElement = z.discriminatedUnion(
       ...common,
       text: z.string(),
       originalText: z.string().optional(),
+      // Excalidraw calls .split() on the legacy font field when present.
+      font: z.string().optional(),
       fontSize: num.optional(),
       fontFamily: num.optional(),
       lineHeight: num.optional(),

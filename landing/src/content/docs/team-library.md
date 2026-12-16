@@ -11,6 +11,8 @@ drawing, Private or Team. Every member sees and edits the same items.
   the rest of the team.
 - Libraries from [libraries.excalidraw.com](https://libraries.excalidraw.com)
   install into it.
+- AI clients connected over [MCP](/docs/mcp/) can add `.excalidrawlib` files
+  to it and place its items in drawings.
 - Guests on a share link cannot see or change it.
 
 ## Limits
@@ -18,4 +20,5 @@ drawing, Private or Team. Every member sees and edits the same items.
 - One item can be up to 1 MB.
 - The whole library can be up to 10 MB. When it is full, the editor refuses
   new items and says why. Remove items to make room.
-- One member can save up to 60 library changes a minute.
+- One member can save up to 60 library changes a minute, from the editor and
+  MCP together. One MCP import counts as one change.

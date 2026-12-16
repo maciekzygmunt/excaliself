@@ -33,6 +33,7 @@ vi.mock("@/db", async () => {
 
 const { db } = await import("@/db")
 const { changeLibrary, getLibrary } = await import("./server")
+const { importLibrary } = await import("@/features/mcp/library")
 const {
   LIBRARY_CHANGES_PER_MINUTE,
   MAX_LIBRARY_BYTES,
@@ -102,12 +103,24 @@ test("a library already past its cap still loads in full, and removes still save
   expect(await ids(removed)).toEqual(["old-1", "kept"])
 })
 
-test("refuses a member's changes past the per-minute budget", async () => {
+test("refuses a member's changes past the per-minute budget, from the editor or MCP", async () => {
   for (let i = 1; i < LIBRARY_CHANGES_PER_MINUTE; i++)
     expect((await change([], ["none"])).status).toBe(200)
 
   const response = await change([item("late")])
   expect(response.status).toBe(429)
+  // MCP imports spend the same budget.
+  await expect(
+    importLibrary(db, as.userId, {
+      libraryItems: [
+        {
+          elements: [
+            { id: "r", type: "rectangle", x: 0, y: 0, width: 9, height: 9 },
+          ],
+        },
+      ],
+    }),
+  ).rejects.toThrow(/Too many/)
   expect(await ids(await getLibrary())).toEqual(["kept"])
 
   as.userId = "teammate"
