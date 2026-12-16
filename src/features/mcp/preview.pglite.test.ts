@@ -10,6 +10,8 @@ import { createPreviewDb } from "@/db/preview"
 import { drawingFiles, drawings, users } from "@/db/schema"
 import { drawingEdits } from "@/features/drawing-edits/store"
 import { insertDrawing } from "@/features/drawings/create"
+import { insertFolder } from "@/features/folders/create"
+import * as folders from "@/features/folders/list"
 import { createMcpServer, type Member } from "./tools"
 
 vi.mock("@/db", () => ({ db: undefined }))
@@ -180,6 +182,30 @@ test("create_drawing still reports the new drawing when its preview fails", asyn
     expect(await drawingCount()).toBe(before + 1)
   } finally {
     failures.review = false
+  }
+})
+
+test("a failed folder lookup after creation still returns the saved drawing", async () => {
+  const folder = await insertFolder(db, demoAdmin.id, {
+    parentId: null,
+    name: "Tests",
+    space: "private",
+  })
+  const before = await drawingCount()
+  const lookup = vi.spyOn(folders, "listFolders").mockImplementationOnce(() => {
+    throw new Error("lookup failed")
+  })
+  try {
+    const { json } = await tool("create_drawing", {
+      ...tidy,
+      name: "Once",
+      folderId: folder.id,
+    })
+    expect(json.id).toBeTruthy()
+    expect(json.url).toBe(`${origin}/draw/${json.id}`)
+    expect(await drawingCount()).toBe(before + 1)
+  } finally {
+    lookup.mockRestore()
   }
 })
 

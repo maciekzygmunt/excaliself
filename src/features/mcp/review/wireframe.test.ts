@@ -53,3 +53,11 @@ test("an unbroken word can overflow horizontally", () => {
     wireframe(`<p>${"w".repeat(90)}</p>`, 300).contentWidth,
   ).toBeGreaterThan(300)
 })
+
+test("a descendant selector cannot hide unrelated text", () => {
+  expect(
+    texts(
+      "<style>.modal .label { display:none }</style><p class=label>Visible</p>",
+    ).map((p) => p.text),
+  ).toEqual(["Visible"])
+})

@@ -41,6 +41,8 @@ export type ExportOptions = {
   scale: number
   /** The scene area to draw, in place of the elements' bounds and padding. */
   bounds?: Bounds
+  /** Preview screen backgrounds that clip their children like frames. */
+  clipChildren?: ReadonlySet<string>
   /**
    * "svg" embeds the fonts. "png" leaves them out and names them as the
    * rasterizer knows them; it gets the files in `fontFiles`.
@@ -293,7 +295,10 @@ function renderElement(scene: Scene, element: Element): string {
   const transform = `translate(${offsetX} ${offsetY}) rotate(${degree} ${cx} ${cy})`
   const frame = element.frameId ? byId.get(element.frameId) : undefined
   const containingFrame =
-    frame && FRAME_TYPES.has(frame.type) ? frame : undefined
+    frame &&
+    (FRAME_TYPES.has(frame.type) || scene.options.clipChildren?.has(frame.id))
+      ? frame
+      : undefined
   const opacity = ((containingFrame?.opacity ?? 100) * element.opacity) / 10000
   const opacityAttrs =
     opacity !== 1 ? { "stroke-opacity": opacity, "fill-opacity": opacity } : {}
@@ -658,7 +663,7 @@ export async function renderSvg(
     .filter((element) => !element.isDeleted)
     .map(readElement)
     .filter((element) => DRAWN_TYPES.has(element.type))
-  if (elements.length === 0) return null
+  if (elements.length === 0 && !options.bounds) return null
   const byId = new Map(elements.map((element) => [element.id, element]))
 
   const forRender = elements.flatMap((element) =>
@@ -699,7 +704,10 @@ export async function renderSvg(
   scene.offsetY = -area[1] + padding
 
   const frameClips = elements
-    .filter((element) => FRAME_TYPES.has(element.type))
+    .filter(
+      (element) =>
+        FRAME_TYPES.has(element.type) || options.clipChildren?.has(element.id),
+    )
     .map((frame) =>
       tag(
         "clipPath",
@@ -708,8 +716,8 @@ export async function renderSvg(
           transform: `translate(${frame.x + scene.offsetX} ${frame.y + scene.offsetY}) rotate(${(180 * frame.angle) / Math.PI} ${frame.width / 2} ${frame.height / 2})`,
           width: frame.width,
           height: frame.height,
-          rx: FRAME_STYLE.radius,
-          ry: FRAME_STYLE.radius,
+          rx: FRAME_TYPES.has(frame.type) ? FRAME_STYLE.radius : 0,
+          ry: FRAME_TYPES.has(frame.type) ? FRAME_STYLE.radius : 0,
         }),
       ),
     )

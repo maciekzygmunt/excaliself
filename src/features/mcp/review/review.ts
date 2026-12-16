@@ -7,8 +7,10 @@
 import { randomBytes } from "node:crypto"
 import { allowedTags, embedTitle } from "@/features/embeds/html"
 import { readEmbed } from "@/features/embeds/model"
+import { readElement } from "../export/elements"
 import { withGlyphsOnly } from "../export/fonts"
 import { exportImage } from "../export/image"
+import { elementBounds, generateShape, LINEAR_TYPES } from "../export/shape"
 import type { ExportFile } from "../export/svg"
 import { diagnose, type Issue } from "./diagnose"
 import { type Paint, wireframe } from "./wireframe"
@@ -75,32 +77,6 @@ export type Review = {
 const num = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) ? value : 0
 const str = (value: unknown) => (typeof value === "string" ? value : "")
-
-function boxOf(element: Raw): Box {
-  const x = num(element.x)
-  const y = num(element.y)
-  const points = Array.isArray(element.points) ? element.points : []
-  if (points.length) {
-    const xs = points.map((p) => x + num((p as unknown[])[0]))
-    const ys = points.map((p) => y + num((p as unknown[])[1]))
-    const left = Math.min(...xs)
-    const top = Math.min(...ys)
-    return {
-      x: left,
-      y: top,
-      width: Math.max(...xs) - left,
-      height: Math.max(...ys) - top,
-    }
-  }
-  const width = num(element.width)
-  const height = num(element.height)
-  return {
-    x: Math.min(x, x + width),
-    y: Math.min(y, y + height),
-    width: Math.abs(width),
-    height: Math.abs(height),
-  }
-}
 
 const union = (boxes: Box[]): Box | null => {
   if (!boxes.length) return null
@@ -240,17 +216,23 @@ const fileId = () => `preview-${randomBytes(6).toString("hex")}-${nextFile++}`
 /** Stand-in elements for a wireframe's paints, inside the screen's box. */
 function paintElements(
   paints: Paint[],
+  frameId: string,
   box: Box,
   files: Map<string, ExportFile>,
 ): Raw[] {
   const bottom = box.height
-  const common = { angle: 0, roughness: 0, opacity: 100, strokeWidth: 1 }
+  const common = {
+    frameId,
+    angle: 0,
+    roughness: 0,
+    opacity: 100,
+    strokeWidth: 1,
+  }
   return paints.flatMap((paint, index): Raw[] => {
     const id = `${fileId()}-${index}`
     if (paint.y >= bottom || paint.x >= box.width) return []
     if (paint.kind === "text") {
       const lineHeight = paint.fontSize * 1.25
-      if (paint.y + lineHeight > bottom + 2) return []
       return [
         {
           ...common,
@@ -271,7 +253,6 @@ function paintElements(
       ]
     }
     if (paint.kind === "image") {
-      if (paint.y + paint.height > bottom + 2) return []
       const file = fileId()
       const mimeType = paint.dataUrl.slice(5, paint.dataUrl.indexOf(";"))
       files.set(file, { mimeType, dataURL: paint.dataUrl })
@@ -309,11 +290,13 @@ function paintElements(
 
 function drawScreen(html: string, box: Box, files: Map<string, ExportFile>) {
   const frame = wireframe(html, box.width)
+  const id = fileId()
   return {
+    id,
     ...frame,
     elements: [
       {
-        id: fileId(),
+        id,
         type: "rectangle",
         ...box,
         angle: 0,
@@ -326,7 +309,7 @@ function drawScreen(html: string, box: Box, files: Map<string, ExportFile>) {
         roundness: null,
         seed: 1,
       },
-      ...paintElements(frame.paints, box, files),
+      ...paintElements(frame.paints, id, box, files),
     ],
   }
 }
@@ -336,6 +319,22 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
   const { focus, refOf } = input
   const live = input.elements.filter((element) => !element.isDeleted)
   const byId = new Map(live.map((element) => [str(element.id), element]))
+
+  // Use the exporter's rotated bounds for framing and crop filtering.
+  // Only lines and arrows need their generated paths to measure the curves.
+  const boxes = new Map<Raw, Box>()
+  const boxOf = (raw: Raw): Box => {
+    const known = boxes.get(raw)
+    if (known) return known
+    const element = readElement(raw)
+    const shape = LINEAR_TYPES.has(element.type)
+      ? generateShape(element, input.backgroundColor)
+      : []
+    const [x, y, right, bottom] = elementBounds(element, shape)
+    const box = { x, y, width: right - x, height: bottom - y }
+    boxes.set(raw, box)
+    return box
+  }
 
   const labelOf = (element: Raw) => {
     const text = live.find(
@@ -392,7 +391,7 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
     : []
   const changes = union(focusBoxes)
   const view = input.view ?? "auto"
-  let area = all && grow(all, 20)
+  let area = all ? grow(all, 20) : changes && grow(changes, MARGIN)
   if (changes && view !== "all") {
     const around = grow(changes, MARGIN)
     if (view === "changes" || (area && scaleFor(area) < READABLE_SCALE))
@@ -469,9 +468,11 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
   })
   const files = new Map(input.files)
   const drawn: Raw[] = []
+  const clipChildren = new Set<string>()
   const screens: ScreenReport[] = []
   for (const screen of htmlScreens) {
     const result = drawScreen(screen.html, screen.box, files)
+    clipChildren.add(result.id)
     drawn.push(...result.elements)
     if (!screen.relevant) continue
     const id = str(screen.element.id)
@@ -537,8 +538,7 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
     }
   }
 
-  if (!live.length)
-    notes.push("The result is an empty drawing. There is nothing to render.")
+  if (!live.length) notes.push("The result is an empty drawing.")
   if (scale < READABLE_SCALE)
     notes.push(
       `The area is large, so the image is at ${Math.round(scale * 100)}% and small text may be unreadable. Issues are still checked at full size.${focus && view !== "changes" ? ' view "changes" shows only the edit\'s area.' : ""}`,
@@ -558,6 +558,7 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
     shown &&
     (await exportImage(scene, files, {
       format: "png",
+      clipChildren,
       darkMode: false,
       background: true,
       backgroundColor: input.backgroundColor,

@@ -739,9 +739,18 @@ Colors: Excalidraw's palette reads best, e.g. backgrounds "#a5d8ff" (blue), "#b2
         elements,
       })
       listUpdates.notify()
-      const folder = input.folderId
-        ? folderPaths(await listFolders(db, member.id)).get(input.folderId)
-        : undefined
+      // The write has committed. A failed display-path lookup must never
+      // invite the client to retry the creation.
+      let folder: string | undefined
+      if (input.folderId) {
+        try {
+          folder = folderPaths(await listFolders(db, member.id)).get(
+            input.folderId,
+          )
+        } catch {
+          folder = undefined
+        }
+      }
       const result = {
         id: created.id,
         name: input.name,

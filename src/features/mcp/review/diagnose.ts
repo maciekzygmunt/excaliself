@@ -20,8 +20,6 @@ export type Issue = {
   ids: string[]
   /** Scene point at the problem, for finding it in the image. */
   at: [number, number]
-  /** Overlap in pixels, for ranking. */
-  size: number
 }
 
 type Point = readonly [number, number]
@@ -105,22 +103,24 @@ function inside(point: Point, polygon: readonly Point[]): boolean {
 const cross = (o: Point, a: Point, b: Point) =>
   (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 
-function segmentsCross(a: Point, b: Point, c: Point, d: Point) {
-  const d1 = cross(c, d, a)
-  const d2 = cross(c, d, b)
-  const d3 = cross(a, b, c)
-  const d4 = cross(a, b, d)
-  return d1 * d2 < 0 && d3 * d4 < 0
-}
-
-/** Where the segment first enters the polygon, or null when it misses it. */
-function segmentHits(a: Point, b: Point, polygon: readonly Point[]) {
+/** First crossing along the segment, in scene coordinates. */
+function segmentHits(
+  a: Point,
+  b: Point,
+  polygon: readonly Point[],
+): Point | null {
   if (inside(a, polygon)) return a
-  if (inside(b, polygon)) return b
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++)
-    if (segmentsCross(a, b, polygon[j], polygon[i]))
-      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as Point
-  return null
+  let first = Infinity
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const c = polygon[j]
+    const d = polygon[i]
+    const start = cross(c, d, a)
+    const end = cross(c, d, b)
+    if (start * end < 0 && cross(a, b, c) * cross(a, b, d) < 0)
+      first = Math.min(first, start / (start - end))
+  }
+  if (!Number.isFinite(first)) return inside(b, polygon) ? b : null
+  return [a[0] + first * (b[0] - a[0]), a[1] + first * (b[1] - a[1])]
 }
 
 /** Separating axis test; every polygon here is convex. */
@@ -177,10 +177,10 @@ function contains(outer: Item, inner: Item) {
 function overlapKind(a: Item, b: Item): Pick<Issue, "kind" | "ids"> | null {
   if (a.element.containerId === b.element.id) return null
   if (b.element.containerId === a.element.id) return null
-  const screen = SCREENS.has(a.element.type)
-    ? a
-    : SCREENS.has(b.element.type)
-      ? b
+  const screen = SCREENS.has(b.element.type)
+    ? b
+    : SCREENS.has(a.element.type)
+      ? a
       : null
   if (screen) {
     const other = screen === a ? b : a
@@ -279,7 +279,6 @@ export function diagnose(
         kind: "text-overflow",
         ids: [container.id],
         at: center(rectOf(polygonOf(container))),
-        size: Math.max(overWidth, overHeight),
       })
     }
   }
@@ -299,14 +298,12 @@ export function diagnose(
       if (sharesGroup(a, b)) continue
       if (!polygonsOverlap(polygonOf(a.element, 1), polygonOf(b.element, 1)))
         continue
-      const kind = overlapKind(a, b)
+      // Keep paint order even when only the frontmost screen has focus.
+      const kind = ai < bi ? overlapKind(a, b) : overlapKind(b, a)
       if (!kind) continue
       issues.push({
         ...kind,
         at: center(overlap),
-        size: Math.round(
-          Math.min(overlap.x2 - overlap.x1, overlap.y2 - overlap.y1),
-        ),
       })
     }
   }
@@ -374,7 +371,6 @@ export function diagnose(
         kind: "arrow-crosses-shape",
         ids: [arrow.id, shape.id],
         at: [Math.round(hit[0]), Math.round(hit[1])],
-        size: 0,
       })
     }
   }

@@ -113,3 +113,31 @@ test("two shapes in the exact same spot overlap", () => {
   ])
   expect(kinds(elements)).toEqual(["overlap"])
 })
+
+test("the later screen covers the earlier one regardless of focus", () => {
+  const box = { type: "embeddable", x: 0, y: 0, width: 300, height: 200 }
+  const screens = [
+    { ...box, id: "back" },
+    { ...box, id: "front", x: 220 },
+  ]
+  for (const focus of [undefined, new Set(["back"]), new Set(["front"])]) {
+    expect(diagnose(screens, focus)[0].ids).toEqual(["back", "front"])
+  }
+})
+
+test("a long arrow reports the crossing at the obstacle", () => {
+  const [issue] = diagnose([
+    { type: "rectangle", id: "box", x: 100, y: 0, width: 40, height: 100 },
+    {
+      type: "arrow",
+      id: "edge",
+      x: 0,
+      y: 50,
+      points: [
+        [0, 0],
+        [1000, 0],
+      ],
+    },
+  ])
+  expect(issue.at).toEqual([104, 50])
+})

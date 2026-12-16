@@ -116,7 +116,7 @@ type Rule = {
   declarations: [string, string][]
 }
 
-/** Simple selectors only, matched on their last compound part. */
+/** Ignore unsupported selectors rather than applying a scoped rule globally. */
 function parseRules(css: string): Rule[] {
   // Drop comments and nested @-blocks such as @media.
   let flat = css.replace(/\/\*[\s\S]*?\*\//g, "")
@@ -126,13 +126,9 @@ function parseRules(css: string): Rule[] {
   for (const match of flat.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const declarations = parseDeclarations(match[2])
     for (const selector of match[1].split(",")) {
-      const last =
-        selector
-          .trim()
-          .split(/[\s>+~]+/)
-          .pop() ?? ""
-      if (!last || /[:[*@]/.test(last)) continue
-      const parts = last.match(/^([a-z][a-z0-9]*)?((?:[.#][\w-]+)*)$/i)
+      const simple = selector.trim()
+      if (!simple) continue
+      const parts = simple.match(/^([a-z][a-z0-9]*)?((?:[.#][\w-]+)*)$/i)
       if (!parts) continue
       rules.push({
         tag: parts[1]?.toLowerCase(),
