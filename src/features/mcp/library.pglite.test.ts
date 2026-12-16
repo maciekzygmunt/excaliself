@@ -5,9 +5,11 @@ import { eq } from "drizzle-orm"
 import { expect, test, vi } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import { createPreviewDb } from "@/db/preview"
-import { drawings, libraryItems } from "@/db/schema"
+import { drawings, libraryItems, users } from "@/db/schema"
+import { listUpdates } from "@/features/list-updates/hub"
+import { LIBRARY_CHANGED } from "@/features/list-updates/protocol"
 import { listLibraryItems, planLibraryPlacements } from "./library"
-import { createMcpServer } from "./tools"
+import { createMcpServer, type Member } from "./tools"
 
 // No live rooms in this test; don't initialize the app's database singleton.
 vi.mock("@/db", () => ({ db: undefined }))
@@ -90,52 +92,290 @@ test("lists items with their size and places independent copies", async () => {
   ).rejects.toThrow(/at most/)
 }, 30_000)
 
+const origin = "http://localhost"
+
+/** Runs one tool call on a fresh server, as each /api/mcp request does. */
+function client(
+  db: Awaited<ReturnType<typeof createPreviewDb>>,
+  member: Omit<Member, "client"> = demoAdmin,
+) {
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const server = createMcpServer(db, { ...member, client: "test" }, origin)
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      enableJsonResponse: true,
+      sessionIdGenerator: undefined,
+    })
+    await server.connect(transport)
+    try {
+      const response = await transport.handleRequest(
+        new Request(`${origin}/api/mcp`, {
+          method: "POST",
+          headers: {
+            accept: "application/json, text/event-stream",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name, arguments: args },
+          }),
+        }),
+      )
+      const { result } = await response.json()
+      return {
+        isError: result.isError === true,
+        text: result.content[0].text as string,
+      }
+    } finally {
+      await server.close()
+    }
+  }
+  const ok = async (name: string, args: Record<string, unknown>) => {
+    const { isError, text } = await call(name, args)
+    expect(isError, text).toBe(false)
+    return JSON.parse(text)
+  }
+  return { call, ok }
+}
+
+const storedElements = async (
+  db: Awaited<ReturnType<typeof createPreviewDb>>,
+  id: string,
+) => {
+  const [drawing] = await db.select().from(drawings).where(eq(drawings.id, id))
+  return JSON.parse(drawing.data ?? "null").elements as Record<
+    string,
+    unknown
+  >[]
+}
+
 test("create_drawing stores library copies at the given position", async () => {
   const db = await createPreviewDb()
   await db.insert(libraryItems).values(button)
-  const origin = "http://localhost"
-  const server = createMcpServer(db, { ...demoAdmin, client: "test" }, origin)
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    enableJsonResponse: true,
-    sessionIdGenerator: undefined,
+  const { id } = await client(db).ok("create_drawing", {
+    name: "Login",
+    libraryItems: [{ id: "button", x: 90, y: -20 }],
   })
-  await server.connect(transport)
-  try {
-    const response = await transport.handleRequest(
-      new Request(`${origin}/api/mcp`, {
-        method: "POST",
-        headers: {
-          accept: "application/json, text/event-stream",
-          "content-type": "application/json",
+  expect(await storedElements(db, id)).toMatchObject([
+    { type: "rectangle", x: 90, y: -20 },
+    { type: "text", x: 110, y: -10, text: "Sign in" },
+  ])
+  const [drawing] = await db.select().from(drawings).where(eq(drawings.id, id))
+  expect(drawing.searchText).toContain("Sign in")
+}, 30_000)
+
+// A grouped label: a filled box with text, as an agent might build one.
+const label = (id: string, text: string) => ({
+  id,
+  status: "unpublished",
+  created: 1,
+  name: `Label ${text}`,
+  elements: [
+    {
+      id: `${id}-box`,
+      type: "rectangle",
+      x: 100,
+      y: 100,
+      width: 100,
+      height: 30,
+      backgroundColor: "#ffc9c9",
+      groupIds: [`${id}-group`],
+    },
+    {
+      id: `${id}-text`,
+      type: "text",
+      x: 110,
+      y: 105,
+      width: 80,
+      height: 20,
+      text,
+      originalText: text,
+      fontSize: 16,
+      groupIds: [`${id}-group`],
+    },
+  ],
+})
+const libraryFile = (...items: unknown[]) => ({
+  type: "excalidrawlib",
+  version: 2,
+  source: "https://excalidraw.com",
+  libraryItems: items,
+})
+
+test("import_library refuses members outside Team without adding items", async () => {
+  const db = await createPreviewDb()
+  const member = { id: "client", name: "Client", email: "client@example.com" }
+  await db.insert(users).values(member)
+  const result = await client(db, member).call("import_library", {
+    library: libraryFile(label("h1", "H1")),
+  })
+  expect(result.isError).toBe(true)
+  expect(result.text).toContain("only for members of Team")
+  expect(await db.select().from(libraryItems)).toEqual([])
+}, 30_000)
+
+test("import_library adds items members can list and place, and a retry adds nothing", async () => {
+  const db = await createPreviewDb()
+  const notify = vi.spyOn(listUpdates, "notify")
+  const { ok } = client(db)
+  const file = JSON.stringify(libraryFile(label("h1", "H1"), label("h2", "H2")))
+  const imported = await ok("import_library", { library: file })
+  expect(imported).toMatchObject({ added: 2, existing: 0 })
+  expect(imported.items).toEqual([
+    {
+      status: "added",
+      id: "h1",
+      name: "Label H1",
+      elementCount: 2,
+      types: ["rectangle", "text"],
+      sampleText: "H1",
+      size: { width: 100, height: 30 },
+    },
+    expect.objectContaining({ status: "added", id: "h2", sampleText: "H2" }),
+  ])
+  expect(notify).toHaveBeenCalledWith(LIBRARY_CHANGED)
+
+  // Listed newest first, in the file's order, like an editor import.
+  const { items } = await ok("list_library_items", {})
+  expect(items).toEqual(
+    imported.items.map(({ status: _, ...item }: { status: string }) => item),
+  )
+
+  const { id } = await ok("create_drawing", {
+    name: "Board",
+    libraryItems: [{ id: "h1", x: 0, y: 0 }],
+  })
+  const [box, text] = await storedElements(db, id)
+  expect(box).toMatchObject({ type: "rectangle", backgroundColor: "#ffc9c9" })
+  expect(text).toMatchObject({ type: "text", x: 10, y: 5, text: "H1" })
+  expect(text.groupIds).toEqual(box.groupIds)
+
+  // A retry (here as an object) returns the same ids and writes nothing.
+  notify.mockClear()
+  const retried = await ok("import_library", {
+    library: libraryFile(label("h1", "H1"), label("h2", "H2")),
+  })
+  expect(retried).toMatchObject({ added: 0, existing: 2 })
+  expect(retried.items.map(({ id }: { id: string }) => id)).toEqual([
+    "h1",
+    "h2",
+  ])
+  expect(notify).not.toHaveBeenCalled()
+  expect(await db.select().from(libraryItems)).toHaveLength(2)
+  notify.mockRestore()
+}, 30_000)
+
+test("import_library keeps an existing item whose id the file reuses, and a retry finds the copy", async () => {
+  const db = await createPreviewDb()
+  await db.insert(libraryItems).values(button)
+  const { ok } = client(db)
+  const file = libraryFile({ ...label("x", "New"), id: "button" })
+  const first = await ok("import_library", { library: file })
+  const [added] = first.items
+  expect(added).toMatchObject({ status: "added", sampleText: "New" })
+  expect(added.id).not.toBe("button")
+
+  const second = await ok("import_library", { library: file })
+  expect(second.items).toEqual([{ ...added, status: "existing" }])
+
+  // Items without ids, as version 1 files store them, are retry-safe too.
+  const v1 = {
+    type: "excalidrawlib",
+    version: 1,
+    library: [
+      [
+        {
+          id: "stroke",
+          type: "draw",
+          x: 0,
+          y: 0,
+          points: [
+            [0, 0],
+            [10, 20],
+            [20, 0],
+          ],
         },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "tools/call",
-          params: {
-            name: "create_drawing",
-            arguments: {
-              name: "Login",
-              libraryItems: [{ id: "button", x: 90, y: -20 }],
-            },
-          },
-        }),
-      }),
-    )
-    const { result } = await response.json()
-    expect(result.isError, result.content[0].text).not.toBe(true)
-    const { id } = JSON.parse(result.content[0].text)
-    const [drawing] = await db
-      .select()
-      .from(drawings)
-      .where(eq(drawings.id, id))
-    const { elements } = JSON.parse(drawing.data ?? "null")
-    expect(elements).toMatchObject([
-      { type: "rectangle", x: 90, y: -20 },
-      { type: "text", x: 110, y: -10, text: "Sign in" },
-    ])
-    expect(drawing.searchText).toContain("Sign in")
-  } finally {
-    await server.close()
+      ],
+    ],
   }
+  const once = await ok("import_library", { library: v1 })
+  expect(once.items[0].types).toEqual(["line"])
+  const twice = await ok("import_library", { library: v1 })
+  expect(twice.items[0]).toEqual({ ...once.items[0], status: "existing" })
+
+  const [kept] = await db
+    .select()
+    .from(libraryItems)
+    .where(eq(libraryItems.id, "button"))
+  expect(kept.item).toEqual(button.item)
+  expect(await db.select().from(libraryItems)).toHaveLength(3)
+
+  // Identical art under a different file id is a separate item.
+  const other = await ok("import_library", {
+    library: libraryFile({ ...label("x", "New"), id: "other" }),
+  })
+  expect(other.items[0]).toMatchObject({ status: "added", id: "other" })
+
+  // A retry still finds the copy after a teammate removes the original.
+  await db.delete(libraryItems).where(eq(libraryItems.id, "button"))
+  const retry = await ok("import_library", { library: file })
+  expect(retry.items).toEqual(second.items)
+}, 30_000)
+
+test("import_library adds nothing when any item can't be imported, and names each one", async () => {
+  const db = await createPreviewDb()
+  const { call } = client(db)
+  const failed = await call("import_library", {
+    library: libraryFile(
+      label("fine", "Fine"),
+      { ...photo.item, name: "Photo" },
+      { id: "bad", elements: [{ id: "e", type: "rectangle" }] },
+      {
+        ...label("logo", "Logo"),
+        elements: [...label("logo", "Logo").elements, photo.item.elements[0]],
+      },
+      {
+        name: "Old box",
+        elements: [{ ...button.item.elements[0], boundElementIds: "old" }],
+      },
+    ),
+  })
+  expect(failed.isError).toBe(true)
+  expect(failed.text).toMatch(/Nothing was added/)
+  expect(failed.text).toContain(
+    'image elements, which library items can\'t hold: libraryItems[1] "Photo", libraryItems[3] "Label Logo".',
+  )
+  expect(failed.text).toMatch(/libraryItems\[2\]: Invalid library item/)
+  expect(failed.text).toMatch(/Old box.*boundElementIds/)
+
+  const badFont = await call("import_library", {
+    library: libraryFile(label("fine", "Fine"), {
+      name: "Bad font",
+      elements: [{ ...label("bad", "Bad").elements[1], font: 16 }],
+    }),
+  })
+  expect(badFont.isError).toBe(true)
+  expect(badFont.text).toMatch(/Bad font.*elements\[0\]\.font/)
+
+  const oversized = await call("import_library", {
+    library: JSON.stringify(
+      libraryFile(label("fine", "Fine"), {
+        name: "Too many shapes",
+        elements: Array.from({ length: 501 }, (_, i) => ({
+          ...label("shape", "").elements[0],
+          id: String(i),
+        })),
+      }),
+    ),
+  })
+  expect(oversized.isError).toBe(true)
+  expect(oversized.text).toMatch(/Too many shapes.*500/)
+
+  const invalid = await call("import_library", { library: "{not json" })
+  expect(invalid).toEqual({
+    isError: true,
+    text: "The library is not valid JSON.",
+  })
+  expect(await db.select().from(libraryItems)).toHaveLength(0)
 }, 30_000)

@@ -198,6 +198,8 @@ The tools:
   optionally in a folder, from simple shapes and arrows or a Mermaid flowchart.
 - `list_library_items` lists the items in the Team library. Pass their IDs
   and positions to `create_drawing` or `edit_drawing` to place copies.
+- `import_library` adds the items of a `.excalidrawlib` file to the Team
+  library, where every Team member sees them, and returns their IDs.
 - `edit_drawing` proposes a change to a drawing: shapes, text, and arrows to
   add, change, or remove. Nothing changes until you click **Apply** on the
   drawing. `get_drawing_edit` tells the client whether you applied it.
@@ -210,10 +212,10 @@ The tools:
   them out again.
 
 A token or a connected app acts as you: it sees what you see, and it can
-trash what you can trash. It can create drawings and folders, and move
-drawings between folders. It cannot change what is in a drawing until you
-click **Apply**, and it cannot delete anything for good: trashed items stay
-in Trash for 30 days.
+trash what you can trash. It can create drawings and folders, add items to
+the Team library, and move drawings between folders. It cannot change what is
+in a drawing until you click **Apply**, and it cannot delete anything for
+good: trashed items stay in Trash for 30 days.
 Revoke a token or disconnect an app under Settings at any time. When an admin
 deletes a member, that member's tokens and apps stop working.
 
