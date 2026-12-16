@@ -317,7 +317,11 @@ function drawScreen(html: string, box: Box, files: Map<string, ExportFile>) {
 /** Reviews a scene. Writes nothing. */
 export async function reviewScene(input: ReviewInput): Promise<Review> {
   const { focus, refOf } = input
-  const live = input.elements.filter((element) => !element.isDeleted)
+  // An imported stroke without points has no bounds, even when removed.
+  const visible = (element: Raw) =>
+    !element.isDeleted &&
+    (element.type !== "freedraw" || readElement(element).points.length > 0)
+  const live = input.elements.filter(visible)
   const byId = new Map(live.map((element) => [str(element.id), element]))
 
   // Use the exporter's rotated bounds for framing and crop filtering.
@@ -385,7 +389,7 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
         ...live.filter((element) => focus.has(ownerOf(str(element.id)))),
         ...[...focus].flatMap((id) => {
           const gone = byId.has(id) ? undefined : input.before?.get(id)
-          return gone ? [gone] : []
+          return gone && visible(gone) ? [gone] : []
         }),
       ].map(boxOf)
     : []
@@ -467,13 +471,13 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
     return [{ element, html: embed.html, box, links: embed.links, relevant }]
   })
   const files = new Map(input.files)
-  const drawn: Raw[] = []
-  const clipChildren = new Set<string>()
+  const wireframes = new Map<Raw, Raw[]>()
+  const wireframeIds = new Set<string>()
   const screens: ScreenReport[] = []
   for (const screen of htmlScreens) {
     const result = drawScreen(screen.html, screen.box, files)
-    clipChildren.add(result.id)
-    drawn.push(...result.elements)
+    wireframeIds.add(result.id)
+    wireframes.set(screen.element, result.elements)
     if (!screen.relevant) continue
     const id = str(screen.element.id)
     const overX = result.contentWidth - screen.box.width
@@ -544,21 +548,18 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
       `The area is large, so the image is at ${Math.round(scale * 100)}% and small text may be unreadable. Issues are still checked at full size.${focus && view !== "changes" ? ' view "changes" shows only the edit\'s area.' : ""}`,
     )
 
-  const replaced = new Set(htmlScreens.map((screen) => screen.element))
-  // Only what can show in the area, so a crop of a large drawing is cheap.
+  // Replace HTML in place to keep its stacking order among website embeds.
   const near = shown && grow(shown, 50)
-  const scene = [
-    ...live.filter(
-      (element) =>
-        !replaced.has(element) && (!near || meets(boxOf(element), near)),
-    ),
-    ...drawn,
-  ]
+  const scene = live.flatMap((element) =>
+    near && !meets(boxOf(element), near)
+      ? []
+      : (wireframes.get(element) ?? [element]),
+  )
   const image =
     shown &&
     (await exportImage(scene, files, {
       format: "png",
-      clipChildren,
+      wireframeIds,
       darkMode: false,
       background: true,
       backgroundColor: input.backgroundColor,

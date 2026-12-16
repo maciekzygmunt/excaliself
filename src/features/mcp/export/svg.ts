@@ -41,8 +41,8 @@ export type ExportOptions = {
   scale: number
   /** The scene area to draw, in place of the elements' bounds and padding. */
   bounds?: Bounds
-  /** Preview screen backgrounds that clip their children like frames. */
-  clipChildren?: ReadonlySet<string>
+  /** Preview backgrounds that clip their children and draw with the embeds. */
+  wireframeIds?: ReadonlySet<string>
   /**
    * "svg" embeds the fonts. "png" leaves them out and names them as the
    * rasterizer knows them; it gets the files in `fontFiles`.
@@ -296,7 +296,7 @@ function renderElement(scene: Scene, element: Element): string {
   const frame = element.frameId ? byId.get(element.frameId) : undefined
   const containingFrame =
     frame &&
-    (FRAME_TYPES.has(frame.type) || scene.options.clipChildren?.has(frame.id))
+    (FRAME_TYPES.has(frame.type) || scene.options.wireframeIds?.has(frame.id))
       ? frame
       : undefined
   const opacity = ((containingFrame?.opacity ?? 100) * element.opacity) / 10000
@@ -706,7 +706,7 @@ export async function renderSvg(
   const frameClips = elements
     .filter(
       (element) =>
-        FRAME_TYPES.has(element.type) || options.clipChildren?.has(element.id),
+        FRAME_TYPES.has(element.type) || options.wireframeIds?.has(element.id),
     )
     .map((frame) =>
       tag(
@@ -723,12 +723,19 @@ export async function renderSvg(
     )
 
   // Bound text draws right after its container; embeds draw on top.
-  const order = [
-    ...forRender.filter((element) => !IFRAME_TYPES.has(element.type)),
-    ...forRender.filter((element) => IFRAME_TYPES.has(element.type)),
-  ]
+  const order: Element[] = []
+  const embeds: Element[] = []
+  for (const element of forRender) {
+    if (
+      IFRAME_TYPES.has(element.type) ||
+      options.wireframeIds?.has(element.id) ||
+      (element.frameId && options.wireframeIds?.has(element.frameId))
+    )
+      embeds.push(element)
+    else order.push(element)
+  }
   const body: string[] = []
-  for (const element of order) {
+  for (const element of order.concat(embeds)) {
     if (
       element.type === "text" &&
       element.containerId &&
