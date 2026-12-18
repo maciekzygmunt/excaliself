@@ -149,8 +149,13 @@ client still works, but you can't open the app.
 
 ## Tools
 
+- `list_spaces` lists the spaces you can use: your private space and every
+  [shared space](/docs/team-space/) you are in, empty ones included. An admin
+  sees every shared space. Wherever a tool takes a space, the client can pass
+  its ID or its name, such as `team` or `Design`. If two shared spaces have
+  the same name, the tool refuses the name and asks for the ID.
 - `list_drawings`, `search_drawings`, and `list_folders` find drawings, with
-  their space and folder.
+  their space and folder. Each can show one space only.
 - `read_drawing` describes a drawing: its shapes, text, and what the arrows
   connect. It includes HTML screen titles, element IDs and the first five
   button destinations on each screen. Pass
