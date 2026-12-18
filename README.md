@@ -187,6 +187,10 @@ under **Access tokens** on the same page, and send the header
 
 The tools:
 
+- `list_spaces` lists the spaces you can use, empty ones included: your
+  private space, Team, and every other shared space you are in. A tool that
+  takes a space accepts its ID or its name, as long as no other space has
+  that name. `private` and `team` are reserved IDs.
 - `list_drawings`, `search_drawings`, and `list_folders` find drawings, with
   their space and folder.
 - `read_drawing` describes a drawing: its shapes, text, and what the arrows
@@ -194,8 +198,9 @@ The tools:
 - `export_drawing` exports a drawing as a PNG or SVG image, for example for
   your documentation. An SVG contains the drawing's fonts. `export_scene`
   exports it as an `.excalidraw` file.
-- `create_drawing` makes a new drawing in your private space or in Team,
-  optionally in a folder, from simple shapes and arrows or a Mermaid flowchart.
+- `create_drawing` makes a new drawing in your private space or in a shared
+  space, optionally in a folder, from simple shapes and arrows or a Mermaid
+  flowchart.
 - `list_library_items` lists the items in the Team library. Pass their IDs
   and positions to `create_drawing` or `edit_drawing` to place copies.
 - `import_library` adds the items of a `.excalidrawlib` file to the Team
@@ -203,18 +208,22 @@ The tools:
 - `edit_drawing` proposes a change to a drawing: shapes, text, and arrows to
   add, change, or remove. Nothing changes until you click **Apply** on the
   drawing. `get_drawing_edit` tells the client whether you applied it.
-- `create_folder` makes a folder in your private space or in Team, optionally
-  inside another folder.
-- `move_drawing` moves a drawing into a folder, or to the top of its space. A
-  drawing cannot move between your private space and Team.
+- `create_folder` makes a folder in your private space or in a shared space,
+  optionally inside another folder.
+- `move_drawing` moves a drawing into a folder, or to the top of its space.
+  `move_drawing` and `move_folder` also move a drawing, or a folder with
+  everything in it, to another shared space. The client first tells you who
+  loses and gains access and asks you to confirm. Nothing moves into or out of
+  your private space over MCP.
 - `trash_drawing` and `trash_folder` move a drawing, or a folder with
   everything in it, to the trash. `restore_drawing` and `restore_folder` take
   them out again.
 
 A token or a connected app acts as you: it sees what you see, and it can
 trash what you can trash. It can create drawings and folders, add items to
-the Team library, and move drawings between folders. It cannot change what is
-in a drawing until you click **Apply**, and it cannot delete anything for
+the Team library, and move drawings between folders, or between shared
+spaces once you confirm. It cannot change what is in a drawing until you
+click **Apply**, and it cannot delete anything for
 good: trashed items stay in Trash for 30 days.
 Revoke a token or disconnect an app under Settings at any time. When an admin
 deletes a member, that member's tokens and apps stop working.

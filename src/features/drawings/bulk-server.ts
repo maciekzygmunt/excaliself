@@ -6,10 +6,10 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { db } from "@/db"
+import { PRIVATE_SPACE } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
-import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
-import { moveRoomToSpace } from "@/features/collab/room-session"
-import { moveDrawingsToSpace as moveDrawingsToSpaceEngine } from "@/features/spaces/move-to-space"
+import { endTrashedRooms } from "@/features/collab/room-registry"
+import { moveDrawingsToSpaceLive } from "@/features/spaces/move-live"
 import { restoreDrawingUnits } from "@/features/trash/restore"
 import { authMiddleware } from "@/middleware/auth"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
@@ -60,18 +60,25 @@ export const restoreDrawings = createServerFn({ method: "POST" })
     restoreDrawingUnits(db, context.session.user.id, data),
   )
 
-/** Private → a shared space's root. The grid has no open canvas to flush. */
+/**
+ * Drawings all in `sourceSpace` (Private or a shared space) → another shared
+ * space's root. The grid has no open canvas to flush.
+ */
 export const moveDrawingsToSpace = createServerFn({ method: "POST" })
   .middleware([authMiddleware, listsChangedMiddleware])
-  .validator(z.object({ ids, space: z.string() }))
-  .handler(async ({ data, context }) => {
-    await moveDrawingsToSpaceEngine(
+  .validator(
+    z.object({
+      ids,
+      space: z.string(),
+      sourceSpace: z.string().default(PRIVATE_SPACE),
+    }),
+  )
+  .handler(({ data, context }) =>
+    moveDrawingsToSpaceLive(
       db,
       context.session.user.id,
       data.ids,
       data.space,
-    )
-    await Promise.all(
-      data.ids.map((id) => moveRoomToSpace(rooms, id, data.space)),
-    )
-  })
+      data.sourceSpace,
+    ),
+  )

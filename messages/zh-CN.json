@@ -457,6 +457,26 @@
     }
   ],
   "gallery_selection_team_description": "{space} 的所有成员都可以查看和编辑它们。你无法将它们移回“私人”。",
+  "gallery_selection_between_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=*": "将 {count} 个绘图从 {source} 移到 {space}？"
+      }
+    }
+  ],
+  "gallery_selection_between_pick_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=*": "将 {count} 个绘图从 {source} 移到哪个空间？"
+      }
+    }
+  ],
+  "gallery_selection_between_description": "{source} 中不属于 {space} 的成员将失去对它们的访问权限，{space} 的所有成员都能查看和编辑它们。评论会一起移动，访客链接仍然有效。",
+  "gallery_selection_between_pick_description": "{source} 中不属于所选空间的成员将失去对它们的访问权限，所选空间的成员都能查看和编辑它们。评论会一起移动，访客链接仍然有效。",
   "gallery_selection_move_to_folder": "移到文件夹",
   "gallery_selection_no_folder": "无文件夹",
   "trash_moved": "已移到回收站",
@@ -574,6 +594,11 @@
   "move_confirm_unpicked": "移动",
   "move_to_space": "移到 {space}",
   "move_to_a_space": "移到空间",
+  "move_between_title": "将“{name}”从 {source} 移到 {space}？",
+  "move_between_pick_title": "将“{name}”从 {source} 移到哪个空间？",
+  "move_between_description": "{source} 中不属于 {space} 的成员将失去访问权限，{space} 的所有成员都能查看和编辑。评论会一起移动，访客链接仍然有效。",
+  "move_between_description_contents": "{source} 中不属于 {space} 的成员将失去访问权限，{space} 的所有成员都能查看和编辑。评论会一起移动，访客链接仍然有效。其中的 {contents}也会一起移动。",
+  "move_between_pick_description": "{source} 中不属于所选空间的成员将失去访问权限，所选空间的成员都能查看和编辑。评论会一起移动，访客链接仍然有效。",
   "share_title": "分享绘图",
   "share_audience_members_label": "此实例的成员",
   "share_audience_members_hint": "访问者需登录后才能打开。",

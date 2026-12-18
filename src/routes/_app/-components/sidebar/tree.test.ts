@@ -36,6 +36,16 @@ test("a Team item never comes back to Private", () => {
   }
 })
 
+test("a shared item can go to another shared space", () => {
+  const item = { type: "folder", id: "x", space: "team" } as const
+  expect(canDrop(item, { type: "root", space: "design" }, foldersById)).toBe(
+    true,
+  )
+  expect(
+    canDrop(item, { type: "folder", id: "a", space: "design" }, foldersById),
+  ).toBe(true)
+})
+
 test("a folder can't go into itself or its own subtree", () => {
   const item = { type: "folder", id: "a", space: "team" } as const
   const into = (id: string) =>

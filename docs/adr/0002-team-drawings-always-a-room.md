@@ -17,4 +17,10 @@ We chose this over "Team Drawings are solo until two members meet" because a Han
 
 ## Amendment: every Shared space
 
-Admins can now make Shared spaces besides Team. This decision covers them all: every Drawing in a Shared space is always a Room, and moves go one way, from Private into a Shared space the member is in. There are no moves between Shared spaces. A Room caches its Space, and each seat caches its member's Spaces at join time, so the Live badge and evictions need no db read. Taking a member out of a Space, or moving a Room into a Space a seated member is not in, closes that member's seats so they rejoin and are checked again.
+Admins can now make Shared spaces besides Team. This decision covers them all: every Drawing in a Shared space is always a Room, and moves go one way, from Private into a Shared space the member is in. There were no moves between Shared spaces (see the next amendment). A Room caches its Space, and each seat caches its member's Spaces at join time, so the Live badge and evictions need no db read. Taking a member out of a Space, or moving a Room into a Space a seated member is not in, closes that member's seats so they rejoin and are checked again.
+
+## Amendment: moves between Shared spaces
+
+A member of two Shared spaces (admins are in all of them) can move a Drawing or folder from one to the other, after a confirm that names both spaces. A folder takes its whole subtree, trashed rows included. Nothing ever moves into Private, so the one-way rule still holds for Private: shared work never goes back to a solo writer.
+
+The Drawing keeps its id, Creator, Comment threads, Scene images, and guest link, and stays a Room the whole time. Its open Room takes the new Space, and seats whose member is not in it close and rejoin, so they are checked again; guests stay. The move names the Space it was confirmed from, and the transaction checks the row is still there, so a confirm made against a stale list fails rather than moving the item from somewhere else. MCP clients move between Shared spaces by the same rule, after their member confirms.

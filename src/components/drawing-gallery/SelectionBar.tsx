@@ -12,9 +12,11 @@ import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import { SpaceChoice } from "@/components/space-choice"
 import {
+  moveTargets,
   sharedSpaceName,
   useMoveLabel,
   useSharedSpaces,
+  useSpaceInfo,
 } from "@/components/space-label"
 import {
   AlertDialog,
@@ -43,7 +45,7 @@ import { exportDrawings } from "@/features/drawings/export"
 import type { Drawing } from "@/features/drawings/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { folderPaths } from "@/features/folders/subtree"
-import { PRIVATE_SPACE } from "@/features/spaces/space-ids"
+import { isSharedSpace } from "@/features/spaces/space-ids"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 
@@ -70,18 +72,26 @@ export function SelectionBar({
   const space = selected.every((d) => d.space === selected[0]?.space)
     ? selected[0]?.space
     : undefined
+  // Only one space's drawings move together, to any other shared space.
   const sharedSpaces = useSharedSpaces()
-  const moveLabel = useMoveLabel()
+  const targets = space ? moveTargets(sharedSpaces, space) : []
+  const moveLabel = useMoveLabel(space)
+  const spaceInfo = useSpaceInfo()
 
   const star = useBulkStar()
   const moveToFolder = useBulkMoveToFolder()
   const moveToSpace = useBulkMoveToSpace()
   const trash = useBulkTrash()
   const [confirmMove, setConfirmMove] = useState(false)
-  // The target; the dialog asks when there is more than one shared space.
+  // The selection as the confirm opened: a refresh must not shrink the move.
+  const [moving, setMoving] = useState<{
+    ids: string[]
+    space: Drawing["space"]
+  } | null>(null)
+  const movingTargets = moving ? moveTargets(sharedSpaces, moving.space) : []
+  // The target; the dialog asks when there is more than one.
   const [moveTarget, setMoveTarget] = useState<string | null>(null)
-  const target = sharedSpaces.find((shared) => shared.id === moveTarget)
-  const targetName = target ? sharedSpaceName(target) : ""
+  const target = movingTargets.find((shared) => shared.id === moveTarget)
   const [exporting, setExporting] = useState(false)
 
   const allStarred = selected.every((d) => d.starred)
@@ -172,13 +182,12 @@ export function SelectionBar({
             />
           )}
 
-          {sharedSpaces.length > 0 && space === PRIVATE_SPACE && (
+          {space && moveLabel && (
             <BarButton
               label={moveLabel}
               onClick={() => {
-                setMoveTarget(
-                  sharedSpaces.length === 1 ? sharedSpaces[0].id : null,
-                )
+                setMoving({ ids, space })
+                setMoveTarget(targets.length === 1 ? targets[0].id : null)
                 setConfirmMove(true)
               }}
             >
@@ -205,54 +214,90 @@ export function SelectionBar({
             <Trash2 />
           </BarButton>
 
-          <AlertDialog open={confirmMove} onOpenChange={setConfirmMove}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  {target
-                    ? m.gallery_selection_team_title({
-                        count,
-                        space: targetName,
-                      })
-                    : m.gallery_selection_pick_title({ count })}
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  {target
-                    ? m.gallery_selection_team_description({
-                        space: targetName,
-                      })
-                    : m.move_pick_description()}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              {sharedSpaces.length > 1 && (
-                <SpaceChoice
-                  spaces={sharedSpaces}
-                  value={moveTarget}
-                  onChange={setMoveTarget}
+          {moving && (
+            <AlertDialog open={confirmMove} onOpenChange={setConfirmMove}>
+              <AlertDialogContent>
+                <MoveConfirmText
+                  count={moving.ids.length}
+                  // Shared → shared names the source, to say who loses access.
+                  source={
+                    isSharedSpace(moving.space)
+                      ? spaceInfo(moving.space).label
+                      : null
+                  }
+                  space={target ? sharedSpaceName(target) : null}
                 />
-              )}
-              <AlertDialogFooter>
-                <AlertDialogCancel>{m.gallery_cancel()}</AlertDialogCancel>
-                <Button
-                  variant="primary"
-                  disabled={!target}
-                  onClick={() => {
-                    if (!target) return
-                    moveToSpace.mutate({ data: { ids, space: target.id } })
-                    setConfirmMove(false)
-                    onClear()
-                  }}
-                >
-                  {target
-                    ? m.move_confirm({ space: targetName })
-                    : m.move_confirm_unpicked()}
-                </Button>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+                {movingTargets.length > 1 && (
+                  <SpaceChoice
+                    spaces={movingTargets}
+                    value={moveTarget}
+                    onChange={setMoveTarget}
+                  />
+                )}
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{m.gallery_cancel()}</AlertDialogCancel>
+                  <Button
+                    variant="primary"
+                    disabled={!target}
+                    onClick={() => {
+                      if (!target) return
+                      moveToSpace.mutate({
+                        data: {
+                          ids: moving.ids,
+                          space: target.id,
+                          sourceSpace: moving.space,
+                        },
+                      })
+                      setConfirmMove(false)
+                      onClear()
+                    }}
+                  >
+                    {target
+                      ? m.move_confirm({ space: sharedSpaceName(target) })
+                      : m.move_confirm_unpicked()}
+                  </Button>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
         </div>
       </div>
     </>
+  )
+}
+
+// The move confirm's title and words. `space` is null until one is picked.
+function MoveConfirmText({
+  count,
+  source,
+  space,
+}: {
+  count: number
+  source: string | null
+  space: string | null
+}) {
+  let title: string
+  let description: string
+  if (source === null) {
+    title = space
+      ? m.gallery_selection_team_title({ count, space })
+      : m.gallery_selection_pick_title({ count })
+    description = space
+      ? m.gallery_selection_team_description({ space })
+      : m.move_pick_description()
+  } else {
+    title = space
+      ? m.gallery_selection_between_title({ count, source, space })
+      : m.gallery_selection_between_pick_title({ count, source })
+    description = space
+      ? m.gallery_selection_between_description({ source, space })
+      : m.gallery_selection_between_pick_description({ source })
+  }
+  return (
+    <AlertDialogHeader>
+      <AlertDialogTitle>{title}</AlertDialogTitle>
+      <AlertDialogDescription>{description}</AlertDialogDescription>
+    </AlertDialogHeader>
   )
 }
 

@@ -12,7 +12,9 @@ can be up to 1,000 characters.
 
 Each drawing card has a **⋯** menu, like each row in the sidebar. Use it to
 **Star** or **Unstar**, **Rename**, **Duplicate**, **Export .excalidraw**,
-**Move to Team**, or **Move to trash**.
+move it to another space, or **Move to trash**. The move item names the space,
+such as **Move to Team**, or reads **Move to space** when you can pick from
+more than one.
 
 **Duplicate** makes a copy of the drawing, with its images, in the same folder
 and space. The copy is named like the drawing, with " (copy)" at the end. It
@@ -74,7 +76,11 @@ The bar under the grid can do these actions on all selected drawings:
 - **Star** or **Unstar**.
 - **Move to folder**: a folder in the same space. This action is only there
   when all selected drawings are in one space.
-- **Move to Team**: only for Private drawings. They go to the top of Team.
+- **Move to Team** (or the name of another space, or **Move to space**):
+  private drawings move to a shared space, and drawings in a shared space move
+  to another shared space you are in. They go to the top of that space. This
+  action is only there when all selected drawings are in one space. See
+  [shared spaces](/docs/team-space/#move-work-between-shared-spaces).
 - **Export**: one drawing downloads as an `.excalidraw` file. Two or more
   download as a `.zip` of `.excalidraw` files. Images are in the files.
 - **Move to trash**, with one **Undo** for all of them.

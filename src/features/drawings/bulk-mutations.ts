@@ -110,7 +110,7 @@ export function useBulkTrash() {
   }
 }
 
-/** Private → a shared space's root, after the confirm. */
+/** One space's drawings → another shared space's root, after the confirm. */
 export function useBulkMoveToSpace() {
   const queryClient = useQueryClient()
   const queryKey = drawingsQueryOptions().queryKey

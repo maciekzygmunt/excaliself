@@ -42,7 +42,7 @@ import {
   drawingSceneQueryOptions,
 } from "@/features/drawings/queries"
 import type { Folder } from "@/features/folders/queries"
-import type { MoveItem } from "@/features/spaces/move-to-space"
+import type { MoveSource } from "@/features/spaces/mutations"
 import { isSharedSpace } from "@/features/spaces/space-ids"
 import { useDelayedVisible } from "@/hooks/use-delayed-visible"
 import { formatAgo } from "@/lib/relative-time"
@@ -116,9 +116,9 @@ export function DrawingGallery({
    * identical everywhere — pages wire `useTrashDrawing`, which removes the
    * card optimistically and shows the undo toast itself. No confirm dialog. */
   onTrash: (drawing: Drawing) => void
-  /** Card overflow action "Move to Team" on private cards — pages pass
-   * `requestMoveToSpace`, which is null without shared spaces. */
-  onMoveToSpace?: ((item: MoveItem, name: string) => void) | null
+  /** Card overflow action "Move to Team" (or another shared space) — pages
+   * pass `requestMoveToSpace`, which is null without shared spaces. */
+  onMoveToSpace?: ((item: MoveSource, name: string) => void) | null
   /** Cards get select boxes and the grid a bulk action bar. */
   selectable?: boolean
   /** Rendered when loading settles on zero drawings. */
@@ -237,7 +237,7 @@ function DrawingCard({
   folder?: Folder
   spaceLabel: boolean
   onTrash: () => void
-  onMoveToSpace?: ((item: MoveItem, name: string) => void) | null
+  onMoveToSpace?: ((item: MoveSource, name: string) => void) | null
   selection?: {
     checked: boolean
     selecting: boolean
@@ -246,6 +246,7 @@ function DrawingCard({
 }) {
   // Per card so a poll result re-renders only the changed card.
   const live = useLiveDrawing(drawing.id)
+  const moveLabel = useMoveLabel(drawing.space)
 
   return (
     <div
@@ -325,13 +326,16 @@ function DrawingCard({
         <CardActions
           drawing={drawing}
           onTrash={onTrash}
-          onMoveToSpace={
-            onMoveToSpace && !isSharedSpace(drawing.space)
-              ? () =>
-                  onMoveToSpace(
-                    { type: "drawing", id: drawing.id },
-                    drawing.name,
-                  )
+          moveToSpace={
+            onMoveToSpace && moveLabel
+              ? {
+                  label: moveLabel,
+                  onSelect: () =>
+                    onMoveToSpace(
+                      { type: "drawing", id: drawing.id, space: drawing.space },
+                      drawing.name,
+                    ),
+                }
               : undefined
           }
         />
@@ -383,14 +387,14 @@ function CreatorAvatar({ creator }: { creator: Drawing["creator"] }) {
 function CardActions({
   drawing,
   onTrash,
-  onMoveToSpace,
+  moveToSpace,
 }: {
   drawing: Drawing
   onTrash: () => void
-  onMoveToSpace?: () => void
+  /** Hidden when the drawing has no other shared space to go to. */
+  moveToSpace?: { label: string; onSelect: () => void }
 }) {
   const name = drawing.name
-  const moveLabel = useMoveLabel()
   const starMutation = useToggleStarDrawing()
   const duplicateMutation = useDuplicateDrawing()
   const [renameOpen, setRenameOpen] = useState(false)
@@ -441,12 +445,12 @@ function CardActions({
             <Download className="mr-2 h-4 w-4" />
             {m.drawings_action_export()}
           </DropdownMenuItem>
-          {onMoveToSpace && (
+          {moveToSpace && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={onMoveToSpace}>
+              <DropdownMenuItem onClick={moveToSpace.onSelect}>
                 <Users className="mr-2 h-4 w-4" />
-                {moveLabel}
+                {moveToSpace.label}
               </DropdownMenuItem>
             </>
           )}

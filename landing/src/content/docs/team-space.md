@@ -50,8 +50,23 @@ Use **Move to Team** on a private drawing or folder in the sidebar, or in the
 the item is **Move to space**, and you pick the space. All members of that
 space can then see and edit it. A folder moves with everything in it.
 
-The move is one-way: you cannot move an item back to Private, or from one
-shared space to another.
+You cannot move an item back to Private.
+
+## Move work between shared spaces
+
+If you are in two shared spaces, you can move a drawing or folder from one to
+the other. Admins are in every space, so they can move anything. Pick the other
+space in the move dialog, then confirm: everyone in the new space can then see
+and edit the item, and members of the old space who are not in the new one
+lose it at once, also in a drawing they have open. A folder moves with
+everything in it, including what is in its trash.
+
+The drawing keeps its address, comments, images and guest link. If someone
+moved the item to another space while your dialog was open, the move fails and
+nothing moves; open the dialog again.
+
+An [AI client](/docs/mcp/) can move drawings and folders between shared spaces
+too, by the same rule, after you confirm the move.
 
 ## Editing in a shared space
 

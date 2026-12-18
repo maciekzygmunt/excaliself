@@ -9,7 +9,6 @@ import {
   Trash2,
   Users,
 } from "lucide-react"
-import { useMoveLabel } from "@/components/space-label"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,8 +32,8 @@ type TreeRowActionsProps = {
   // Drawing rows offer starring; the label follows current state
   starred?: boolean
   onToggleStar?: () => void
-  // Private rows offer the move to a shared space (opens its confirm)
-  onMoveToSpace?: () => void
+  // Rows with another shared space to go to offer the move (opens its confirm)
+  moveToSpace?: { label: string; onSelect: () => void }
   // Drawing rows offer a copy next to the original
   onDuplicate?: () => void
   // Drawing rows offer a download as an `.excalidraw` file
@@ -52,11 +51,10 @@ export function TreeRowActions({
   onCreateDrawing,
   starred,
   onToggleStar,
-  onMoveToSpace,
+  moveToSpace,
   onDuplicate,
   onExport,
 }: TreeRowActionsProps) {
-  const moveLabel = useMoveLabel()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -121,12 +119,12 @@ export function TreeRowActions({
             {m.drawings_action_export()}
           </DropdownMenuItem>
         )}
-        {onMoveToSpace && (
+        {moveToSpace && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onMoveToSpace}>
+            <DropdownMenuItem onClick={moveToSpace.onSelect}>
               <Users className="mr-2 h-4 w-4" />
-              {moveLabel}
+              {moveToSpace.label}
             </DropdownMenuItem>
           </>
         )}

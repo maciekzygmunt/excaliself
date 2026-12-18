@@ -1,6 +1,7 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { File } from "lucide-react"
 import { LiveCountChip } from "@/components/live-badge"
+import { useMoveLabel } from "@/components/space-label"
 import { Input } from "@/components/ui/input"
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
 import { useLiveDrawing } from "@/features/collab/queries"
@@ -11,7 +12,6 @@ import {
   useToggleStarDrawing,
   useTrashDrawing,
 } from "@/features/drawings/mutations"
-import { PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { useInlineRename } from "@/hooks/use-inline-rename"
 import { cn } from "@/lib/utils"
 import { useMoveToSpaceDialog } from "../MoveToSpaceDialog"
@@ -48,6 +48,7 @@ export function DrawingItem({ drawing }: DrawingItemProps) {
   const duplicateMutation = useDuplicateDrawing()
   const live = useLiveDrawing(drawing.id)
   const { requestMoveToSpace, flushCanvas } = useMoveToSpaceDialog()
+  const moveLabel = useMoveLabel(drawing.space)
 
   const handleTrash = () => {
     // Instant, no confirm — the mutation shows the undo toast itself
@@ -130,13 +131,16 @@ export function DrawingItem({ drawing }: DrawingItemProps) {
           })
         }
         onExport={() => exportDrawing(drawing)}
-        onMoveToSpace={
-          requestMoveToSpace && drawing.space === PRIVATE_SPACE
-            ? () =>
-                requestMoveToSpace(
-                  { type: "drawing", id: drawing.id },
-                  drawing.name,
-                )
+        moveToSpace={
+          requestMoveToSpace && moveLabel
+            ? {
+                label: moveLabel,
+                onSelect: () =>
+                  requestMoveToSpace(
+                    { type: "drawing", id: drawing.id, space: drawing.space },
+                    drawing.name,
+                  ),
+              }
             : undefined
         }
       />

@@ -202,8 +202,19 @@ client still works, but you can't open the app.
   client whether you applied it.
 - `create_folder` makes a folder in your private space or in a shared space
   you are in, optionally inside another folder.
-- `move_drawing` moves a drawing into a folder, or to the top of its space. A
-  drawing cannot move to another space.
+- `move_drawing` moves a drawing into a folder, or to the top of its space.
+  With a destination space, it moves the drawing to another
+  [shared space](/docs/team-space/#move-work-between-shared-spaces) you are in,
+  optionally into a folder there. `move_folder` does the same for a folder and
+  everything in it. A move between spaces takes two calls. The first moves
+  nothing. It tells the client who loses access and who gains it, so the
+  client can ask you. Only the second call moves the item, and only if it
+  repeats that preview within 10 minutes: the same item, spaces, and folder,
+  with a receipt the server signed. If anything changed, or the item moved
+  somewhere else in between, nothing moves. The server checks that a matching
+  preview came first, but it cannot check that you said yes: asking you is up
+  to the client. A client cannot move anything into or out of your private
+  space.
 - `trash_drawing` and `trash_folder` move a drawing, or a folder with
   everything in it, to the trash. `restore_drawing` and `restore_folder` take
   them out again.
@@ -432,7 +443,8 @@ base64 text and can get large. A file can be at most 10 MB.
 
 A token or a connected app acts as you: it sees what you see, and it can
 trash what you can trash. It can create drawings and folders, move drawings
-between folders, read and write comments, and add items to the Team library.
+between folders, move drawings and folders between shared spaces after you
+confirm, read and write comments, and add items to the Team library.
 It cannot change what is in a drawing until you click **Apply**, and it
 cannot delete anything permanently. Trashed items stay in **Trash** for 30 days,
 where any member who can see them can restore them. Under **Settings**, then

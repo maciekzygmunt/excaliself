@@ -499,6 +499,30 @@
     }
   ],
   "gallery_selection_team_description": "Tous les membres de {space} pourront les voir et les modifier. Vous ne pourrez pas les remettre dans Privé.",
+  "gallery_selection_between_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Déplacer {count} dessin de {source} vers {space} ?",
+        "countPlural=many": "Déplacer {count} dessins de {source} vers {space} ?",
+        "countPlural=*": "Déplacer {count} dessins de {source} vers {space} ?"
+      }
+    }
+  ],
+  "gallery_selection_between_pick_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Vers quel espace déplacer {count} dessin depuis {source} ?",
+        "countPlural=many": "Vers quel espace déplacer {count} dessins depuis {source} ?",
+        "countPlural=*": "Vers quel espace déplacer {count} dessins depuis {source} ?"
+      }
+    }
+  ],
+  "gallery_selection_between_description": "Les membres de {source} qui ne sont pas dans {space} n'y auront plus accès, et tous les membres de {space} pourront les voir et les modifier. Les commentaires les suivent et les liens invités continuent de fonctionner.",
+  "gallery_selection_between_pick_description": "Les membres de {source} qui ne sont pas dans l'espace choisi n'y auront plus accès, et les membres de cet espace pourront les voir et les modifier. Les commentaires les suivent et les liens invités continuent de fonctionner.",
   "gallery_selection_move_to_folder": "Déplacer vers un dossier",
   "gallery_selection_no_folder": "Aucun dossier",
   "trash_moved": "Mis à la corbeille",
@@ -622,6 +646,11 @@
   "move_confirm_unpicked": "Déplacer",
   "move_to_space": "Déplacer vers {space}",
   "move_to_a_space": "Déplacer vers un espace",
+  "move_between_title": "Déplacer « {name} » de {source} vers {space} ?",
+  "move_between_pick_title": "Vers quel espace déplacer « {name} » depuis {source} ?",
+  "move_between_description": "Les membres de {source} qui ne sont pas dans {space} n'y auront plus accès, et tous les membres de {space} pourront le voir et le modifier. Les commentaires le suivent et les liens invités continuent de fonctionner.",
+  "move_between_description_contents": "Les membres de {source} qui ne sont pas dans {space} n'y auront plus accès, et tous les membres de {space} pourront le voir et le modifier. Les commentaires le suivent et les liens invités continuent de fonctionner. Cela déplace aussi les {contents} qu'il contient.",
+  "move_between_pick_description": "Les membres de {source} qui ne sont pas dans l'espace choisi n'y auront plus accès, et les membres de cet espace pourront le voir et le modifier. Les commentaires le suivent et les liens invités continuent de fonctionner.",
   "share_title": "Partager le dessin",
   "share_audience_members_label": "Membres de cette instance",
   "share_audience_members_hint": "Les visiteurs doivent se connecter pour l'ouvrir.",

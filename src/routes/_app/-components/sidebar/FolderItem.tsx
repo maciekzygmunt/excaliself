@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from "@tanstack/react-router"
 import { ChevronRight, Folder } from "lucide-react"
 import { type DragEvent, useState } from "react"
+import { useMoveLabel } from "@/components/space-label"
 import {
   Collapsible,
   CollapsibleContent,
@@ -13,7 +14,6 @@ import {
   SidebarMenuSub,
 } from "@/components/ui/sidebar"
 import { useRenameFolder, useTrashFolder } from "@/features/folders/mutations"
-import { PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { useInlineRename } from "@/hooks/use-inline-rename"
 import { cn } from "@/lib/utils"
 import { useCreateDialog } from "../CreateDialog"
@@ -62,6 +62,7 @@ export function FolderItem({ folder, childNodes }: FolderItemProps) {
   const trashFolder = useTrashFolder()
   const { openCreateDrawingDialog } = useCreateDialog()
   const { requestMoveToSpace } = useMoveToSpaceDialog()
+  const moveLabel = useMoveLabel(folder.space)
 
   const containsActive = hasActiveDrawing(childNodes, currentDrawingId)
   const [isExpanded, setIsExpanded] = useState(containsActive)
@@ -149,13 +150,16 @@ export function FolderItem({ folder, childNodes }: FolderItemProps) {
         }
         menuFinalFocus={rename.menuFinalFocus}
         onTrash={handleTrash}
-        onMoveToSpace={
-          requestMoveToSpace && folder.space === PRIVATE_SPACE
-            ? () =>
-                requestMoveToSpace(
-                  { type: "folder", id: folder.id },
-                  folder.name,
-                )
+        moveToSpace={
+          requestMoveToSpace && moveLabel
+            ? {
+                label: moveLabel,
+                onSelect: () =>
+                  requestMoveToSpace(
+                    { type: "folder", id: folder.id, space: folder.space },
+                    folder.name,
+                  ),
+              }
             : undefined
         }
       />

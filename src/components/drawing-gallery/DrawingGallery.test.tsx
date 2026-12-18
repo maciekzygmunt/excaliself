@@ -16,6 +16,7 @@ import {
   updateDrawing,
 } from "@/features/drawings/server"
 import type { Folder } from "@/features/folders/queries"
+import type { SharedSpace } from "@/features/spaces/shared-spaces"
 import { DrawingGallery } from "./DrawingGallery"
 import { renderPreviewSvg } from "./preview"
 
@@ -42,9 +43,12 @@ vi.mock("@/features/folders/server", () => ({ updateFolder: vi.fn() }))
  * Every card runs the live poll's `useQuery`, so it needs a client — and
  * `rerender` has to keep the same one, or the second render loses it.
  */
-const render = (ui: React.ReactElement) => {
+const render = (
+  ui: React.ReactElement,
+  // A member in Team only by default, so the move reads "Move to Team".
+  sharedSpaces: SharedSpace[] = [{ id: "team", name: null, icon: null }],
+) => {
   const client = new QueryClient()
-  // A member in Team only, so the move reads "Move to Team".
   client.setQueryData(currentUserQueryOptions().queryKey, {
     id: "user-1",
     email: "ada@example.com",
@@ -52,7 +56,7 @@ const render = (ui: React.ReactElement) => {
     role: "user",
     image: null,
     hasPassword: true,
-    sharedSpaces: [{ id: "team", name: null, icon: null }],
+    sharedSpaces,
     inTeam: true,
   })
   const wrap = (node: React.ReactElement) => (
@@ -485,8 +489,8 @@ test("the card menu renames through the rename dialog", async () => {
   )
 })
 
-// Same rule as the sidebar: only private drawings, only while Team shows
-// (pages pass a null `requestMoveToSpace` otherwise).
+// Same rule as the sidebar: only where another shared space exists, only
+// while Team shows (pages pass a null `requestMoveToSpace` otherwise).
 test("Move to Team shows on private cards only, and only when wired", () => {
   const onMoveToSpace = vi.fn()
   const drawings = [
@@ -508,7 +512,7 @@ test("Move to Team shows on private cards only, and only when wired", () => {
   openActions("Mine")
   fireEvent.click(screen.getByRole("menuitem", { name: "Move to Team" }))
   expect(onMoveToSpace).toHaveBeenCalledWith(
-    { type: "drawing", id: "d1" },
+    { type: "drawing", id: "d1", space: "private" },
     "Mine",
   )
 
@@ -521,6 +525,28 @@ test("Move to Team shows on private cards only, and only when wired", () => {
   )
   openActions("Mine")
   expect(screen.queryByRole("menuitem", { name: "Move to Team" })).toBeNull()
+})
+
+test("a shared card offers the move to the member's other shared space", () => {
+  const onMoveToSpace = vi.fn()
+  render(
+    <DrawingGallery
+      {...defaultProps}
+      drawings={[makeDrawing({ id: "d2", name: "Shared", space: "team" })]}
+      onMoveToSpace={onMoveToSpace}
+    />,
+    [
+      { id: "team", name: null, icon: null },
+      { id: "s-design", name: "Design", icon: null },
+    ],
+  )
+
+  openActions("Shared")
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move to Design" }))
+  expect(onMoveToSpace).toHaveBeenCalledWith(
+    { type: "drawing", id: "d2", space: "team" },
+    "Shared",
+  )
 })
 
 test("every card gets its own actions trigger", () => {

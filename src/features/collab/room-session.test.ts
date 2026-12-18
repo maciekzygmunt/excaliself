@@ -1774,20 +1774,32 @@ test("a Room moved to a space closes the members outside it, so they rejoin and 
   }))
   const ada = fakePeer("peer-ada")
   const bo = fakePeer("peer-bo")
+  const cy = fakePeer("peer-cy")
   const grace = fakePeer("peer-grace")
+  const viewer = fakePeer("peer-viewer")
   await joinRoom(registry, ROOM, ada, {
     ...member("Ada"),
     spaces: new Set(["acme"]),
   })
   await joinRoom(registry, ROOM, bo, member("Bo"))
+  // In acme, but on a view-only link: rejoins to pick up direct access.
+  await joinRoom(registry, ROOM, cy, {
+    ...member("Cy"),
+    canEdit: false,
+    spaces: new Set(["acme"]),
+  })
   await joinRoom(registry, ROOM, grace, guest)
+  await joinRoom(registry, ROOM, viewer, { ...guest, canEdit: false })
 
   await moveRoomToSpace(registry, ROOM, "acme")
 
+  const REJOIN = { code: 1000, reason: "Rejoin" }
   expect(ada.closes).toEqual([])
-  expect(bo.closes).toEqual([{ code: 1000, reason: "Rejoin" }])
+  expect(bo.closes).toEqual([REJOIN])
+  expect(cy.closes).toEqual([REJOIN])
   // Guests came in on the link, which the move keeps.
   expect(grace.closes).toEqual([])
+  expect(viewer.closes).toEqual([])
 })
 
 // Any seat may hold a stale copy of their spaces, a members-link seat in a

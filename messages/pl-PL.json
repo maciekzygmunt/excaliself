@@ -520,6 +520,32 @@
     }
   ],
   "gallery_selection_team_description": "Wszyscy członkowie przestrzeni {space} będą mogli je oglądać i edytować. Nie przeniesiesz ich z powrotem do Prywatnych.",
+  "gallery_selection_between_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Przenieść {count} rysunek z przestrzeni {source} do przestrzeni {space}?",
+        "countPlural=few": "Przenieść {count} rysunki z przestrzeni {source} do przestrzeni {space}?",
+        "countPlural=many": "Przenieść {count} rysunków z przestrzeni {source} do przestrzeni {space}?",
+        "countPlural=*": "Przenieść {count} rysunku z przestrzeni {source} do przestrzeni {space}?"
+      }
+    }
+  ],
+  "gallery_selection_between_pick_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Do której przestrzeni przenieść {count} rysunek z przestrzeni {source}?",
+        "countPlural=few": "Do której przestrzeni przenieść {count} rysunki z przestrzeni {source}?",
+        "countPlural=many": "Do której przestrzeni przenieść {count} rysunków z przestrzeni {source}?",
+        "countPlural=*": "Do której przestrzeni przenieść {count} rysunku z przestrzeni {source}?"
+      }
+    }
+  ],
+  "gallery_selection_between_description": "Członkowie przestrzeni {source}, którzy nie należą do przestrzeni {space}, stracą do nich dostęp, a wszyscy członkowie przestrzeni {space} będą mogli je oglądać i edytować. Komentarze zostaną przeniesione razem z nimi, a linki dla gości będą nadal działać.",
+  "gallery_selection_between_pick_description": "Członkowie przestrzeni {source}, którzy nie należą do wybranej przestrzeni, stracą do nich dostęp, a jej członkowie będą mogli je oglądać i edytować. Komentarze zostaną przeniesione razem z nimi, a linki dla gości będą nadal działać.",
   "gallery_selection_move_to_folder": "Przenieś do folderu",
   "gallery_selection_no_folder": "Bez folderu",
   "trash_moved": "Przeniesiono do kosza",
@@ -646,6 +672,11 @@
   "move_confirm_unpicked": "Przenieś",
   "move_to_space": "Przenieś do przestrzeni {space}",
   "move_to_a_space": "Przenieś do przestrzeni",
+  "move_between_title": "Przenieść „{name}” z przestrzeni {source} do przestrzeni {space}?",
+  "move_between_pick_title": "Do której przestrzeni przenieść „{name}” z przestrzeni {source}?",
+  "move_between_description": "Członkowie przestrzeni {source}, którzy nie należą do przestrzeni {space}, stracą dostęp, a wszyscy członkowie przestrzeni {space} będą mogli to zobaczyć i edytować. Komentarze zostaną przeniesione razem z nim, a linki dla gości będą nadal działać.",
+  "move_between_description_contents": "Członkowie przestrzeni {source}, którzy nie należą do przestrzeni {space}, stracą dostęp, a wszyscy członkowie przestrzeni {space} będą mogli to zobaczyć i edytować. Komentarze zostaną przeniesione razem z nim, a linki dla gości będą nadal działać. Razem z nim przeniesiesz też zawartość: {contents}.",
+  "move_between_pick_description": "Członkowie przestrzeni {source}, którzy nie należą do wybranej przestrzeni, stracą dostęp, a jej członkowie będą mogli to zobaczyć i edytować. Komentarze zostaną przeniesione razem z nim, a linki dla gości będą nadal działać.",
   "share_title": "Udostępnij rysunek",
   "share_audience_members_label": "Członkowie tej instancji",
   "share_audience_members_hint": "Odwiedzający muszą się zalogować, aby go otworzyć.",

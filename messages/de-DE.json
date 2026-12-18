@@ -478,6 +478,28 @@
     }
   ],
   "gallery_selection_team_description": "Alle Mitglieder von {space} können sie sehen und bearbeiten. Du kannst sie nicht zurück nach Privat verschieben.",
+  "gallery_selection_between_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} Zeichnung von {source} nach {space} verschieben?",
+        "countPlural=*": "{count} Zeichnungen von {source} nach {space} verschieben?"
+      }
+    }
+  ],
+  "gallery_selection_between_pick_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} Zeichnung von {source} in welchen Bereich verschieben?",
+        "countPlural=*": "{count} Zeichnungen von {source} in welchen Bereich verschieben?"
+      }
+    }
+  ],
+  "gallery_selection_between_description": "Mitglieder von {source}, die nicht in {space} sind, verlieren den Zugriff, und alle Mitglieder von {space} können sie sehen und bearbeiten. Kommentare werden mitverschoben, und Gast-Links funktionieren weiter.",
+  "gallery_selection_between_pick_description": "Mitglieder von {source}, die nicht im gewählten Bereich sind, verlieren den Zugriff, und dessen Mitglieder können sie sehen und bearbeiten. Kommentare werden mitverschoben, und Gast-Links funktionieren weiter.",
   "gallery_selection_move_to_folder": "In Ordner verschieben",
   "gallery_selection_no_folder": "Kein Ordner",
   "trash_moved": "In den Papierkorb verschoben",
@@ -598,6 +620,11 @@
   "move_confirm_unpicked": "Verschieben",
   "move_to_space": "Nach {space} verschieben",
   "move_to_a_space": "In Bereich verschieben",
+  "move_between_title": "„{name}“ von {source} nach {space} verschieben?",
+  "move_between_pick_title": "„{name}“ von {source} in welchen Bereich verschieben?",
+  "move_between_description": "Mitglieder von {source}, die nicht in {space} sind, verlieren den Zugriff, und alle Mitglieder von {space} können es sehen und bearbeiten. Kommentare werden mitverschoben, und Gast-Links funktionieren weiter.",
+  "move_between_description_contents": "Mitglieder von {source}, die nicht in {space} sind, verlieren den Zugriff, und alle Mitglieder von {space} können es sehen und bearbeiten. Kommentare werden mitverschoben, und Gast-Links funktionieren weiter. Dabei werden auch die {contents} darin verschoben.",
+  "move_between_pick_description": "Mitglieder von {source}, die nicht im gewählten Bereich sind, verlieren den Zugriff, und dessen Mitglieder können es sehen und bearbeiten. Kommentare werden mitverschoben, und Gast-Links funktionieren weiter.",
   "share_title": "Zeichnung teilen",
   "share_audience_members_label": "Mitglieder dieser Instanz",
   "share_audience_members_hint": "Besucher müssen sich anmelden, um ihn zu öffnen.",

@@ -752,7 +752,8 @@ export async function endLinkRoom(
  * The drawing moved to a shared space. Its Room, if live, keeps guests and
  * the space's members; the cached access changes, so the Live badge, the
  * seat cap and later link changes treat it as shared. Members outside the
- * space, who came in by a members link, rejoin and are refused.
+ * space, who came in by a members link, rejoin and are refused. Read-only
+ * members rejoin too, so one who gains direct access can edit.
  */
 export async function moveRoomToSpace(
   registry: RoomRegistry,
@@ -768,7 +769,8 @@ export async function moveRoomToSpace(
   await evictSeats(
     registry,
     room,
-    (seat) => seat.userId !== null && !seatCanAccess(seat, access),
+    (seat) =>
+      seat.userId !== null && (!seat.canEdit || !seatCanAccess(seat, access)),
     closeToRejoin,
   )
 }

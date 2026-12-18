@@ -478,6 +478,28 @@
     }
   ],
   "gallery_selection_team_description": "All members of {space} can see and edit them. You can't move them back to Private.",
+  "gallery_selection_between_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Move {count} drawing from {source} to {space}?",
+        "countPlural=*": "Move {count} drawings from {source} to {space}?"
+      }
+    }
+  ],
+  "gallery_selection_between_pick_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Move {count} drawing from {source} to which space?",
+        "countPlural=*": "Move {count} drawings from {source} to which space?"
+      }
+    }
+  ],
+  "gallery_selection_between_description": "Members of {source} who aren't in {space} lose access to them, and all members of {space} can see and edit them. Comments move with them, and guest links keep working.",
+  "gallery_selection_between_pick_description": "Members of {source} who aren't in the space you choose lose access to them, and that space's members can see and edit them. Comments move with them, and guest links keep working.",
   "gallery_selection_move_to_folder": "Move to folder",
   "gallery_selection_no_folder": "No folder",
   "trash_moved": "Moved to trash",
@@ -598,6 +620,11 @@
   "move_confirm_unpicked": "Move",
   "move_to_space": "Move to {space}",
   "move_to_a_space": "Move to space",
+  "move_between_title": "Move “{name}” from {source} to {space}?",
+  "move_between_pick_title": "Move “{name}” from {source} to which space?",
+  "move_between_description": "Members of {source} who aren't in {space} lose access to it, and all members of {space} can see and edit it. Comments move with it, and guest links keep working.",
+  "move_between_description_contents": "Members of {source} who aren't in {space} lose access to it, and all members of {space} can see and edit it. Comments move with it, and guest links keep working. This also moves the {contents} inside it.",
+  "move_between_pick_description": "Members of {source} who aren't in the space you choose lose access to it, and that space's members can see and edit it. Comments move with it, and guest links keep working.",
   "share_title": "Share drawing",
   "share_audience_members_label": "Members of this instance",
   "share_audience_members_hint": "Visitors must sign in before they can open it.",

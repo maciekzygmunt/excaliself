@@ -1,6 +1,6 @@
-// The one confirm every private → shared space move passes through (spec:
-// Move to Team), ported from the sidebar prototype. With more than one shared
-// space and no target yet, it also asks which space.
+// The one confirm every move across spaces passes through: Private → shared
+// (spec: Move to Team) or shared → another shared space. With more than one
+// target and none picked yet, it also asks which space.
 
 import { useQueryClient } from "@tanstack/react-query"
 import {
@@ -13,7 +13,12 @@ import {
   useState,
 } from "react"
 import { SpaceChoice } from "@/components/space-choice"
-import { sharedSpaceName, useSharedSpaces } from "@/components/space-label"
+import {
+  moveTargets,
+  sharedSpaceName,
+  useSharedSpaces,
+  useSpaceInfo,
+} from "@/components/space-label"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -27,14 +32,14 @@ import { Button } from "@/components/ui/button"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { collectFolderSubtreeIds } from "@/features/folders/subtree"
-import type { MoveItem } from "@/features/spaces/move-to-space"
-import { useMoveToSpace } from "@/features/spaces/mutations"
+import { type MoveSource, useMoveToSpace } from "@/features/spaces/mutations"
+import { isSharedSpace } from "@/features/spaces/space-ids"
 import { describeContents } from "@/features/trash/destroy-copy"
 import { m } from "@/paraglide/messages"
 import { useActiveSpace } from "./ActiveSpace"
 
 export type PendingMove = {
-  item: MoveItem
+  item: MoveSource
   name: string
   /** The target space; null until the member picks one. */
   space: string | null
@@ -57,14 +62,27 @@ export function MoveToSpaceDialog({
   onCancel: () => void
 }) {
   const sharedSpaces = useSharedSpaces()
+  const spaceInfo = useSpaceInfo()
+  const targets = pendingMove
+    ? moveTargets(sharedSpaces, pendingMove.item.space)
+    : []
   const { drawings, folders } = pendingMove?.counts ?? {
     drawings: 0,
     folders: 0,
   }
   // Zero parts drop out; a drawing or an empty folder gets no sentence.
   const contents = describeContents(drawings, folders)
-  const target = sharedSpaces.find((space) => space.id === pendingMove?.space)
-  const space = target ? sharedSpaceName(target) : ""
+  const target = targets.find((space) => space.id === pendingMove?.space)
+  const { title, description } = confirmCopy({
+    name: pendingMove?.name ?? "",
+    // Shared → shared names the source, to say who loses access.
+    source:
+      pendingMove && isSharedSpace(pendingMove.item.space)
+        ? spaceInfo(pendingMove.item.space).label
+        : null,
+    space: target ? sharedSpaceName(target) : null,
+    contents,
+  })
 
   return (
     <AlertDialog
@@ -75,22 +93,12 @@ export function MoveToSpaceDialog({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>
-            {target
-              ? m.move_title({ name: pendingMove?.name ?? "", space })
-              : m.move_pick_title({ name: pendingMove?.name ?? "" })}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {!target
-              ? m.move_pick_description()
-              : contents
-                ? m.move_description_contents({ contents, space })
-                : m.move_description({ space })}
-          </AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        {pendingMove?.folderId === null && sharedSpaces.length > 1 && (
+        {pendingMove?.folderId === null && targets.length > 1 && (
           <SpaceChoice
-            spaces={sharedSpaces}
+            spaces={targets}
             value={pendingMove.space}
             onChange={onPickSpace}
           />
@@ -98,7 +106,9 @@ export function MoveToSpaceDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>{m.dialog_cancel()}</AlertDialogCancel>
           <Button variant="primary" onClick={onConfirm} disabled={!target}>
-            {target ? m.move_confirm({ space }) : m.move_confirm_unpicked()}
+            {target
+              ? m.move_confirm({ space: sharedSpaceName(target) })
+              : m.move_confirm_unpicked()}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -106,15 +116,54 @@ export function MoveToSpaceDialog({
   )
 }
 
+// The confirm's words. `space` is null until the member picks one.
+function confirmCopy({
+  name,
+  source,
+  space,
+  contents,
+}: {
+  name: string
+  source: string | null
+  space: string | null
+  contents: string | null
+}) {
+  if (source === null) {
+    if (space === null)
+      return {
+        title: m.move_pick_title({ name }),
+        description: m.move_pick_description(),
+      }
+    return {
+      title: m.move_title({ name, space }),
+      description: contents
+        ? m.move_description_contents({ contents, space })
+        : m.move_description({ space }),
+    }
+  }
+  if (space === null)
+    return {
+      title: m.move_between_pick_title({ name, source }),
+      description: m.move_between_pick_description({ source }),
+    }
+  return {
+    title: m.move_between_title({ name, source, space }),
+    description: contents
+      ? m.move_between_description_contents({ contents, source, space })
+      : m.move_between_description({ source, space }),
+  }
+}
+
 type MoveToSpaceContextValue = {
   /**
-   * Opens the confirm. `space` and `folderId` come from a drop; a menu passes
-   * neither and the dialog asks when there is a choice. Null without shared
-   * spaces, so no entry point shows.
+   * Opens the confirm for a move out of `item.space`. `space` and `folderId`
+   * come from a drop; a menu passes neither and the dialog asks when there is
+   * a choice. Null without shared spaces; entry points also hide when
+   * `useMoveLabel` finds nowhere to move.
    */
   requestMoveToSpace:
     | ((
-        item: MoveItem,
+        item: MoveSource,
         name: string,
         folderId?: string | null,
         space?: string,
@@ -134,7 +183,6 @@ const MoveToSpaceContext = createContext<MoveToSpaceContextValue | null>(null)
 export function MoveToSpaceProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const sharedSpaces = useSharedSpaces()
-  const only = sharedSpaces.length === 1 ? sharedSpaces[0] : undefined
   const move = useMoveToSpace()
   const { setActiveSpace } = useActiveSpace()
   const [open, setOpen] = useState(false)
@@ -144,11 +192,14 @@ export function MoveToSpaceProvider({ children }: { children: ReactNode }) {
 
   const requestMoveToSpace = useCallback(
     (
-      item: MoveItem,
+      item: MoveSource,
       name: string,
       folderId: string | null = null,
-      space: string | undefined = only?.id,
+      space?: string,
     ) => {
+      // One place to go: no need to ask.
+      const targets = moveTargets(sharedSpaces, item.space)
+      const target = space ?? (targets.length === 1 ? targets[0].id : null)
       const drawings =
         queryClient.getQueryData(drawingsQueryOptions().queryKey) ?? []
       const folders =
@@ -163,10 +214,10 @@ export function MoveToSpaceProvider({ children }: { children: ReactNode }) {
           folders: subtree.size - 1,
         }
       }
-      setPendingMove({ item, name, space: space ?? null, folderId, counts })
+      setPendingMove({ item, name, space: target, folderId, counts })
       setOpen(true)
     },
-    [queryClient, only?.id],
+    [queryClient, sharedSpaces],
   )
 
   const confirmMove = () => {

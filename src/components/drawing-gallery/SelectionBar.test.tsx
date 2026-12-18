@@ -5,9 +5,14 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import { afterEach, beforeAll, expect, test, vi } from "vitest"
-import { trashDrawings } from "@/features/drawings/bulk-server"
+import { getCurrentUser } from "@/features/account/server"
+import {
+  moveDrawingsToSpace,
+  trashDrawings,
+} from "@/features/drawings/bulk-server"
 import type { Drawing } from "@/features/drawings/queries"
 import { DrawingGallery } from "./DrawingGallery"
 
@@ -88,7 +93,7 @@ const drawings = ["a", "b", "c", "d"].map(
 // the bar does not race the import on a busy test run.
 await import("./SelectionBar")
 
-function renderGallery() {
+function renderGallery(shownAtFirst = drawings) {
   const client = new QueryClient()
   const ui = (shown: Drawing[]) => (
     <QueryClientProvider client={client}>
@@ -102,7 +107,7 @@ function renderGallery() {
       />
     </QueryClientProvider>
   )
-  const { rerender } = render(ui(drawings))
+  const { rerender } = render(ui(shownAtFirst))
   return { show: (shown: Drawing[]) => rerender(ui(shown)) }
 }
 
@@ -165,4 +170,77 @@ test("a card filtered out leaves the selection, and does not return with it", ()
   fireEvent.click(box("b"))
   show(drawings)
   expect(checked()).toEqual(["Select Drawing b"])
+})
+
+// A member of Team and Design.
+const inTwoSpaces = () =>
+  vi.mocked(getCurrentUser).mockResolvedValue({
+    sharedSpaces: [
+      { id: "team", name: null, icon: null },
+      { id: "s-design", name: "Design", icon: null },
+    ],
+    inTeam: true,
+  } as Awaited<ReturnType<typeof getCurrentUser>>)
+
+test("a Team selection moves to the other shared space, naming both", async () => {
+  inTwoSpaces()
+  vi.mocked(moveDrawingsToSpace).mockResolvedValue(undefined)
+  renderGallery(drawings.map((d) => ({ ...d, space: "team" })))
+  fireEvent.click(box("a"))
+  fireEvent.click(box("b"))
+  fireEvent.click(await screen.findByRole("button", { name: "Move to Design" }))
+
+  const dialog = screen.getByRole("alertdialog")
+  within(dialog).getByRole("heading", {
+    name: "Move 2 drawings from Team to Design?",
+  })
+  within(dialog).getByText(
+    "Members of Team who aren't in Design lose access to them, and all members of Design can see and edit them. Comments move with them, and guest links keep working.",
+  )
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Move to Design" }),
+  )
+
+  await waitFor(() =>
+    expect(vi.mocked(moveDrawingsToSpace).mock.calls[0]?.[0]).toEqual({
+      data: { ids: ["a", "b"], space: "s-design", sourceSpace: "team" },
+    }),
+  )
+})
+
+test("the move confirm moves what was selected when it opened", async () => {
+  inTwoSpaces()
+  vi.mocked(moveDrawingsToSpace).mockResolvedValue(undefined)
+  const inTeam = drawings.map((d) => ({ ...d, space: "team" }))
+  const { show } = renderGallery(inTeam)
+  fireEvent.click(box("a"))
+  fireEvent.click(box("b"))
+  fireEvent.click(await screen.findByRole("button", { name: "Move to Design" }))
+  // Another member moves a out while the dialog is open
+  show(inTeam.slice(1))
+
+  const dialog = screen.getByRole("alertdialog")
+  within(dialog).getByRole("heading", {
+    name: "Move 2 drawings from Team to Design?",
+  })
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Move to Design" }),
+  )
+  // The server refuses the whole move rather than moving b alone
+  await waitFor(() =>
+    expect(vi.mocked(moveDrawingsToSpace).mock.lastCall?.[0]).toEqual({
+      data: { ids: ["a", "b"], space: "s-design", sourceSpace: "team" },
+    }),
+  )
+})
+
+test("a selection across spaces offers no move to a space", async () => {
+  inTwoSpaces()
+  renderGallery([{ ...drawings[0], space: "team" }, ...drawings.slice(1)])
+  // A Private drawing alone can go to either space...
+  fireEvent.click(box("b"))
+  await screen.findByRole("button", { name: "Move to space" })
+  // ...but not together with a Team one.
+  fireEvent.click(box("a"))
+  expect(screen.queryByRole("button", { name: "Move to space" })).toBeNull()
 })

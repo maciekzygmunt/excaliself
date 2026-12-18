@@ -272,6 +272,31 @@ test("dropping on a rail icon confirms the named destination before moving", asy
   expect(target.getAttribute("aria-pressed")).toBe("true")
 })
 
+test("a Team drawing dropped on another space's rail icon confirms from Team to it", async () => {
+  renderSidebar(true, true)
+  fireEvent.click(segment("Team"))
+  const dt = dataTransfer()
+  const target = screen.getByRole("button", { name: "Acme" })
+  fireEvent.dragStart(screen.getByText("Q4 roadmap"), { dataTransfer: dt })
+  // Cancelled: the browser shows a drop here.
+  expect(fireEvent.dragOver(target, { dataTransfer: dt })).toBe(false)
+  fireEvent.drop(target, { dataTransfer: dt })
+
+  expect(screen.getByRole("heading").textContent).toBe(
+    "Move “Q4 roadmap” from Team to Acme?",
+  )
+  fireEvent.click(screen.getByRole("button", { name: "Move to Acme" }))
+  await waitFor(() => expect(moveToSpace).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(moveToSpace).mock.calls[0]?.[0]).toEqual({
+    data: {
+      item: { type: "drawing", id: "t-roadmap" },
+      space: "acme",
+      folderId: null,
+      sourceSpace: "team",
+    },
+  })
+})
+
 test("each space has its own pane, stars and count; the hidden pane is inert", () => {
   renderSidebar(true)
 
@@ -332,6 +357,7 @@ test("dropping a private drawing on the Team segment confirms, then shows Team",
       item: { type: "drawing", id: "p-notes" },
       space: "team",
       folderId: null,
+      sourceSpace: "private",
     },
   })
   expect(segment("Team").getAttribute("aria-pressed")).toBe("true")
@@ -360,6 +386,7 @@ test("holding a drag over Team for 450 ms switches to it, so the drawing can go 
       item: { type: "drawing", id: "p-notes" },
       space: "team",
       folderId: "t-design",
+      sourceSpace: "private",
     },
   })
 })

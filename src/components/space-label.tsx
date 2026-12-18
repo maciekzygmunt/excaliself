@@ -22,11 +22,22 @@ export function useSharedSpaces(): SharedSpace[] {
 
 export { sharedSpaceName }
 
-/** The menu label for a Private → shared move: the space's name when there is one. */
-export function useMoveLabel(): string {
+/** Where a row in `source` can move: any shared space but its own, never Private. */
+export const moveTargets = (spaces: SharedSpace[], source: Space) =>
+  spaces.filter((space) => space.id !== source)
+
+/**
+ * The menu label for a move out of `source`: the space's name when there is
+ * one. Null when there is nowhere to move, or no one source (a selection
+ * across spaces), so no entry point shows.
+ */
+export function useMoveLabel(source: Space | undefined): string | null {
   const spaces = useSharedSpaces()
-  return spaces.length === 1
-    ? m.move_to_space({ space: sharedSpaceName(spaces[0]) })
+  if (source === undefined) return null
+  const targets = moveTargets(spaces, source)
+  if (targets.length === 0) return null
+  return targets.length === 1
+    ? m.move_to_space({ space: sharedSpaceName(targets[0]) })
     : m.move_to_a_space()
 }
 

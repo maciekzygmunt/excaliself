@@ -112,18 +112,13 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
 
       if (!isAllowed(dragItem, target)) return
 
-      // Private → shared: never silent, always through the confirm.
+      // Across spaces: never silent, always through the confirm.
       if (dragItem.space !== target.space) {
         const name =
           dragItem.type === "drawing"
             ? drawings.find((d) => d.id === dragItem.id)?.name
             : foldersById.get(dragItem.id)?.name
-        requestMoveToSpace?.(
-          { type: dragItem.type, id: dragItem.id },
-          name ?? "",
-          targetFolderId,
-          target.space,
-        )
+        requestMoveToSpace?.(dragItem, name ?? "", targetFolderId, target.space)
         return
       }
 

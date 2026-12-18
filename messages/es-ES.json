@@ -499,6 +499,30 @@
     }
   ],
   "gallery_selection_team_description": "Todos los miembros de {space} podrán verlos y editarlos. No podrás devolverlos a Privado.",
+  "gallery_selection_between_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "¿Mover {count} dibujo de {source} a {space}?",
+        "countPlural=many": "¿Mover {count} dibujos de {source} a {space}?",
+        "countPlural=*": "¿Mover {count} dibujos de {source} a {space}?"
+      }
+    }
+  ],
+  "gallery_selection_between_pick_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "¿A qué espacio mover {count} dibujo desde {source}?",
+        "countPlural=many": "¿A qué espacio mover {count} dibujos desde {source}?",
+        "countPlural=*": "¿A qué espacio mover {count} dibujos desde {source}?"
+      }
+    }
+  ],
+  "gallery_selection_between_description": "Los miembros de {source} que no estén en {space} perderán el acceso, y todos los miembros de {space} podrán verlos y editarlos. Los comentarios se mueven con ellos y los enlaces de invitado siguen funcionando.",
+  "gallery_selection_between_pick_description": "Los miembros de {source} que no estén en el espacio que elijas perderán el acceso, y los miembros de ese espacio podrán verlos y editarlos. Los comentarios se mueven con ellos y los enlaces de invitado siguen funcionando.",
   "gallery_selection_move_to_folder": "Mover a carpeta",
   "gallery_selection_no_folder": "Sin carpeta",
   "trash_moved": "Movido a la papelera",
@@ -622,6 +646,11 @@
   "move_confirm_unpicked": "Mover",
   "move_to_space": "Mover a {space}",
   "move_to_a_space": "Mover a un espacio",
+  "move_between_title": "¿Mover «{name}» de {source} a {space}?",
+  "move_between_pick_title": "¿A qué espacio mover «{name}» desde {source}?",
+  "move_between_description": "Los miembros de {source} que no estén en {space} perderán el acceso, y todos los miembros de {space} podrán verlo y editarlo. Los comentarios se mueven con él y los enlaces de invitado siguen funcionando.",
+  "move_between_description_contents": "Los miembros de {source} que no estén en {space} perderán el acceso, y todos los miembros de {space} podrán verlo y editarlo. Los comentarios se mueven con él y los enlaces de invitado siguen funcionando. También se moverán los {contents} que contiene.",
+  "move_between_pick_description": "Los miembros de {source} que no estén en el espacio que elijas perderán el acceso, y los miembros de ese espacio podrán verlo y editarlo. Los comentarios se mueven con él y los enlaces de invitado siguen funcionando.",
   "share_title": "Compartir dibujo",
   "share_audience_members_label": "Miembros de esta instancia",
   "share_audience_members_hint": "Los visitantes deben iniciar sesión para abrirlo.",

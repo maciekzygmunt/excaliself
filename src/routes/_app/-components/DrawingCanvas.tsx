@@ -175,8 +175,8 @@ export function DrawingCanvas({
 
   // The polled list also carries the space, so a tab that missed a move to a
   // shared space (another tab, another device) flips without waiting for its
-  // next save to be refused. Moves are one-way, so either source saying
-  // shared wins.
+  // next save to be refused. Nothing moves back to Private, so either source
+  // saying shared wins; the list, updated by every move, comes first.
   const { data: listedSpace } = useQuery({
     ...drawingsQueryOptions(),
     select: (drawings) => drawings.find((d) => d.id === drawingId)?.space,
@@ -187,6 +187,7 @@ export function DrawingCanvas({
     (space) => space !== undefined && isSharedSpace(space),
   )
   const inSharedSpace = sharedSpaceId !== undefined
+  const space = sharedSpaceId ?? PRIVATE_SPACE
   const roomPath = readOnly
     ? null
     : inSharedSpace
@@ -432,7 +433,7 @@ export function DrawingCanvas({
   // Any move to Team or Duplicate flushes this canvas first, whichever menu
   // started it: the solo save, and the live Room's image uploads.
   const { requestMoveToSpace, registerFlush } = useMoveToSpaceDialog()
-  const moveLabel = useMoveLabel()
+  const moveLabel = useMoveLabel(space)
   const flushRoomUploads = room.flushUploads
   useEffect(() => {
     if (readOnly) return
@@ -603,12 +604,12 @@ export function DrawingCanvas({
           >
             {m.comments_title()}
           </MainMenu.Item>
-          {!readOnly && !inSharedSpace && requestMoveToSpace && (
+          {!readOnly && requestMoveToSpace && moveLabel && (
             <MainMenu.Item
               icon={<Users className="h-4 w-4" />}
               onSelect={() =>
                 requestMoveToSpace(
-                  { type: "drawing", id: drawingId },
+                  { type: "drawing", id: drawingId, space },
                   drawing.name,
                 )
               }
@@ -672,7 +673,7 @@ export function DrawingCanvas({
       {!readOnly && (
         <ShareDialog
           drawingId={drawingId}
-          space={sharedSpaceId ?? PRIVATE_SPACE}
+          space={space}
           open={shareOpen}
           onOpenChange={setShareOpen}
           onBeforeCreate={flushToServer}

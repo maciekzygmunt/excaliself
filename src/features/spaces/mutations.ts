@@ -10,24 +10,36 @@ import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { m } from "@/paraglide/messages"
 import type { MoveItem } from "./move-to-space"
 import { moveToSpace } from "./server"
+import type { Space } from "./space-ids"
 import { cachedSpaceName } from "./space-name"
 
+/** A drawing or folder to move, with the space it is in now. */
+export type MoveSource = MoveItem & { space: Space }
+
 type MoveVars = {
-  item: MoveItem
-  /** A shared space the member is in. */
+  item: MoveSource
+  /** A shared space the member is in, other than the item's. */
   space: string
   folderId: string | null
   /** Flushes the open canvas's last solo save, as share creation does. */
   beforeMove?: () => Promise<void>
 }
 
-/** Private → a shared space, after the confirm. */
+/** Private or shared → another shared space, after the confirm. */
 export function useMoveToSpace() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ item, space, folderId, beforeMove }: MoveVars) => {
       await beforeMove?.()
-      return moveToSpace({ data: { item, space, folderId } })
+      // The space this client saw it in; the server checks it still is.
+      return moveToSpace({
+        data: {
+          item: { type: item.type, id: item.id },
+          space,
+          folderId,
+          sourceSpace: item.space,
+        },
+      })
     },
     onSuccess: (drawingIds, { item, space, folderId }) => {
       const moved = new Set(drawingIds)

@@ -85,15 +85,16 @@ export type DropTarget =
   | { type: "folder"; id: string; space: Space }
 
 /**
- * The drop rule. Across spaces, only Private → shared, and never back. A
- * folder can't go into itself or its own subtree.
+ * The drop rule. Across spaces, into any shared space, never back to
+ * Private. A folder can't go into itself or its own subtree.
  */
 export function canDrop(
   item: DragItem,
   target: DropTarget,
   foldersById: Map<string, Folder>,
 ) {
-  if (item.space !== target.space && item.space !== PRIVATE_SPACE) return false
+  if (item.space !== target.space && target.space === PRIVATE_SPACE)
+    return false
   if (target.type === "folder" && item.type === "folder") {
     if (item.id === target.id) return false
     if (isDescendantFolder(item.id, target.id, foldersById)) return false

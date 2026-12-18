@@ -5,15 +5,15 @@ import { and, eq, isNull, ne } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { drawings, PRIVATE_SPACE } from "@/db/schema"
-import { rooms } from "@/features/collab/room-registry"
-import { moveRoomToSpace } from "@/features/collab/room-session"
 import { authMiddleware } from "@/middleware/auth"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import { accessibleTo } from "./access"
-import { moveToSpace as moveToSpaceEngine } from "./move-to-space"
+import { moveItemToSpace } from "./move-live"
 
 /**
- * Private → a shared space, the only cross-space move. The client flushes its
+ * Private or a shared space → another shared space the caller is in.
+ * `sourceSpace` is the space the member confirmed the move from; the move
+ * fails if the item is no longer there. From Private, the client flushes its
  * autosave first; afterwards every tab of a moved drawing joins its Room by id.
  */
 export const moveToSpace = createServerFn({ method: "POST" })
@@ -23,21 +23,19 @@ export const moveToSpace = createServerFn({ method: "POST" })
       item: z.object({ type: z.enum(["drawing", "folder"]), id: z.string() }),
       space: z.string(),
       folderId: z.string().nullable(),
+      sourceSpace: z.string().default(PRIVATE_SPACE),
     }),
   )
-  .handler(async ({ data, context }) => {
-    const drawingIds = await moveToSpaceEngine(
+  .handler(({ data, context }) =>
+    moveItemToSpace(
       db,
       context.session.user.id,
       data.item,
       data.space,
       data.folderId,
-    )
-    await Promise.all(
-      drawingIds.map((id) => moveRoomToSpace(rooms, id, data.space)),
-    )
-    return drawingIds
-  })
+      data.sourceSpace,
+    ),
+  )
 
 /**
  * Whether the caller can open this drawing as a shared one. A members-link
