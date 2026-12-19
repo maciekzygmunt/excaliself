@@ -2,7 +2,7 @@ import { type BetterAuthOptions, betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware, getOAuthState } from "better-auth/api"
 import { tanstackStartCookies } from "better-auth/tanstack-start"
-import { and, eq, inArray, lt, ne, notExists } from "drizzle-orm"
+import { and, eq, inArray, lt, ne, notExists, or } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
@@ -39,6 +39,7 @@ const previewBaseURL: DynamicBaseURL = {
 // The invite an SSO sign-in began from (/invite with SSO_ONLY). The client
 // sends it, so it counts for nothing until claimInvite accepts it.
 async function ssoInviteToken() {
+  if (!ssoOnly) return null
   const token = (await getOAuthState())?.inviteToken
   return typeof token === "string" ? token : null
 }
@@ -53,6 +54,7 @@ async function hasUsers() {
 
 // With SSO_ONLY, the first person to sign in sets up the instance. Comparing
 // join times, not counting, means two racing first sign-ins can't both lose.
+// The admin check keeps a wrong clock from promoting anyone later.
 async function promoteFirstUser(userId: string) {
   const other = alias(schema.users, "other")
   await db
@@ -68,7 +70,10 @@ async function promoteFirstUser(userId: string) {
             .where(
               and(
                 ne(other.id, schema.users.id),
-                lt(other.createdAt, schema.users.createdAt),
+                or(
+                  eq(other.role, "admin"),
+                  lt(other.createdAt, schema.users.createdAt),
+                ),
               ),
             ),
         ),
@@ -248,7 +253,8 @@ export const auth = betterAuth({
       if (source.action !== "create-user" || source.method === "email-password")
         return
       // Claimed even when the domain rule would pass: the invite says which
-      // spaces to join.
+      // spaces to join. If the insert then fails, the invite stays used and
+      // the admin makes a new one: no hook here sees that failure.
       const token = await ssoInviteToken()
       if (token) {
         if (!(await claimInvite(token))) return { error: "signup_not_allowed" }

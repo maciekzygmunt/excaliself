@@ -195,6 +195,16 @@ test("an existing password member moves to SSO and keeps their role", async () =
   expect((await userOf(demoAdmin.email)).role).toBe("admin")
 })
 
+test("a clock set back does not make a new member admin", async () => {
+  vi.useFakeTimers({ now: new Date("2001-01-01"), toFake: ["Date"] })
+  try {
+    await signInWithSso("anna@acme.com")
+  } finally {
+    vi.useRealTimers()
+  }
+  expect((await userOf("anna@acme.com")).role).toBe("user")
+})
+
 // Last: it removes the seeded admin.
 test("on a fresh instance the first sign-in is the admin, the next a member", async () => {
   await db.delete(drawings)

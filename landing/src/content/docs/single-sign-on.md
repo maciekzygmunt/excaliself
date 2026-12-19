@@ -109,10 +109,10 @@ review, but Google first needs these on the **Branding** page:
 ## Invites and passwords
 
 Without `SSO_ONLY`, an invite link always makes a password account: the invite
-page has no SSO buttons. The invited person can then use **Continue with Google** (or another
-provider) with the same email. This links the account and removes its
-password, as for any existing member.
+page has no SSO buttons. The invited person can then use **Continue with
+Google** (or another provider) with the same email. This links the account and
+removes its password, as for any existing member.
 
 A member who only uses SSO has no password, so they cannot change their email
-or password under **Settings**, then **Account**. An admin can give them a
-password with a [reset link](/docs/members/#reset-a-password).
+or password under **Settings**, then **Account**. Without `SSO_ONLY`, an admin
+can give them a password with a [reset link](/docs/members/#reset-a-password).

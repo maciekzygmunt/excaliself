@@ -12,9 +12,6 @@ Recovery operates directly on the database. There is deliberately no UI for
 this: anyone with shell access to the server already owns the instance, and a
 web-reachable recovery surface would only weaken it.
 
-If `SSO_ONLY` is on, remove it and restart the app first: reset links do not
-work with it.
-
 Both recipes below assume the stock [Docker Compose](/docs/docker-compose/) deployment.
 If you deploy differently (e.g. a managed Postgres or a PaaS like Coolify),
 the SQL is identical — just open `psql` against whatever database your
@@ -54,6 +51,9 @@ admin-only surfaces until their cached session refreshes (up to 5 minutes) —
 signing out and back in picks it up instantly.
 
 ## Reset the sole admin's own password
+
+If `SSO_ONLY` is on, remove it and restart the app first: reset links do not
+work with it.
 
 If there is no other account to promote, generate a password-reset token
 directly in the database, then finish through the app's normal reset page.

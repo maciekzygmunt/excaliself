@@ -81,6 +81,8 @@ export const changeEmail = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }): Promise<ChangeEmailResult> => {
+    // The email is what SSO matches a member by.
+    if (ssoOnly) throw new Error("Passwords are off (SSO_ONLY)")
     try {
       // Compares against the stored credential hash; throws BAD_REQUEST on a
       // mismatch.

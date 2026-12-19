@@ -446,3 +446,32 @@ test.each(["/sign-in/social", "/link-social"])(
     expect(res.status).toBe(403)
   },
 )
+
+// Without SSO_ONLY an invite makes a password account, as before.
+test("an invite token does not let SSO past the domain rule", async () => {
+  const start = await auth.handler(
+    new Request(`${origin}/api/auth/sign-in/social`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        provider: "oidc",
+        callbackURL: "/",
+        additionalData: { inviteToken: "token" },
+      }),
+    }),
+  )
+  const { url } = (await start.json()) as { url: string }
+  const state = new URL(url).searchParams.get("state")
+  idp.profile = {
+    id: "x-sub",
+    email: "x@other.test",
+    emailVerified: true,
+    name: "",
+  }
+  const callback = await auth.handler(
+    new Request(`${origin}/api/auth/callback/oidc?code=c&state=${state}`, {
+      headers: { cookie: cookiesOf(start) },
+    }),
+  )
+  expect(callback.headers.get("location")).toContain("signup_not_allowed")
+})

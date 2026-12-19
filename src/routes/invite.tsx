@@ -14,8 +14,12 @@ import { registerWithInvite, validateInvite } from "@/features/invites/server"
 import { m } from "@/paraglide/messages"
 
 export const Route = createFileRoute("/invite")({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { token: string; error?: string } => ({
     token: (search.token as string) || "",
+    // Set by Better Auth when an SSO sign-in fails.
+    error: typeof search.error === "string" ? search.error : undefined,
   }),
   loaderDeps: ({ search }) => ({ token: search.token }),
   // A dead link renders an explanation in place — never a silent redirect
@@ -66,7 +70,7 @@ const inviteTitle = (inviterName: string | null) =>
     : m.auth_invite_title()
 
 // SSO_ONLY: the account comes from the first SSO sign-in, which carries the
-// invite token. /login explains a failure.
+// invite token. A failure comes back here, so a retry still carries it.
 function SsoInvitePage({
   inviterName,
   providers,
@@ -74,18 +78,25 @@ function SsoInvitePage({
   inviterName: string | null
   providers: SsoProvider[]
 }) {
-  const { token } = Route.useSearch()
+  const { token, error } = Route.useSearch()
   return (
     <AuthPage
       title={inviteTitle(inviterName)}
       subtitle={m.auth_invite_subtitle()}
     >
+      {error && (
+        <p role="alert" className="mb-4 text-center text-sm text-destructive">
+          {error === "account_not_linked"
+            ? m.auth_login_sso_only_not_linked()
+            : m.auth_login_failed()}
+        </p>
+      )}
       <SsoButtons
         providers={providers}
         ssoOnly
         inviteToken={token}
         callbackURL="/"
-        errorCallbackURL="/login"
+        errorCallbackURL={`/invite?${new URLSearchParams({ token })}`}
       />
     </AuthPage>
   )

@@ -22,12 +22,15 @@ export async function claimInvite(token: string) {
   return invite
 }
 
-/** Records who used a claimed invite. Returns the spaces it names, if any. */
+/**
+ * Records who used a claimed invite. Returns the spaces it names, or null for
+ * Team. An invite deleted since the claim gives no spaces.
+ */
 export async function completeInvite(token: string, userId: string) {
   const [invite] = await db
     .update(invites)
     .set({ usedBy: userId })
     .where(eq(invites.token, token))
     .returning({ spaceIds: invites.spaceIds })
-  return invite?.spaceIds ?? null
+  return invite ? invite.spaceIds : []
 }

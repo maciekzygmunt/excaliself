@@ -171,7 +171,7 @@ test("SSO_ONLY accepts the invite through the provider", async () => {
   expect(signInSocial).toHaveBeenCalledWith({
     provider: "oidc",
     callbackURL: "/",
-    errorCallbackURL: "/login",
+    errorCallbackURL: "/invite?token=tok-123",
     additionalData: { inviteToken: "tok-123" },
   })
 })
