@@ -13,14 +13,8 @@ import { registerFieldsSchema } from "@/features/auth/schema"
 import { auth } from "@/lib/auth"
 import { adminMiddleware } from "@/middleware/admin"
 import { m } from "@/paraglide/messages"
+import { claimInvite, usableInvite } from "./claim"
 import { inviteSpaces } from "./invite-spaces"
-
-const usableInvite = (token: string) =>
-  and(
-    eq(invites.token, token),
-    isNull(invites.usedAt),
-    gt(invites.expiresAt, new Date()),
-  )
 
 /**
  * Public (pre-auth) check of an invite token. Returns only what the invite
@@ -51,13 +45,7 @@ export const validateInvite = createServerFn({ method: "GET" })
 export const registerWithInvite = createServerFn({ method: "POST" })
   .validator(registerFieldsSchema.extend({ token: z.string().min(1) }))
   .handler(async ({ data }) => {
-    // Claim the invite before the account exists, so of parallel requests
-    // with one token only the winner creates an account.
-    const [invite] = await db
-      .update(invites)
-      .set({ usedAt: new Date() })
-      .where(usableInvite(data.token))
-      .returning({ id: invites.id, spaceIds: invites.spaceIds })
+    const invite = await claimInvite(data.token)
     if (!invite) {
       throw new Error(m.auth_invite_error_invalid_link())
     }

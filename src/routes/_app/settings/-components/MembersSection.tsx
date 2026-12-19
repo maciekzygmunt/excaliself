@@ -64,8 +64,9 @@ import { getLocale } from "@/paraglide/runtime"
 // (issue #66), and admin-generated password resets (issue #68).
 // Deliberately, rows never offer deleting yourself here — and resets are
 // for other people by nature, so your own row carries no actions menu;
-// your own password changes in Settings → Account.
-export function MembersSection() {
+// your own password changes in Settings → Account. With ssoOnly there are no
+// passwords to reset.
+export function MembersSection({ ssoOnly = false }: { ssoOnly?: boolean }) {
   const queryClient = useQueryClient()
   const { data: users, isPending } = useQuery(usersQueryOptions())
   const { data: currentUser } = useQuery(currentUserQueryOptions())
@@ -179,7 +180,7 @@ export function MembersSection() {
                   viewer, so this also blocks deleting the last admin in
                   the UI; the server enforces both. */}
               {member.id !== currentUser?.id ? (
-                <MemberRowActions user={member} />
+                <MemberRowActions user={member} ssoOnly={ssoOnly} />
               ) : (
                 // Invisible stand-in for the menu button so the role
                 // selects and joined dates line up across rows.
@@ -205,7 +206,13 @@ export function MembersSection() {
 // type-to-confirm delete (issue #66). Delete is pessimistic: the dialog
 // stays open with an in-button pending state until the server answers,
 // then the list invalidation drops the row.
-function MemberRowActions({ user }: { user: AdminUser }) {
+function MemberRowActions({
+  user,
+  ssoOnly,
+}: {
+  user: AdminUser
+  ssoOnly: boolean
+}) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const queryClient = useQueryClient()
   const displayName = userDisplayName(user)
@@ -270,11 +277,15 @@ function MemberRowActions({ user }: { user: AdminUser }) {
           <MoreHorizontal className="h-4 w-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => createResetLink.mutate()}>
-            <KeyRound />
-            {m.settings_members_reset_password()}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
+          {!ssoOnly && (
+            <>
+              <DropdownMenuItem onClick={() => createResetLink.mutate()}>
+                <KeyRound />
+                {m.settings_members_reset_password()}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => setConfirmOpen(true)}

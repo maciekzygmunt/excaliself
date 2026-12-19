@@ -6,7 +6,8 @@ description: Add SSO to self-hosted Excalidraw. Members sign in with Google Work
 Members can sign in with Google Workspace, Microsoft Entra ID, or one OIDC
 provider (Okta, Authentik, Keycloak, Zitadel, Pocket ID and others). Each
 provider you configure adds a **Continue with …** button on the sign-in page.
-Email and password sign-in and invites keep working.
+Email and password sign-in and invites keep working, unless you
+[turn off passwords](#turn-off-passwords).
 
 ## Who gets in
 
@@ -65,6 +66,34 @@ some of them missing. PR previews ignore these settings.
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` | App registration in Microsoft Entra admin center, with a **Web** redirect URI. The tenant ID is the **Directory (tenant) ID**. `common`, `organizations` and `consumers` are refused. The app asks for `openid`, `profile`, `email` and `User.Read` (for the profile photo), not `offline_access` |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Confidential client in your provider. The issuer is the URL that serves `/.well-known/openid-configuration` |
 | `OIDC_NAME` | Button label, e.g. `Okta` (default `SSO`) |
+| `SSO_ONLY` | `true` turns off email and password sign-in. See [Turn off passwords](#turn-off-passwords) |
+
+## Turn off passwords
+
+Set `SSO_ONLY=true` and restart the app to make SSO the only way to sign in.
+The app does not start if no provider is set.
+
+- The sign-in page, invite page and share links show only the
+  **Continue with …** buttons. The server refuses passwords too.
+- Existing members sign in with SSO if its email matches their account, as
+  described in [Who gets in](#who-gets-in). Before you turn it on, sign in with
+  SSO as an admin once, to check that it works.
+- A new member opens the [invite link](/docs/members/#invite-someone) and
+  continues with SSO. The link works for any email the provider signs in, also
+  outside `SSO_ALLOWED_DOMAINS`.
+- Password reset links stop working, and admins cannot make new ones.
+- On a new instance, the first person to sign in becomes the admin, whatever
+  their email domain. Sign in right after you deploy it.
+
+Members who are already signed in stay signed in, also those who used a
+password, and their [access tokens and connected apps](/docs/mcp/#access) keep
+working. To make everyone sign in again, run `DELETE FROM sessions;` in a
+[database shell](/docs/admin-recovery/#open-a-database-shell).
+
+If the provider breaks and nobody can sign in, remove `SSO_ONLY` and restart.
+Passwords work again for members who have not used SSO yet. The first SSO
+sign-in removes a member's password, so other admins need a
+[reset link from the database](/docs/admin-recovery/#reset-the-sole-admins-own-password).
 
 ## Publish the Google app
 
@@ -79,8 +108,8 @@ review, but Google first needs these on the **Branding** page:
 
 ## Invites and passwords
 
-An invite link always makes a password account: the invite page has no SSO
-buttons. The invited person can then use **Continue with Google** (or another
+Without `SSO_ONLY`, an invite link always makes a password account: the invite
+page has no SSO buttons. The invited person can then use **Continue with Google** (or another
 provider) with the same email. This links the account and removes its
 password, as for any existing member.
 

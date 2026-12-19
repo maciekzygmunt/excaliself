@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { currentUserQueryOptions } from "@/features/account/queries"
+import { signInOptionsQueryOptions } from "@/features/auth/queries"
 import { useDelayedVisible } from "@/hooks/use-delayed-visible"
 import { useDocumentTitle } from "@/lib/document-title"
 import { m } from "@/paraglide/messages"
@@ -57,8 +58,9 @@ function AccountPage() {
 }
 
 // Members without a password can't re-authenticate for the email and
-// password forms. An admin password link adds a password.
+// password forms. An admin password link adds a password, unless SSO_ONLY.
 function SsoSignInSection({ email }: { email: string }) {
+  const { data } = useQuery(signInOptionsQueryOptions())
   return (
     <section>
       <h2 className="text-sm font-medium text-foreground">
@@ -66,7 +68,12 @@ function SsoSignInSection({ email }: { email: string }) {
       </h2>
       <p className="text-xs text-muted-foreground">
         <ParaglideMessage
-          message={m.settings_signin_sso}
+          message={
+            // Until the options load, only what is true either way.
+            data?.ssoOnly === false
+              ? m.settings_signin_sso
+              : m.settings_signin_sso_only
+          }
           inputs={{ email }}
           markup={{ em: Emphasis }}
         />

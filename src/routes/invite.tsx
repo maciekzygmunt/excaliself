@@ -4,9 +4,12 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { AuthPage } from "@/components/auth-page"
 import { FormTextField } from "@/components/form-text-field"
+import { SsoButtons } from "@/components/sso-buttons"
 import { Button } from "@/components/ui/button"
 import { FieldGroup } from "@/components/ui/field"
 import { registerFormSchema } from "@/features/auth/schema"
+import { getSignInOptions } from "@/features/auth/server"
+import type { SsoProvider } from "@/features/auth/sso"
 import { registerWithInvite, validateInvite } from "@/features/invites/server"
 import { m } from "@/paraglide/messages"
 
@@ -18,15 +21,25 @@ export const Route = createFileRoute("/invite")({
   // A dead link renders an explanation in place — never a silent redirect
   // to /login.
   loader: async ({ deps }) => {
-    if (!deps.token) return { invite: null }
-    return { invite: await validateInvite({ data: deps.token }) }
+    const [invite, signIn] = await Promise.all([
+      deps.token ? validateInvite({ data: deps.token }) : null,
+      getSignInOptions(),
+    ])
+    return { invite, signIn }
   },
   component: InvitePage,
 })
 
 function InvitePage() {
-  const { invite } = Route.useLoaderData()
+  const { invite, signIn } = Route.useLoaderData()
   if (!invite) return <DeadInvitePage />
+  if (signIn.ssoOnly)
+    return (
+      <SsoInvitePage
+        inviterName={invite.inviterName}
+        providers={signIn.ssoProviders}
+      />
+    )
   return <RegisterPage inviterName={invite.inviterName} />
 }
 
@@ -43,6 +56,37 @@ function DeadInvitePage() {
       >
         {m.auth_go_to_sign_in()}
       </Button>
+    </AuthPage>
+  )
+}
+
+const inviteTitle = (inviterName: string | null) =>
+  inviterName
+    ? m.auth_invite_title_named({ name: inviterName })
+    : m.auth_invite_title()
+
+// SSO_ONLY: the account comes from the first SSO sign-in, which carries the
+// invite token. /login explains a failure.
+function SsoInvitePage({
+  inviterName,
+  providers,
+}: {
+  inviterName: string | null
+  providers: SsoProvider[]
+}) {
+  const { token } = Route.useSearch()
+  return (
+    <AuthPage
+      title={inviteTitle(inviterName)}
+      subtitle={m.auth_invite_subtitle()}
+    >
+      <SsoButtons
+        providers={providers}
+        ssoOnly
+        inviteToken={token}
+        callbackURL="/"
+        errorCallbackURL="/login"
+      />
     </AuthPage>
   )
 }
@@ -79,11 +123,7 @@ function RegisterPage({ inviterName }: { inviterName: string | null }) {
 
   return (
     <AuthPage
-      title={
-        inviterName
-          ? m.auth_invite_title_named({ name: inviterName })
-          : m.auth_invite_title()
-      }
+      title={inviteTitle(inviterName)}
       subtitle={m.auth_invite_subtitle()}
     >
       <form

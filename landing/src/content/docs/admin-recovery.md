@@ -12,6 +12,9 @@ Recovery operates directly on the database. There is deliberately no UI for
 this: anyone with shell access to the server already owns the instance, and a
 web-reachable recovery surface would only weaken it.
 
+If `SSO_ONLY` is on, remove it and restart the app first: reset links do not
+work with it.
+
 Both recipes below assume the stock [Docker Compose](/docs/docker-compose/) deployment.
 If you deploy differently (e.g. a managed Postgres or a PaaS like Coolify),
 the SQL is identical — just open `psql` against whatever database your

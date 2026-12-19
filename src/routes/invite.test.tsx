@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 const { navigateMock, loaderState } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
   loaderState: {
-    data: null as { invite: { inviterName: string | null } | null } | null,
+    data: null as unknown,
   },
 }))
 
@@ -28,6 +28,12 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }))
 
+vi.mock("@/features/auth/server", () => ({ getSignInOptions: vi.fn() }))
+const signInSocial = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/auth-client", () => ({
+  authClient: { signIn: { social: signInSocial } },
+}))
+
 vi.mock("@/features/invites/server", () => ({
   validateInvite: vi.fn(),
   registerWithInvite: vi.fn(),
@@ -39,8 +45,11 @@ beforeEach(() => {
   navigateMock.mockReset()
 })
 
-async function renderInvite(invite: { inviterName: string | null } | null) {
-  loaderState.data = { invite }
+async function renderInvite(
+  invite: { inviterName: string | null } | null,
+  signIn: object = { ssoOnly: false, ssoProviders: [] },
+) {
+  loaderState.data = { invite, signIn }
   const { Route } = await import("./invite")
   const InvitePage = (
     Route as unknown as { options: { component: React.ComponentType } }
@@ -147,4 +156,22 @@ test("loader validates the token instead of redirecting", async () => {
     invite: null,
   })
   expect(validateInvite).not.toHaveBeenCalled()
+})
+
+test("SSO_ONLY accepts the invite through the provider", async () => {
+  signInSocial.mockResolvedValueOnce({ error: null })
+  await renderInvite(
+    { inviterName: "Maciek" },
+    { ssoOnly: true, ssoProviders: [{ id: "oidc", name: "Authentik" }] },
+  )
+  expect(screen.queryByLabelText(/password/i)).toBeNull()
+  fireEvent.click(
+    screen.getByRole("button", { name: "Continue with Authentik" }),
+  )
+  expect(signInSocial).toHaveBeenCalledWith({
+    provider: "oidc",
+    callbackURL: "/",
+    errorCallbackURL: "/login",
+    additionalData: { inviteToken: "tok-123" },
+  })
 })

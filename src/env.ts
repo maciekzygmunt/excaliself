@@ -95,6 +95,8 @@ export const env = createEnv({
     SSO_ALLOWED_DOMAINS: list().transform((domains) =>
       domains.map((domain) => domain.toLowerCase()),
     ),
+    // Turns off email and password sign-in. Needs a provider above.
+    SSO_ONLY: flag(),
     // Where the Excalidraw+ import calls the public API. Override it only to
     // test against a fake server.
     EXCALIDRAW_PLUS_API_URL: z.url().default("https://api.excalidraw.com"),

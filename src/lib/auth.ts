@@ -1,19 +1,22 @@
 import { type BetterAuthOptions, betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
-import { APIError, createAuthMiddleware } from "better-auth/api"
+import { APIError, createAuthMiddleware, getOAuthState } from "better-auth/api"
 import { tanstackStartCookies } from "better-auth/tanstack-start"
-import { eq, inArray } from "drizzle-orm"
+import { and, eq, inArray, lt, ne, notExists } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { env } from "@/env"
 import {
   mayJoinWithSso,
   socialProviders,
+  ssoOnly,
   ssoPlugins,
 } from "@/features/auth/sso"
 import { rooms } from "@/features/collab/room-registry"
 import { evictSessions, evictUser } from "@/features/collab/room-session"
 import { lockFolderTree } from "@/features/folders/tree-lock"
+import { claimInvite, completeInvite } from "@/features/invites/claim"
 import { inviteSpaces } from "@/features/invites/invite-spaces"
 
 type DynamicBaseURL = Exclude<NonNullable<BetterAuthOptions["baseURL"]>, string>
@@ -31,6 +34,46 @@ const previewBaseURL: DynamicBaseURL = {
     "127.0.0.1:*",
   ],
   protocol: "auto",
+}
+
+// The invite an SSO sign-in began from (/invite with SSO_ONLY). The client
+// sends it, so it counts for nothing until claimInvite accepts it.
+async function ssoInviteToken() {
+  const token = (await getOAuthState())?.inviteToken
+  return typeof token === "string" ? token : null
+}
+
+async function hasUsers() {
+  const rows = await db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .limit(1)
+  return rows.length > 0
+}
+
+// With SSO_ONLY, the first person to sign in sets up the instance. Comparing
+// join times, not counting, means two racing first sign-ins can't both lose.
+async function promoteFirstUser(userId: string) {
+  const other = alias(schema.users, "other")
+  await db
+    .update(schema.users)
+    .set({ role: "admin" })
+    .where(
+      and(
+        eq(schema.users.id, userId),
+        notExists(
+          db
+            .select({ id: other.id })
+            .from(other)
+            .where(
+              and(
+                ne(other.id, schema.users.id),
+                lt(other.createdAt, schema.users.createdAt),
+              ),
+            ),
+        ),
+      ),
+    )
 }
 
 export const auth = betterAuth({
@@ -51,7 +94,8 @@ export const auth = betterAuth({
     },
   }),
   emailAndPassword: {
-    enabled: true,
+    // Off also refuses sign-ups and sign-ins through auth.api.
+    enabled: !ssoOnly,
   },
   socialProviders,
   // SSO is redirect-only. The first three hand a session holder the IdP's
@@ -110,7 +154,11 @@ export const auth = betterAuth({
         // A new member joins Team (setup, plain invites, SSO), or only the
         // spaces their invite names that still exist.
         after: async (user) => {
-          const named = inviteSpaces.getStore()
+          if (ssoOnly) await promoteFirstUser(user.id)
+          const token = await ssoInviteToken()
+          const named = token
+            ? await completeInvite(token, user.id)
+            : inviteSpaces.getStore()
           if (!named) {
             await db
               .insert(schema.spaceMembers)
@@ -184,7 +232,8 @@ export const auth = betterAuth({
   user: {
     // Every new account and SSO link passes here. Email sign-ups come only
     // from the invite and setup server functions (see the hook above). Any
-    // other new account comes from SSO and must pass the domain rule.
+    // other new account comes from SSO and needs an invite, or must pass the
+    // domain rule. With SSO_ONLY the very first one is the admin's.
     validateUserInfo: async ({ user, source }, ctx) => {
       // /link-social checks the email from when the link began. Check the
       // current one too, or a link begun before an email change would join
@@ -198,6 +247,14 @@ export const auth = betterAuth({
       }
       if (source.action !== "create-user" || source.method === "email-password")
         return
+      // Claimed even when the domain rule would pass: the invite says which
+      // spaces to join.
+      const token = await ssoInviteToken()
+      if (token) {
+        if (!(await claimInvite(token))) return { error: "signup_not_allowed" }
+        return
+      }
+      if (ssoOnly && !(await hasUsers())) return
       const allowed =
         user.email &&
         mayJoinWithSso(

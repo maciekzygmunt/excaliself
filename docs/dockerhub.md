@@ -60,7 +60,7 @@ newer image and restarting.
 | `DATABASE_URL` | Yes | PostgreSQL connection URL. The compose file builds it from `POSTGRES_*` |
 | `BETTER_AUTH_SECRET` | Yes | Session signing secret, at least 32 characters (`openssl rand -base64 32`) |
 | `BASE_URL` | Yes in production | Public URL of the instance (default `http://localhost:3000`) |
-| `GOOGLE_*`, `MICROSOFT_*`, `OIDC_*`, `SSO_ALLOWED_DOMAINS` | No | [Single sign-on](https://excaliself.com/docs/single-sign-on/) |
+| `GOOGLE_*`, `MICROSOFT_*`, `OIDC_*`, `SSO_ALLOWED_DOMAINS`, `SSO_ONLY` | No | [Single sign-on](https://excaliself.com/docs/single-sign-on/) |
 | `PREVIEW_MODE` | No | `true` runs a throwaway instance on an in-memory database, seeded with example drawings |
 
 The compose file also reads `POSTGRES_PASSWORD`, `EXCALISELF_VERSION`, and

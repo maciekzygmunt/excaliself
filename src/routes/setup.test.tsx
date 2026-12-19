@@ -1,6 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 
+let signInOptions: object = { ssoOnly: false, ssoProviders: [] }
+
 const redirect = vi.fn((opts: unknown) => ({ isRedirect: true, opts }))
 
 vi.mock("@tanstack/react-router", () => ({
@@ -9,13 +11,18 @@ vi.mock("@tanstack/react-router", () => ({
     (options: {
       component: React.ComponentType
       beforeLoad: () => Promise<void>
-    }) => ({ options }),
+    }) => ({
+      options,
+      useLoaderData: () => signInOptions,
+      useSearch: () => ({}),
+    }),
   useNavigate: () => vi.fn(),
   redirect,
 }))
 
 const getUserCount = vi.fn()
 
+vi.mock("@/features/auth/server", () => ({ getSignInOptions: vi.fn() }))
 vi.mock("@/features/admin/server", () => ({
   getUserCount: (...args: unknown[]) => getUserCount(...args),
   setupAdmin: vi.fn(),
@@ -66,4 +73,18 @@ test("beforeLoad lets a fresh instance through", async () => {
   const { beforeLoad } = await loadRoute()
   getUserCount.mockResolvedValueOnce(0)
   await expect(beforeLoad()).resolves.toBeUndefined()
+})
+
+test("SSO_ONLY sets up the admin through the provider", async () => {
+  signInOptions = {
+    ssoOnly: true,
+    ssoProviders: [{ id: "oidc", name: "Authentik" }],
+  }
+  const { component: SetupPage } = await loadRoute()
+  render(<SetupPage />)
+  expect(screen.getByText("Sign in to become the admin")).toBeDefined()
+  expect(
+    screen.getByRole("button", { name: "Continue with Authentik" }),
+  ).toBeDefined()
+  expect(screen.queryByLabelText(/password/i)).toBeNull()
 })

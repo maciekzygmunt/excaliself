@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { getSignInOptions } from "@/features/auth/server"
 import type { ShareVisit } from "@/features/shares/server"
 import { resolveShareToken } from "@/features/shares/server"
 import type { ShareResolution } from "@/features/shares/store"
@@ -153,7 +154,7 @@ test("a members-only link without a session gets the sign-in gate in place", asy
     screen.getByRole("heading", { name: "Sign in to open this drawing" }),
   ).toBeDefined()
   expect(screen.getByText(/Roadmap Q3/)).toBeDefined()
-  expect(screen.getByLabelText(/email/i)).toBeDefined()
+  expect(await screen.findByLabelText(/email/i)).toBeDefined()
   expect(screen.getByLabelText(/password/i)).toBeDefined()
   expect(
     screen.getByText("You'll return to the drawing right after signing in."),
@@ -165,7 +166,7 @@ test("a members-only link without a session gets the sign-in gate in place", asy
 test("signing in on the gate revalidates in place instead of navigating away", async () => {
   signInEmail.mockResolvedValueOnce({ error: null })
   await renderShare(SIGNIN)
-  fireEvent.change(screen.getByLabelText(/email/i), {
+  fireEvent.change(await screen.findByLabelText(/email/i), {
     target: { value: "member@example.com" },
   })
   fireEvent.change(screen.getByLabelText(/password/i), {
@@ -180,7 +181,7 @@ test("the gate stays pending until the revalidation it kicked off finishes", asy
   signInEmail.mockResolvedValueOnce({ error: null })
   invalidate.mockReturnValueOnce(new Promise(() => {}))
   await renderShare(SIGNIN)
-  fireEvent.change(screen.getByLabelText(/email/i), {
+  fireEvent.change(await screen.findByLabelText(/email/i), {
     target: { value: "member@example.com" },
   })
   fireEvent.change(screen.getByLabelText(/password/i), {
@@ -196,7 +197,7 @@ test("the gate stays pending until the revalidation it kicked off finishes", asy
 test("bad credentials on the gate leave the visitor on the gate", async () => {
   signInEmail.mockResolvedValueOnce({ error: { message: "Invalid password" } })
   await renderShare(SIGNIN)
-  fireEvent.change(screen.getByLabelText(/email/i), {
+  fireEvent.change(await screen.findByLabelText(/email/i), {
     target: { value: "member@example.com" },
   })
   fireEvent.change(screen.getByLabelText(/password/i), {
@@ -208,6 +209,20 @@ test("bad credentials on the gate leave the visitor on the gate", async () => {
   expect(
     screen.getByRole("heading", { name: "Sign in to open this drawing" }),
   ).toBeDefined()
+})
+
+test("SSO_ONLY leaves only the provider buttons on the gate", async () => {
+  vi.mocked(getSignInOptions).mockResolvedValueOnce({
+    previewMode: false,
+    ssoProviders: [{ id: "oidc", name: "Authentik" }],
+    ssoOnly: true,
+    ssoAllowedDomains: [],
+  })
+  await renderShare(SIGNIN)
+  expect(
+    await screen.findByRole("button", { name: "Continue with Authentik" }),
+  ).toBeDefined()
+  expect(screen.queryByLabelText(/password/i)).toBeNull()
 })
 
 test("a live link renders the canvas", async () => {
