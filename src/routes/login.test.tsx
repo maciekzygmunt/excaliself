@@ -9,6 +9,7 @@ let signInOptions: SignInOptions
 const noOptions: SignInOptions = {
   previewMode: false,
   ssoProviders: [],
+  ssoOnly: false,
   ssoAllowedDomains: [],
 }
 
@@ -183,4 +184,21 @@ test("a refused SSO sign-in explains itself", async () => {
   expect(screen.getByRole("alert").textContent).toBe(
     "There is no account for this email. Ask your admin for an invite.",
   )
+})
+
+test("SSO_ONLY leaves only the provider buttons", async () => {
+  signInOptions = {
+    ...noOptions,
+    ssoProviders: [{ id: "oidc", name: "Authentik" }],
+    ssoOnly: true,
+  }
+  search = { error: "account_not_linked" }
+  await renderLogin()
+  expect(
+    screen.getAllByRole("button").map((button) => button.textContent),
+  ).toEqual(["Continue with Authentik"])
+  expect(screen.queryByLabelText(/password/i)).toBeNull()
+  // Nothing on the page may point at a password.
+  expect(screen.queryByText(/password/i)).toBeNull()
+  expect(screen.queryByText("or")).toBeNull()
 })

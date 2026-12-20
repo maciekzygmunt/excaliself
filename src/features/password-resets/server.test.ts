@@ -31,6 +31,8 @@ vi.mock("@tanstack/react-start/server", () => ({
 }))
 
 const hash = vi.hoisted(() => vi.fn(async () => "hashed"))
+const sso = vi.hoisted(() => ({ ssoOnly: false }))
+vi.mock("@/features/auth/sso", () => sso)
 vi.mock("@/lib/auth", () => ({
   auth: {
     $context: Promise.resolve({ password: { hash } }),
@@ -110,4 +112,17 @@ test("a good token still sets the new password and is used up", async () => {
   await expect(reset("token-good")).rejects.toThrow(
     "Invalid or expired reset link",
   )
+})
+
+test("SSO_ONLY kills a reset link made before it was on", async () => {
+  await issueReset("token-sso-only")
+  sso.ssoOnly = true
+  try {
+    await expect(reset("token-sso-only")).rejects.toThrow(
+      "Invalid or expired reset link",
+    )
+    expect(hash).not.toHaveBeenCalled()
+  } finally {
+    sso.ssoOnly = false
+  }
 })

@@ -52,6 +52,9 @@ signing out and back in picks it up instantly.
 
 ## Reset the sole admin's own password
 
+If `SSO_ONLY` is on, remove it and restart the app first: reset links do not
+work with it.
+
 If there is no other account to promote, generate a password-reset token
 directly in the database, then finish through the app's normal reset page.
 The app hashes the new password with better-auth's own hasher, so nothing

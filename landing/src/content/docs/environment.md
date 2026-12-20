@@ -49,6 +49,7 @@ Optional. Each provider is on when its variables are set. See
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` | Microsoft Entra ID sign-in, for one tenant |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Sign-in with one OIDC provider |
 | `OIDC_NAME` | Label of the OIDC button (default `SSO`) |
+| `SSO_ONLY` | `true` turns off email and password sign-in. Needs a provider. See [Turn off passwords](/docs/single-sign-on/#turn-off-passwords) |
 
 ## Website embeds
 

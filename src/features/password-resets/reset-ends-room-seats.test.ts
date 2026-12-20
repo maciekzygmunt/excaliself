@@ -16,6 +16,7 @@ vi.mock("@tanstack/react-start/server", () => ({
   getRequestHeaders: () => new Headers(),
   getRequest: () => new Request("http://localhost/"),
 }))
+vi.mock("@/features/auth/sso", () => ({ ssoOnly: false }))
 vi.mock("@/lib/auth", () => ({
   auth: {
     $context: Promise.resolve({ password: { hash: async () => "hashed" } }),

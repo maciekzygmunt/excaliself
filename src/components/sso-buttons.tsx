@@ -13,13 +13,19 @@ type Props = {
   callbackURL: string
   /** Where a failed one lands, with Better Auth's ?error= code added. */
   errorCallbackURL: string
+  /** No password form follows, so no "or" rule. */
+  ssoOnly?: boolean
+  /** The invite a new member joins with. auth.ts claims it on the way back. */
+  inviteToken?: string
 }
 
-/** "Continue with …" buttons above the password form, with an "or" rule. */
+/** "Continue with …" buttons, above the password form if there is one. */
 export function SsoButtons({
   providers,
   callbackURL,
   errorCallbackURL,
+  ssoOnly,
+  inviteToken,
 }: Props) {
   // The page navigates away on success, so pending never resets.
   const [pending, setPending] = useState<SsoProvider["id"] | null>(null)
@@ -31,6 +37,7 @@ export function SsoButtons({
       provider,
       callbackURL,
       errorCallbackURL,
+      ...(inviteToken && { additionalData: { inviteToken } }),
     })
     if (error) {
       setPending(null)
@@ -55,11 +62,13 @@ export function SsoButtons({
           </Button>
         ))}
       </div>
-      <div className="flex items-center gap-3 text-xs text-muted-foreground">
-        <span className="h-px flex-1 bg-border" />
-        {m.auth_or()}
-        <span className="h-px flex-1 bg-border" />
-      </div>
+      {!ssoOnly && (
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          {m.auth_or()}
+          <span className="h-px flex-1 bg-border" />
+        </div>
+      )}
     </div>
   )
 }

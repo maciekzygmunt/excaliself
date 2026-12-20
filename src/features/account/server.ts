@@ -13,6 +13,7 @@ import {
   sharedDrawingIds,
 } from "@/features/admin/delete-user"
 import { isLastAdmin } from "@/features/admin/roles"
+import { ssoOnly } from "@/features/auth/sso"
 import { endRooms, rooms } from "@/features/collab/room-registry"
 import { evictUser } from "@/features/collab/room-session"
 import { isTeamMember } from "@/features/spaces/access"
@@ -23,7 +24,7 @@ import { compareSessions } from "./sessions"
 
 // The caller's users row, plus sharedSpaces, the shared spaces the UI shows
 // (none: no space switch), and inTeam, which gates the team library.
-// hasPassword is false for members who only use SSO.
+// hasPassword is false for members who only use SSO, as all do with SSO_ONLY.
 export const getCurrentUser = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
@@ -54,7 +55,7 @@ export const getCurrentUser = createServerFn({ method: "GET" })
     if (!user) throw new Error("User not found")
     return {
       ...user,
-      hasPassword: password !== undefined,
+      hasPassword: password !== undefined && !ssoOnly,
       sharedSpaces,
       inTeam,
     }
@@ -80,6 +81,8 @@ export const changeEmail = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }): Promise<ChangeEmailResult> => {
+    // The email is what SSO matches a member by.
+    if (ssoOnly) throw new Error("Passwords are off (SSO_ONLY)")
     try {
       // Compares against the stored credential hash; throws BAD_REQUEST on a
       // mismatch.

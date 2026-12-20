@@ -4,29 +4,46 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { AuthPage } from "@/components/auth-page"
 import { FormTextField } from "@/components/form-text-field"
+import { SsoButtons } from "@/components/sso-buttons"
 import { Button } from "@/components/ui/button"
 import { FieldGroup } from "@/components/ui/field"
 import { registerFormSchema } from "@/features/auth/schema"
+import { getSignInOptions } from "@/features/auth/server"
+import type { SsoProvider } from "@/features/auth/sso"
 import { registerWithInvite, validateInvite } from "@/features/invites/server"
 import { m } from "@/paraglide/messages"
 
 export const Route = createFileRoute("/invite")({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { token: string; error?: string } => ({
     token: (search.token as string) || "",
+    // Set by Better Auth when an SSO sign-in fails.
+    error: typeof search.error === "string" ? search.error : undefined,
   }),
   loaderDeps: ({ search }) => ({ token: search.token }),
   // A dead link renders an explanation in place — never a silent redirect
   // to /login.
   loader: async ({ deps }) => {
-    if (!deps.token) return { invite: null }
-    return { invite: await validateInvite({ data: deps.token }) }
+    const [invite, signIn] = await Promise.all([
+      deps.token ? validateInvite({ data: deps.token }) : null,
+      getSignInOptions(),
+    ])
+    return { invite, signIn }
   },
   component: InvitePage,
 })
 
 function InvitePage() {
-  const { invite } = Route.useLoaderData()
+  const { invite, signIn } = Route.useLoaderData()
   if (!invite) return <DeadInvitePage />
+  if (signIn.ssoOnly)
+    return (
+      <SsoInvitePage
+        inviterName={invite.inviterName}
+        providers={signIn.ssoProviders}
+      />
+    )
   return <RegisterPage inviterName={invite.inviterName} />
 }
 
@@ -43,6 +60,44 @@ function DeadInvitePage() {
       >
         {m.auth_go_to_sign_in()}
       </Button>
+    </AuthPage>
+  )
+}
+
+const inviteTitle = (inviterName: string | null) =>
+  inviterName
+    ? m.auth_invite_title_named({ name: inviterName })
+    : m.auth_invite_title()
+
+// SSO_ONLY: the account comes from the first SSO sign-in, which carries the
+// invite token. A failure comes back here, so a retry still carries it.
+function SsoInvitePage({
+  inviterName,
+  providers,
+}: {
+  inviterName: string | null
+  providers: SsoProvider[]
+}) {
+  const { token, error } = Route.useSearch()
+  return (
+    <AuthPage
+      title={inviteTitle(inviterName)}
+      subtitle={m.auth_invite_subtitle()}
+    >
+      {error && (
+        <p role="alert" className="mb-4 text-center text-sm text-destructive">
+          {error === "account_not_linked"
+            ? m.auth_login_sso_only_not_linked()
+            : m.auth_login_failed()}
+        </p>
+      )}
+      <SsoButtons
+        providers={providers}
+        ssoOnly
+        inviteToken={token}
+        callbackURL="/"
+        errorCallbackURL={`/invite?${new URLSearchParams({ token })}`}
+      />
     </AuthPage>
   )
 }
@@ -79,11 +134,7 @@ function RegisterPage({ inviterName }: { inviterName: string | null }) {
 
   return (
     <AuthPage
-      title={
-        inviterName
-          ? m.auth_invite_title_named({ name: inviterName })
-          : m.auth_invite_title()
-      }
+      title={inviteTitle(inviterName)}
       subtitle={m.auth_invite_subtitle()}
     >
       <form

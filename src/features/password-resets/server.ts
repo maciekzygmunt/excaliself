@@ -7,6 +7,7 @@ import { and, eq, gt, isNull } from "drizzle-orm"
 import z from "zod"
 import { db } from "@/db"
 import { accounts, passwordResets, sessions, users } from "@/db/schema"
+import { ssoOnly } from "@/features/auth/sso"
 import { rooms } from "@/features/collab/room-registry"
 import { evictSessions } from "@/features/collab/room-session"
 import { auth } from "@/lib/auth"
@@ -30,6 +31,7 @@ export const createPasswordReset = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(z.object({ userId: z.string().min(1) }))
   .handler(async ({ data, context }) => {
+    if (ssoOnly) throw new Error("Passwords are off (SSO_ONLY)")
     const [target] = await db
       .select({ id: users.id })
       .from(users)
@@ -101,6 +103,7 @@ export const getPendingPasswordResets = createServerFn({ method: "GET" })
 export const validatePasswordReset = createServerFn({ method: "GET" })
   .validator(z.string())
   .handler(async ({ data: token }) => {
+    if (ssoOnly) return null
     const [reset] = await db
       .select({ email: users.email })
       .from(passwordResets)
@@ -126,6 +129,7 @@ export const resetPasswordWithToken = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
+    if (ssoOnly) throw new Error(m.auth_reset_error_invalid_link())
     const request = getRequest()
     const ip = clientIpKey({
       headers: request.headers,

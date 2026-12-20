@@ -30,6 +30,9 @@ it to them. The link is single-use and is valid for 24 hours. The new password
 must have 8 to 128 characters. After 10 failed attempts in one minute, an IP
 address must wait for a minute.
 
+With [`SSO_ONLY`](/docs/single-sign-on/#turn-off-passwords) there are no
+passwords, so there are no reset links.
+
 If no admin can sign in, see [Recover admin access](/docs/admin-recovery/).
 
 ## Delete a member

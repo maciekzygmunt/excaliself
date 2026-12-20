@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { usersQueryOptions } from "@/features/admin/queries"
+import { signInOptionsQueryOptions } from "@/features/auth/queries"
 import { pendingPasswordResetsQueryOptions } from "@/features/password-resets/queries"
 import { useDocumentTitle } from "@/lib/document-title"
 import { adminMiddleware } from "@/middleware/admin"
@@ -13,15 +14,18 @@ export const Route = createFileRoute("/_app/settings/members")({
     middleware: [adminMiddleware],
   },
   loader: async ({ context }) => {
-    await Promise.all([
+    const [signIn] = await Promise.all([
+      context.queryClient.ensureQueryData(signInOptionsQueryOptions()),
       context.queryClient.ensureQueryData(usersQueryOptions()),
       context.queryClient.ensureQueryData(pendingPasswordResetsQueryOptions()),
     ])
+    return { ssoOnly: signIn.ssoOnly }
   },
   component: MembersPage,
 })
 
 function MembersPage() {
   useDocumentTitle(m.settings_nav_members(), { chrome: true })
-  return <MembersSection />
+  const { ssoOnly } = Route.useLoaderData()
+  return <MembersSection ssoOnly={ssoOnly} />
 }

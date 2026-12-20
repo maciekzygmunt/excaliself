@@ -28,43 +28,61 @@ const SSO_ERRORS: Record<string, () => string> = {
   account_not_linked: m.auth_login_sso_not_linked,
 }
 
+// No password to fall back on.
+const SSO_ONLY_ERRORS: typeof SSO_ERRORS = {
+  ...SSO_ERRORS,
+  account_not_linked: m.auth_login_sso_only_not_linked,
+}
+
 function LoginPage() {
   const navigate = useNavigate()
   const { redirect, error } = useSearch({ from: "/login" })
-  const { previewMode, ssoProviders, ssoAllowedDomains } = Route.useLoaderData()
+  const { previewMode, ssoProviders, ssoOnly, ssoAllowedDomains } =
+    Route.useLoaderData()
+  const errors = ssoOnly ? SSO_ONLY_ERRORS : SSO_ERRORS
+  const howToJoin = (
+    <p>
+      {ssoAllowedDomains.length > 0
+        ? m.auth_login_new_sso({
+            domains: new Intl.ListFormat(getLocale(), {
+              type: "disjunction",
+            }).format(ssoAllowedDomains),
+          })
+        : m.auth_login_invite_only()}
+    </p>
+  )
 
   return (
     <AuthPage title={m.auth_login_title()} subtitle={m.auth_login_subtitle()}>
       {error && (
         <p role="alert" className="mb-4 text-center text-sm text-destructive">
-          {Object.hasOwn(SSO_ERRORS, error)
-            ? SSO_ERRORS[error]()
+          {Object.hasOwn(errors, error)
+            ? errors[error]()
             : m.auth_login_failed()}
         </p>
       )}
       <SsoButtons
         providers={ssoProviders}
+        ssoOnly={ssoOnly}
         callbackURL={resolveRedirect(redirect)}
         errorCallbackURL={
           redirect ? `/login?${new URLSearchParams({ redirect })}` : "/login"
         }
       />
-      <SignInForm
-        onSignedIn={() => navigate({ href: resolveRedirect(redirect) })}
-      >
-        <div className="space-y-1 pt-2 text-center text-xs text-muted-foreground">
-          <p>
-            {ssoAllowedDomains.length > 0
-              ? m.auth_login_new_sso({
-                  domains: new Intl.ListFormat(getLocale(), {
-                    type: "disjunction",
-                  }).format(ssoAllowedDomains),
-                })
-              : m.auth_login_invite_only()}
-          </p>
-          <p>{m.auth_login_forgot()}</p>
+      {ssoOnly ? (
+        <div className="text-center text-xs text-muted-foreground">
+          {howToJoin}
         </div>
-      </SignInForm>
+      ) : (
+        <SignInForm
+          onSignedIn={() => navigate({ href: resolveRedirect(redirect) })}
+        >
+          <div className="space-y-1 pt-2 text-center text-xs text-muted-foreground">
+            {howToJoin}
+            <p>{m.auth_login_forgot()}</p>
+          </div>
+        </SignInForm>
+      )}
       {previewMode && <PreviewShortcuts redirect={redirect} />}
     </AuthPage>
   )

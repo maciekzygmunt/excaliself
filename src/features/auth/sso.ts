@@ -84,6 +84,12 @@ export const ssoProviders: SsoProvider[] = [
   ...(oidc ? [{ id: "oidc" as const, name: env.OIDC_NAME }] : []),
 ]
 
+// Email and password are off: SSO is the only way in. Without a provider
+// nobody could sign in, so refuse to start.
+export const ssoOnly = ssoEnv.SSO_ONLY ?? false
+if (ssoOnly && ssoProviders.length === 0)
+  throw new Error("SSO_ONLY=true needs a single sign-on provider")
+
 /**
  * Whether a first SSO sign-in may create an account. Existing members always
  * sign in; everyone else needs an invite.
