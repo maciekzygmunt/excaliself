@@ -36,10 +36,9 @@ const previewBaseURL: DynamicBaseURL = {
   protocol: "auto",
 }
 
-// The invite an SSO sign-in began from (/invite with SSO_ONLY). The client
-// sends it, so it counts for nothing until claimInvite accepts it.
+// The invite an SSO sign-in began from (/invite). The client sends it, so it
+// counts for nothing until claimInvite accepts it.
 async function ssoInviteToken() {
-  if (!ssoOnly) return null
   const token = (await getOAuthState())?.inviteToken
   return typeof token === "string" ? token : null
 }

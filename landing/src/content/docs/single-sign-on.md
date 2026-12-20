@@ -5,7 +5,8 @@ description: Add SSO to self-hosted Excalidraw. Members sign in with Google Work
 
 Members can sign in with Google Workspace, Microsoft Entra ID, or one OIDC
 provider (Okta, Authentik, Keycloak, Zitadel, Pocket ID and others). Each
-provider you configure adds a **Continue with …** button on the sign-in page.
+provider you configure adds a **Continue with …** button on the sign-in page
+and on invite links.
 Email and password sign-in and invites keep working, unless you
 [turn off passwords](#turn-off-passwords).
 
@@ -19,10 +20,11 @@ Email and password sign-in and invites keep working, unless you
   An admin can give the password back with a
   [reset link](/docs/members/#reset-a-password). A first sign-in with a
   second provider does the same to the first provider's link.
-- **New people** get an account on their first sign-in only if their email
-  domain is in `SSO_ALLOWED_DOMAINS`. Everyone else needs an
-  [invite link](/docs/members/#invite-someone). Without `SSO_ALLOWED_DOMAINS`,
-  SSO only signs in existing members.
+- **New people** join without an invite only if their email domain is in
+  `SSO_ALLOWED_DOMAINS`: their first sign-in makes the account. Everyone else
+  needs an [invite link](/docs/members/#invite-someone), which they can
+  [accept with SSO](#invites-and-passwords). The one exception is the
+  [first admin with `SSO_ONLY`](#turn-off-passwords).
 
 Each provider limits who can claim a domain:
 
@@ -81,8 +83,8 @@ The app does not start if no provider is set.
   send `email_verified: true`, members who have not used SSO yet cannot sign
   in at all.
 - A new member opens the [invite link](/docs/members/#invite-someone) and
-  continues with SSO. The link works for any email the provider signs in, also
-  outside `SSO_ALLOWED_DOMAINS`.
+  continues with SSO, as described in
+  [Invites and passwords](#invites-and-passwords).
 - Password reset links stop working, and admins cannot make new ones.
 - On a new instance, the first person to sign in becomes the admin, whatever
   their email domain. Sign in right after you deploy it.
@@ -110,10 +112,15 @@ review, but Google first needs these on the **Branding** page:
 
 ## Invites and passwords
 
-Without `SSO_ONLY`, an invite link always makes a password account: the invite
-page has no SSO buttons. The invited person can then use **Continue with
-Google** (or another provider) with the same email. This links the account and
-removes its password, as for any existing member.
+The invite page shows the **Continue with …** buttons above the password form,
+or alone with [`SSO_ONLY`](#turn-off-passwords).
+An invited person who continues with SSO gets an account without a password.
+The link works for any email the provider signs in, also outside
+`SSO_ALLOWED_DOMAINS`. With Google, that includes personal accounts.
+
+An invited person who makes a password account instead can later use
+**Continue with Google** (or another provider) with the same email. This links
+the account and removes its password, as for any existing member.
 
 A member who only uses SSO has no password, so they cannot change their email
 or password under **Settings**, then **Account**. Without `SSO_ONLY`, an admin

@@ -12,7 +12,8 @@ it up. Admins manage the instance under **Settings**, in
 
 Open **Settings**, then **Invites**, and click **Generate link**. Each link is
 single-use and expires after 7 days. Send it to the person. They create their
-account from it.
+account from it, with a password or with
+[single sign-on](/docs/single-sign-on/#invites-and-passwords) if you set it up.
 
 A new member joins [Team](/docs/team-space/). If the instance has other shared
 spaces, pick one next to **Generate link**: the new member then joins only that

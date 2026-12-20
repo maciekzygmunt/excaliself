@@ -175,3 +175,18 @@ test("SSO_ONLY accepts the invite through the provider", async () => {
     additionalData: { inviteToken: "tok-123" },
   })
 })
+
+test("a provider accepts the invite, next to the password form", async () => {
+  signInSocial.mockResolvedValueOnce({ error: null })
+  await renderInvite(
+    { inviterName: "Maciek" },
+    { ssoOnly: false, ssoProviders: [{ id: "oidc", name: "Authentik" }] },
+  )
+  expect(screen.getByRole("button", { name: "Create account" })).toBeDefined()
+  fireEvent.click(
+    screen.getByRole("button", { name: "Continue with Authentik" }),
+  )
+  expect(signInSocial).toHaveBeenCalledWith(
+    expect.objectContaining({ additionalData: { inviteToken: "tok-123" } }),
+  )
+})
