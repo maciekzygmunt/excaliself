@@ -77,7 +77,9 @@ The app does not start if no provider is set.
   **Continue with …** buttons. The server refuses passwords too.
 - Existing members sign in with SSO if its email matches their account, as
   described in [Who gets in](#who-gets-in). Before you turn it on, sign in with
-  SSO as an admin once, to check that it works.
+  SSO as an admin once, to check that it works. If an OIDC provider does not
+  send `email_verified: true`, members who have not used SSO yet cannot sign
+  in at all.
 - A new member opens the [invite link](/docs/members/#invite-someone) and
   continues with SSO. The link works for any email the provider signs in, also
   outside `SSO_ALLOWED_DOMAINS`.
