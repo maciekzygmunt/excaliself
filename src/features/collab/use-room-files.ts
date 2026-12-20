@@ -12,6 +12,7 @@ import type {
 import { useCallback, useEffect, useRef } from "react"
 import { toast } from "sonner"
 import { m } from "@/paraglide/messages"
+import { BROWSER_MAX_IMAGE_BYTES } from "./browser-image-cap"
 import {
   type ImageStatus,
   selectMissingFileIds,
@@ -19,7 +20,7 @@ import {
 } from "./file-sync"
 import { fetchRoomFile, uploadRoomFile } from "./file-transport"
 import type { SceneElement } from "./protocol"
-import { MAX_DRAWING_IMAGE_BYTES, MAX_IMAGE_BYTES } from "./room-files"
+import { MAX_DRAWING_IMAGE_BYTES } from "./room-files"
 import type { RoomPath } from "./room-url"
 
 const MAX_FETCH_ATTEMPTS = 3
@@ -49,7 +50,7 @@ export function toastImageTooLarge() {
   toast.error(m.collab_image_too_large_title(), {
     id: "image-too-large",
     description: m.collab_image_too_large_description({
-      size: MAX_IMAGE_BYTES / 1024 / 1024,
+      size: BROWSER_MAX_IMAGE_BYTES / 1024 / 1024,
     }),
   })
 }

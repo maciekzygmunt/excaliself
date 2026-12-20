@@ -102,6 +102,10 @@ export const env = createEnv({
     EXCALIDRAW_PLUS_API_URL: z.url().default("https://api.excalidraw.com"),
     // Image uploads per minute, per IP, in each live drawing.
     IMAGE_UPLOADS_PER_MINUTE: z.coerce.number().int().positive().default(30),
+    // Megabytes one image can be. A drawing stores 20 MB of images in all.
+    MAX_IMAGE_MB: z.coerce.number().int().min(1).max(20).default(4),
+    // Seats in one live drawing. One is kept for its owner, so at least 2.
+    LIVE_DRAWING_SEATS: z.coerce.number().int().min(2).default(25),
   },
   clientPrefix: "VITE_",
   client: {

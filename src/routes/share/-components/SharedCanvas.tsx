@@ -16,6 +16,7 @@ import { MenuParticipants } from "@/components/menu-participants"
 import { MenuReconnecting } from "@/components/menu-reconnecting"
 import { PresenceAvatars } from "@/components/presence-avatars"
 import { ReconnectingIndicator } from "@/components/reconnecting-indicator"
+import { IMAGE_OPTIONS } from "@/features/collab/browser-image-cap"
 import {
   getOrCreateGuestName,
   rememberGuestName,
@@ -131,6 +132,7 @@ export function SharedCanvas({
     >
       <Excalidraw
         {...embeds.props}
+        imageOptions={IMAGE_OPTIONS}
         initialData={getInitialData}
         initialState={initialState}
         onExcalidrawAPI={setExcalidrawAPI}

@@ -5,8 +5,9 @@
 import { db } from "@/db"
 import { socketIpOf } from "@/lib/client-ip"
 import { fromOwnOrigin } from "@/lib/same-origin"
+import { MAX_IMAGE_BYTES, MAX_UPLOAD_BODY_BYTES } from "./image-cap"
 import { loadRoomFile, saveRoomFile } from "./room-file-store"
-import { MAX_UPLOAD_BODY_BYTES, parseFileUpload } from "./room-files"
+import { parseFileUpload } from "./room-files"
 import type { RoomJoin } from "./room-token"
 import { allowImageUpload } from "./upload-rate-limit"
 
@@ -119,7 +120,7 @@ export function roomFileHandlers<Params extends { fileId: string }>(
       return new Response("Payload Too Large", { status: 413 })
 
     const body = read.status === "ok" ? parseJson(read.text) : null
-    const parsed = parseFileUpload(params.fileId, body)
+    const parsed = parseFileUpload(params.fileId, body, MAX_IMAGE_BYTES)
     if (parsed.status === "too-large")
       return new Response("Payload Too Large", { status: 413 })
     if (parsed.status === "invalid")

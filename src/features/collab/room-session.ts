@@ -280,7 +280,10 @@ function broadcastRoster(peer: RoomPeer, room: Room) {
   publish(room, peer, message)
 }
 
-/** Stops a script holding sockets open, not real sessions. The last seat is the owner's. */
+/**
+ * Stops a script holding sockets open, not real sessions. The last seat is
+ * the owner's. The default of `LIVE_DRAWING_SEATS`.
+ */
 export const MAX_ROOM_PARTICIPANTS = 25
 
 /** About 3.5 missed heartbeats. */
@@ -355,6 +358,7 @@ export async function joinRoom(
   roomId: string,
   peer: RoomPeer,
   identity: ParticipantIdentity,
+  seats: number = MAX_ROOM_PARTICIPANTS,
 ): Promise<RoomJoinResult> {
   // A Room made now would never get its final write.
   if (registry.closing) return { status: "closing" }
@@ -375,7 +379,7 @@ export async function joinRoom(
         id: identity.userId,
         spaces: identity.spaces,
       })
-    const cap = hasAccess ? MAX_ROOM_PARTICIPANTS : MAX_ROOM_PARTICIPANTS - 1
+    const cap = hasAccess ? seats : seats - 1
     if (existing.seats.size >= cap) {
       // No joiner publish follows, so tell the others here.
       if (silent.length > 0) await settleAfterForget(registry, existing)

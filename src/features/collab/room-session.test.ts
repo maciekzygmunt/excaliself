@@ -942,6 +942,15 @@ test("in a Team room, any member gets the seat guests can't take", async () => {
   ).toEqual({ status: "ok" })
 })
 
+test("a room seats as many as the instance allows", async () => {
+  const registry = emptyRegistry()
+  const join = (id: string) => joinRoom(registry, ROOM, fakePeer(id), guest, 3)
+
+  expect(await join("peer-1")).toEqual({ status: "ok" })
+  expect(await join("peer-2")).toEqual({ status: "ok" })
+  expect(await join("peer-3")).toEqual({ status: "full" })
+})
+
 test("the socket past the cap is refused and joins nothing", async () => {
   const registry = emptyRegistry()
   await fillRoom(registry)

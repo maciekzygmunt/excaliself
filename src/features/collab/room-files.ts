@@ -1,22 +1,15 @@
 /**
- * Payloads and caps of the room image endpoint, shared by server and client so
- * they agree on "too large" and "well formed".
+ * Payloads of the room image endpoint, shared by server and client so they
+ * agree on "well formed". The per-image cap is the instance's: `image-cap` on
+ * the server, `browser-image-cap` in the browser.
  */
-
-/** Measured on decoded bytes, not base64, so "a 2 MB photo" fits. */
-export const MAX_IMAGE_BYTES = 2 * 1024 * 1024
 
 /**
- * Stored image bytes per drawing (20 MB). A load sends them all as base64 in
- * one server fn response, which TanStack Start caps at 32 MiB; this is ~27.
+ * Stored image bytes per drawing (20 MB), and so the most one image can be. A
+ * load sends them all as base64 in one server fn response, which TanStack
+ * Start caps at 32 MiB; this is ~27.
  */
-export const MAX_DRAWING_IMAGE_BYTES = 10 * MAX_IMAGE_BYTES
-
-/**
- * Refused on `content-length` alone: max image as a percent-encoded data URL
- * (up to 3 chars per byte; base64 is 4/3), plus envelope.
- */
-export const MAX_UPLOAD_BODY_BYTES = 3 * MAX_IMAGE_BYTES + 1024
+export const MAX_DRAWING_IMAGE_BYTES = 20 * 1024 * 1024
 
 export type RoomFile = { fileId: string; mimeType: string; dataUrl: string }
 
@@ -113,12 +106,12 @@ export type UploadParse =
 
 /**
  * The mime type comes from the data URL itself, so it can't disagree with the
- * bytes. `maxBytes` is raised only by the Excalidraw+ import.
+ * bytes. `maxBytes` is the instance's image cap, or the drawing's for an import.
  */
 export function parseFileUpload(
   fileId: string,
   body: unknown,
-  maxBytes = MAX_IMAGE_BYTES,
+  maxBytes: number,
 ): UploadParse {
   if (!FILE_ID.test(fileId)) return { status: "invalid" }
   if (typeof body !== "object" || body === null) return { status: "invalid" }

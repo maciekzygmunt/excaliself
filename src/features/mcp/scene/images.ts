@@ -7,13 +7,18 @@ import { z } from "zod"
 import type { SceneElement } from "@/features/collab/protocol"
 import {
   MAX_DRAWING_IMAGE_BYTES,
-  MAX_IMAGE_BYTES,
   parseFileUpload,
   type RoomFile,
 } from "@/features/collab/room-files"
 import { bytesToDataUrl, dataUrlToBytes } from "@/features/drawings/file-bytes"
 import { baseElement, DEFAULT_STYLE, newId } from "./elements"
 import { coordinate, SceneInputError, size } from "./skeleton"
+
+/**
+ * Fixed, unlike the instance's `MAX_IMAGE_MB`: the 4 MB call leaves room for
+ * no more.
+ */
+export const MAX_IMAGE_BYTES = 2 * 1024 * 1024
 
 // Excalidraw's DEFAULT_MAX_IMAGE_WIDTH_OR_HEIGHT, for a pasted image.
 const MAX_NATURAL_SIDE = 1440
@@ -163,7 +168,11 @@ export function planImages(
   placements.forEach((placement, index) => {
     const where = `images[${index}]`
     // The id is checked once it is known; this only reads the data URL.
-    const upload = parseFileUpload("_", { dataUrl: placement.dataUrl })
+    const upload = parseFileUpload(
+      "_",
+      { dataUrl: placement.dataUrl },
+      MAX_IMAGE_BYTES,
+    )
     if (upload.status === "too-large") {
       errors.push(
         `${where}: the image is over ${MAX_IMAGE_BYTES / 1024 / 1024} MB.`,

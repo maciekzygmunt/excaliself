@@ -19,6 +19,7 @@ export async function writeDeviceDrawing(
     data: string
     files: RoomFileUpload[]
   },
+  maxImageBytes: number,
 ) {
   const { id, name, data, files } = input
   if (input.baseRevision === null) {
@@ -27,10 +28,15 @@ export async function writeDeviceDrawing(
       .values({ id, name, data, space: "private", createdBy: userId })
       .onConflictDoNothing()
   }
-  return writeDrawingScene(db, userId, {
-    id,
-    data,
-    files,
-    baseRevision: input.baseRevision ?? (await sceneRevision(data)),
-  })
+  return writeDrawingScene(
+    db,
+    userId,
+    {
+      id,
+      data,
+      files,
+      baseRevision: input.baseRevision ?? (await sceneRevision(data)),
+    },
+    maxImageBytes,
+  )
 }

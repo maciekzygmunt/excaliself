@@ -382,7 +382,8 @@ const checks: {
     name: "the socket past the participant cap is closed, and its slot reopens",
     run: async (token, url) => {
       // These peers are guests, and the last seat is kept for the owner.
-      const guestSeats = MAX_ROOM_PARTICIPANTS - 1
+      const guestSeats =
+        (Number(process.env.LIVE_DRAWING_SEATS) || MAX_ROOM_PARTICIPANTS) - 1
       const seated = await Promise.all(
         Array.from({ length: guestSeats }, () =>
           Peer.connect(socketUrl(url, token)),

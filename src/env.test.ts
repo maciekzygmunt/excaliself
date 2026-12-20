@@ -98,3 +98,31 @@ test.each([
   vi.spyOn(console, "error").mockImplementation(() => {})
   await expect(import("./env")).rejects.toThrow("Invalid environment variables")
 })
+
+test.each([
+  ["MAX_IMAGE_MB", 4, "20"],
+  ["LIVE_DRAWING_SEATS", 25, "100"],
+] as const)(
+  "%s defaults to %i and reads an override",
+  async (name, initial, override) => {
+    vi.stubEnv("PREVIEW_MODE", "true")
+    expect((await import("./env")).env[name]).toBe(initial)
+    vi.resetModules()
+    vi.stubEnv(name, override)
+    expect((await import("./env")).env[name]).toBe(Number(override))
+  },
+)
+
+// An image can't outgrow its drawing's 20 MB; a live drawing keeps a seat
+// for its owner.
+test.each([
+  ["MAX_IMAGE_MB", "0"],
+  ["MAX_IMAGE_MB", "21"],
+  ["MAX_IMAGE_MB", "2.5"],
+  ["LIVE_DRAWING_SEATS", "1"],
+])("%s refuses %s", async (name, value) => {
+  vi.stubEnv("PREVIEW_MODE", "true")
+  vi.stubEnv(name, value)
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  await expect(import("./env")).rejects.toThrow("Invalid environment variables")
+})

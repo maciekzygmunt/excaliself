@@ -6,6 +6,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { drawingFiles, drawings, PRIVATE_SPACE, stars } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
+import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
 import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
 import { roomElements } from "@/features/collab/room-session"
 import { accessibleTo } from "@/features/spaces/access"
@@ -188,11 +189,12 @@ export const saveDrawingScene = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data: { id, data: sceneData, files }, context }) =>
-    writeDrawingScene(db, context.session.user.id, {
-      id,
-      data: sceneData,
-      files,
-    }),
+    writeDrawingScene(
+      db,
+      context.session.user.id,
+      { id, data: sceneData, files },
+      MAX_IMAGE_BYTES,
+    ),
   )
 
 export const trashDrawing = createServerFn({ method: "POST" })

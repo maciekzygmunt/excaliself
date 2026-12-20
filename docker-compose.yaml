@@ -39,6 +39,8 @@ services:
       SSO_ONLY: ${SSO_ONLY:-}
       EMBED_ORIGINS: ${EMBED_ORIGINS:-}
       IMAGE_UPLOADS_PER_MINUTE: ${IMAGE_UPLOADS_PER_MINUTE:-}
+      MAX_IMAGE_MB: ${MAX_IMAGE_MB:-}
+      LIVE_DRAWING_SEATS: ${LIVE_DRAWING_SEATS:-}
     depends_on:
       db:
         condition: service_healthy

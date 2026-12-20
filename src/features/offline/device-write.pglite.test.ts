@@ -9,6 +9,8 @@ import { drawingFiles, drawings, shares, users } from "@/db/schema"
 import { sceneRevision } from "@/features/drawings/scene-revision"
 import { writeDeviceDrawing } from "./device-write"
 
+const MAX_IMAGE_BYTES = 1024
+
 const owner = demoAdmin.id
 const other = { id: "offline-other", email: "other@example.com", name: "O" }
 const image = { fileId: "img", dataUrl: "data:image/png;base64,QUJDRA==" }
@@ -37,13 +39,15 @@ async function madeOnDevice(text = "On the plane") {
     data: scene(text),
     files: [image],
   }
-  await writeDeviceDrawing(db, owner, draft)
+  await writeDeviceDrawing(db, owner, draft, MAX_IMAGE_BYTES)
   return draft
 }
 
 test("a drawing made on the device lands once in Private, with its image, however often it retries", async () => {
   const draft = await madeOnDevice()
-  expect(await writeDeviceDrawing(db, owner, draft)).toMatchObject({
+  expect(
+    await writeDeviceDrawing(db, owner, draft, MAX_IMAGE_BYTES),
+  ).toMatchObject({
     status: "saved",
   })
 
@@ -69,10 +73,14 @@ test("an edit over the version it was based on saves, and a retry of it still sa
     data: scene("Landed"),
   }
 
-  expect(await writeDeviceDrawing(db, owner, edit)).toMatchObject({
+  expect(
+    await writeDeviceDrawing(db, owner, edit, MAX_IMAGE_BYTES),
+  ).toMatchObject({
     status: "saved",
   })
-  expect(await writeDeviceDrawing(db, owner, edit)).toMatchObject({
+  expect(
+    await writeDeviceDrawing(db, owner, edit, MAX_IMAGE_BYTES),
+  ).toMatchObject({
     status: "saved",
   })
   expect((await stored(draft.id)).data).toBe(edit.data)
@@ -81,18 +89,28 @@ test("an edit over the version it was based on saves, and a retry of it still sa
 test("an edit over a version that changed elsewhere is refused and writes nothing", async () => {
   const draft = await madeOnDevice()
   const base = await sceneRevision(draft.data)
-  await writeDeviceDrawing(db, owner, {
-    ...draft,
-    baseRevision: base,
-    data: scene("From the laptop"),
-  })
-
-  expect(
-    await writeDeviceDrawing(db, owner, {
+  await writeDeviceDrawing(
+    db,
+    owner,
+    {
       ...draft,
       baseRevision: base,
-      data: scene("From the phone"),
-    }),
+      data: scene("From the laptop"),
+    },
+    MAX_IMAGE_BYTES,
+  )
+
+  expect(
+    await writeDeviceDrawing(
+      db,
+      owner,
+      {
+        ...draft,
+        baseRevision: base,
+        data: scene("From the phone"),
+      },
+      MAX_IMAGE_BYTES,
+    ),
   ).toEqual({ status: "conflict" })
   expect((await stored(draft.id)).data).toBe(scene("From the laptop"))
 })
@@ -100,13 +118,18 @@ test("an edit over a version that changed elsewhere is refused and writes nothin
 test("a drawing that is gone, trashed, another account's, or shared refuses the edit", async () => {
   const edit = async (id: string, userId = owner) => {
     const current = await stored(id)
-    return writeDeviceDrawing(db, userId, {
-      id,
-      name: "x",
-      baseRevision: await sceneRevision(current?.data ?? ""),
-      data: scene("Late edit"),
-      files: [],
-    })
+    return writeDeviceDrawing(
+      db,
+      userId,
+      {
+        id,
+        name: "x",
+        baseRevision: await sceneRevision(current?.data ?? ""),
+        data: scene("Late edit"),
+        files: [],
+      },
+      MAX_IMAGE_BYTES,
+    )
   }
 
   expect(await edit(randomUUID())).toEqual({ status: "conflict" })
@@ -131,10 +154,15 @@ test("a drawing that is gone, trashed, another account's, or shared refuses the 
 test("the SQL revision of a stored scene matches the one the device computes", async () => {
   const draft = await madeOnDevice("Zażółć 🎨")
   expect(
-    await writeDeviceDrawing(db, owner, {
-      ...draft,
-      baseRevision: await sceneRevision(draft.data),
-      data: scene("Next"),
-    }),
+    await writeDeviceDrawing(
+      db,
+      owner,
+      {
+        ...draft,
+        baseRevision: await sceneRevision(draft.data),
+        data: scene("Next"),
+      },
+      MAX_IMAGE_BYTES,
+    ),
   ).toMatchObject({ status: "saved" })
 })

@@ -31,6 +31,7 @@ import { useMoveLabel } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
 import { useSidebar } from "@/components/ui/sidebar"
 import { currentUserQueryOptions } from "@/features/account/queries"
+import { IMAGE_OPTIONS } from "@/features/collab/browser-image-cap"
 import { useRefreshLiveOnRoster } from "@/features/collab/queries"
 import {
   roomPathForDrawing,
@@ -506,6 +507,7 @@ export function DrawingCanvas({
     >
       <Excalidraw
         {...embeds.props}
+        imageOptions={IMAGE_OPTIONS}
         initialData={getInitialData}
         initialState={initialState}
         onExcalidrawAPI={setExcalidrawAPI}
