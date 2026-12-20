@@ -8,8 +8,7 @@ import { SsoButtons } from "@/components/sso-buttons"
 import { Button } from "@/components/ui/button"
 import { FieldGroup } from "@/components/ui/field"
 import { registerFormSchema } from "@/features/auth/schema"
-import { getSignInOptions } from "@/features/auth/server"
-import type { SsoProvider } from "@/features/auth/sso"
+import { getSignInOptions, type SignInOptions } from "@/features/auth/server"
 import { registerWithInvite, validateInvite } from "@/features/invites/server"
 import { m } from "@/paraglide/messages"
 
@@ -37,14 +36,7 @@ export const Route = createFileRoute("/invite")({
 function InvitePage() {
   const { invite, signIn } = Route.useLoaderData()
   if (!invite) return <DeadInvitePage />
-  if (signIn.ssoOnly)
-    return (
-      <SsoInvitePage
-        inviterName={invite.inviterName}
-        providers={signIn.ssoProviders}
-      />
-    )
-  return <RegisterPage inviterName={invite.inviterName} />
+  return <JoinPage inviterName={invite.inviterName} signIn={signIn} />
 }
 
 function DeadInvitePage() {
@@ -64,46 +56,47 @@ function DeadInvitePage() {
   )
 }
 
-const inviteTitle = (inviterName: string | null) =>
-  inviterName
-    ? m.auth_invite_title_named({ name: inviterName })
-    : m.auth_invite_title()
-
-// SSO_ONLY: the account comes from the first SSO sign-in, which carries the
-// invite token. A failure comes back here, so a retry still carries it.
-function SsoInvitePage({
+// The account comes from a first SSO sign-in, which carries the invite token,
+// or from the password form unless SSO_ONLY. A failed SSO sign-in comes back
+// here, so a retry still carries the token.
+function JoinPage({
   inviterName,
-  providers,
+  signIn,
 }: {
   inviterName: string | null
-  providers: SsoProvider[]
+  signIn: SignInOptions
 }) {
   const { token, error } = Route.useSearch()
+  const notLinked = signIn.ssoOnly
+    ? m.auth_login_sso_only_not_linked
+    : m.auth_login_sso_not_linked
   return (
     <AuthPage
-      title={inviteTitle(inviterName)}
+      title={
+        inviterName
+          ? m.auth_invite_title_named({ name: inviterName })
+          : m.auth_invite_title()
+      }
       subtitle={m.auth_invite_subtitle()}
     >
       {error && (
         <p role="alert" className="mb-4 text-center text-sm text-destructive">
-          {error === "account_not_linked"
-            ? m.auth_login_sso_only_not_linked()
-            : m.auth_login_failed()}
+          {error === "account_not_linked" ? notLinked() : m.auth_login_failed()}
         </p>
       )}
       <SsoButtons
-        providers={providers}
-        ssoOnly
+        providers={signIn.ssoProviders}
+        ssoOnly={signIn.ssoOnly}
         inviteToken={token}
         callbackURL="/"
         errorCallbackURL={`/invite?${new URLSearchParams({ token })}`}
       />
+      {!signIn.ssoOnly && <RegisterForm token={token} />}
     </AuthPage>
   )
 }
 
-function RegisterPage({ inviterName }: { inviterName: string | null }) {
-  const { token } = Route.useSearch()
+function RegisterForm({ token }: { token: string }) {
   const navigate = useNavigate()
 
   // registerWithInvite signs the new member in on the same request, so
@@ -133,70 +126,61 @@ function RegisterPage({ inviterName }: { inviterName: string | null }) {
   })
 
   return (
-    <AuthPage
-      title={inviteTitle(inviterName)}
-      subtitle={m.auth_invite_subtitle()}
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        form.handleSubmit()
+      }}
+      className="space-y-4"
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          form.handleSubmit()
-        }}
-        className="space-y-4"
-      >
-        <FieldGroup>
-          <form.Field
-            name="email"
-            children={(field) => (
-              <FormTextField
-                field={field}
-                label={m.auth_email_label()}
-                type="email"
-                placeholder="you@example.com"
-                autoComplete="email"
-                required
-              />
-            )}
-          />
-          <form.Field
-            name="password"
-            children={(field) => (
-              <FormTextField
-                field={field}
-                label={m.auth_password_label()}
-                type="password"
-                placeholder="••••••••••"
-                autoComplete="new-password"
-                required
-              />
-            )}
-          />
-          <form.Field
-            name="confirmPassword"
-            children={(field) => (
-              <FormTextField
-                field={field}
-                label={m.auth_confirm_password_label()}
-                type="password"
-                placeholder="••••••••••"
-                autoComplete="new-password"
-                required
-              />
-            )}
-          />
-        </FieldGroup>
-        <form.Subscribe
-          selector={(s) => [s.canSubmit, s.isSubmitting] as const}
-        >
-          {([canSubmit, isSubmitting]) => (
-            <Button type="submit" className="w-full" disabled={!canSubmit}>
-              {isSubmitting
-                ? m.auth_invite_submitting()
-                : m.auth_invite_submit()}
-            </Button>
+      <FieldGroup>
+        <form.Field
+          name="email"
+          children={(field) => (
+            <FormTextField
+              field={field}
+              label={m.auth_email_label()}
+              type="email"
+              placeholder="you@example.com"
+              autoComplete="email"
+              required
+            />
           )}
-        </form.Subscribe>
-      </form>
-    </AuthPage>
+        />
+        <form.Field
+          name="password"
+          children={(field) => (
+            <FormTextField
+              field={field}
+              label={m.auth_password_label()}
+              type="password"
+              placeholder="••••••••••"
+              autoComplete="new-password"
+              required
+            />
+          )}
+        />
+        <form.Field
+          name="confirmPassword"
+          children={(field) => (
+            <FormTextField
+              field={field}
+              label={m.auth_confirm_password_label()}
+              type="password"
+              placeholder="••••••••••"
+              autoComplete="new-password"
+              required
+            />
+          )}
+        />
+      </FieldGroup>
+      <form.Subscribe selector={(s) => [s.canSubmit, s.isSubmitting] as const}>
+        {([canSubmit, isSubmitting]) => (
+          <Button type="submit" className="w-full" disabled={!canSubmit}>
+            {isSubmitting ? m.auth_invite_submitting() : m.auth_invite_submit()}
+          </Button>
+        )}
+      </form.Subscribe>
+    </form>
   )
 }

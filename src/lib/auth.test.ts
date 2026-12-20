@@ -17,8 +17,13 @@ vi.mock("better-auth/adapters/drizzle", () => ({
 // Tables the hooks write to with drizzle, outside better-auth's store.
 const drizzleDeletes = vi.hoisted(() => [] as unknown[])
 const drizzleInserts = vi.hoisted(() => [] as unknown[])
+// The invite rows an update returns: one when a token is claimed, else none.
+const invite = vi.hoisted(() => ({ rows: [] as { spaceIds: null }[] }))
 vi.mock("@/db", () => ({
   db: {
+    update: () => ({
+      set: () => ({ where: () => ({ returning: async () => invite.rows }) }),
+    }),
     delete: (table: unknown) => ({
       where: async () => drizzleDeletes.push(table),
     }),
@@ -447,31 +452,35 @@ test.each(["/sign-in/social", "/link-social"])(
   },
 )
 
-// Without SSO_ONLY an invite makes a password account, as before.
-test("an invite token does not let SSO past the domain rule", async () => {
-  const start = await auth.handler(
-    new Request(`${origin}/api/auth/sign-in/social`, {
-      method: "POST",
-      headers: { origin, "content-type": "application/json" },
-      body: JSON.stringify({
-        provider: "oidc",
-        callbackURL: "/",
-        additionalData: { inviteToken: "token" },
+test("only a live invite lets SSO past the domain rule", async () => {
+  const signInWithInvite = async (email: string) => {
+    const start = await auth.handler(
+      new Request(`${origin}/api/auth/sign-in/social`, {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({
+          provider: "oidc",
+          callbackURL: "/",
+          additionalData: { inviteToken: "token" },
+        }),
       }),
-    }),
-  )
-  const { url } = (await start.json()) as { url: string }
-  const state = new URL(url).searchParams.get("state")
-  idp.profile = {
-    id: "x-sub",
-    email: "x@other.test",
-    emailVerified: true,
-    name: "",
+    )
+    const { url } = (await start.json()) as { url: string }
+    const state = new URL(url).searchParams.get("state")
+    idp.profile = { id: `sub-${email}`, email, emailVerified: true, name: "" }
+    const callback = await auth.handler(
+      new Request(`${origin}/api/auth/callback/oidc?code=c&state=${state}`, {
+        headers: { cookie: cookiesOf(start) },
+      }),
+    )
+    return callback.headers.get("location")
   }
-  const callback = await auth.handler(
-    new Request(`${origin}/api/auth/callback/oidc?code=c&state=${state}`, {
-      headers: { cookie: cookiesOf(start) },
-    }),
-  )
-  expect(callback.headers.get("location")).toContain("signup_not_allowed")
+
+  expect(await signInWithInvite("x@other.test")).toContain("signup_not_allowed")
+
+  invite.rows = [{ spaceIds: null }]
+  drizzleInserts.length = 0
+  expect(await signInWithInvite("y@other.test")).toBe("/")
+  const user = store.user.find((row) => row.email === "y@other.test")
+  expect(drizzleInserts).toEqual([{ spaceId: "team", userId: user?.id }])
 })
