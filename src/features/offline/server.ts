@@ -3,6 +3,7 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { db } from "@/db"
+import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
 import { MAX_NAME_LENGTH } from "@/features/drawings/list-columns"
 import { authMiddleware } from "@/middleware/auth"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
@@ -26,5 +27,5 @@ export const syncDeviceDrawing = createServerFn({ method: "POST" })
   .handler(({ data: { owner, ...input }, context }) => {
     const userId = context.session.user.id
     if (owner !== userId) return { status: "wrong-account" as const }
-    return writeDeviceDrawing(db, userId, input)
+    return writeDeviceDrawing(db, userId, input, MAX_IMAGE_BYTES)
   })

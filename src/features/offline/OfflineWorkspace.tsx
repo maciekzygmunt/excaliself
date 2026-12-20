@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { IMAGE_OPTIONS } from "@/features/collab/browser-image-cap"
 import {
   markImageStatus,
   toastImageTooLarge,
@@ -121,6 +122,7 @@ function Canvas({
       >
         <Excalidraw
           {...embeds.props}
+          imageOptions={IMAGE_OPTIONS}
           theme={theme}
           initialData={{ ...initialData, scrollToContent: true }}
           viewModeEnabled={isDataCorrupt || undefined}

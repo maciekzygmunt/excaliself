@@ -8,12 +8,14 @@ import { beforeEach, expect, test, vi } from "vitest"
 import {
   MAX_IMAGE_BYTES,
   MAX_UPLOAD_BODY_BYTES,
-} from "@/features/collab/room-files"
+} from "@/features/collab/image-cap"
 import { IMAGE_UPLOADS_PER_MINUTE } from "@/features/collab/upload-rate-limit"
 import { getRoomFile, postRoomFile } from "./$fileId"
 
 vi.mock("@/db", () => ({ db: {} }))
-vi.mock("@/env", () => ({ env: { IMAGE_UPLOADS_PER_MINUTE: 30 } }))
+vi.mock("@/env", () => ({
+  env: { IMAGE_UPLOADS_PER_MINUTE: 30, MAX_IMAGE_MB: 2 },
+}))
 
 const resolveRoomForToken = vi.hoisted(() => vi.fn())
 vi.mock("@/features/collab/room-token", () => ({ resolveRoomForToken }))

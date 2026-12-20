@@ -11,6 +11,11 @@ import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
 import { Toaster } from "@/components/ui/sonner"
 import { env } from "@/env"
+import {
+  BROWSER_MAX_IMAGE_BYTES,
+  IMAGE_CAP_META,
+} from "@/features/collab/browser-image-cap"
+import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
 import { PRODUCT_NAME } from "@/lib/document-title"
 // Registers the locale strategies before anything calls getLocale().
 import "@/lib/language"
@@ -34,7 +39,11 @@ const getSiteConfig = createServerFn({ method: "GET" }).handler(async () => {
     headers: request.headers,
     requestUrl: request.url,
   })
-  return { origin, embedOrigins: env.EMBED_ORIGINS }
+  return {
+    origin,
+    embedOrigins: env.EMBED_ORIGINS,
+    maxImageBytes: MAX_IMAGE_BYTES,
+  }
 })
 
 // Capture the server-rendered policy before HeadContent can be replaced
@@ -55,6 +64,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       return {
         origin: window.location.origin,
         embedOrigins: clientOrigins,
+        maxImageBytes: BROWSER_MAX_IMAGE_BYTES,
       }
     }
     return getSiteConfig()
@@ -72,6 +82,10 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
         {
           name: "embed-origins",
           content: loaderData?.embedOrigins.join(",") ?? "",
+        },
+        {
+          name: IMAGE_CAP_META,
+          content: String(loaderData?.maxImageBytes ?? ""),
         },
         {
           name: "viewport",

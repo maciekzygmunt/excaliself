@@ -7,6 +7,9 @@ import { accessibleTo } from "@/features/spaces/access"
 import { expectCondition } from "@/features/spaces/expect-condition"
 import { writeDrawingScene } from "./scene-write"
 
+// The instance's cap; each `file()` is 4 bytes.
+const MAX_IMAGE_BYTES = 1024
+
 type Call =
   | { kind: "select"; table: unknown; where: SQL }
   | { kind: "update"; table: unknown; set: Record<string, unknown>; where: SQL }
@@ -91,11 +94,16 @@ test("a solo save writes the scene, its search text, and bumps updatedAt", async
   const { db, calls } = fakeDb({ target: { id: "d1", shareId: null } })
   const scene = JSON.stringify({ elements: [{ type: "text", text: "Login" }] })
 
-  const result = await writeDrawingScene(db, "user-1", {
-    id: "d1",
-    data: scene,
-    files: [],
-  })
+  const result = await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: scene,
+      files: [],
+    },
+    MAX_IMAGE_BYTES,
+  )
 
   expect(result).toEqual({
     status: "saved",
@@ -111,7 +119,12 @@ test("a solo save writes the scene, its search text, and bumps updatedAt", async
 test("the gate is one statement: access rule, not trashed, and whether it is shared", async () => {
   const { db, calls } = fakeDb({ target: { id: "d1", shareId: null } })
 
-  await writeDrawingScene(db, "user-1", { id: "d1", data: SCENE, files: [] })
+  await writeDrawingScene(
+    db,
+    "user-1",
+    { id: "d1", data: SCENE, files: [] },
+    MAX_IMAGE_BYTES,
+  )
 
   const gate = calls[0] as Extract<Call, { kind: "select" }>
   expect(gate.table).toBe(drawings)
@@ -122,11 +135,16 @@ test("the gate is one statement: access rule, not trashed, and whether it is sha
 test("a shared drawing refuses the write — the room owns its data", async () => {
   const { db, calls } = fakeDb({ target: { id: "d1", shareId: "share-1" } })
 
-  const result = await writeDrawingScene(db, "user-1", {
-    id: "d1",
-    data: SCENE,
-    files: [file("f1")],
-  })
+  const result = await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: SCENE,
+      files: [file("f1")],
+    },
+    MAX_IMAGE_BYTES,
+  )
 
   // Spec §5.5: while a shares row exists the socket path is the only writer,
   // so a stale tab's autosave must not land at all — not even its files.
@@ -139,11 +157,16 @@ test("a Team drawing refuses the write — it is always a Room", async () => {
     target: { id: "d1", space: "team", shareId: null },
   })
 
-  const result = await writeDrawingScene(db, "user-1", {
-    id: "d1",
-    data: SCENE,
-    files: [file("f1")],
-  })
+  const result = await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: SCENE,
+      files: [file("f1")],
+    },
+    MAX_IMAGE_BYTES,
+  )
 
   expect(result).toEqual({ status: "shared" })
   expect(calls.map((call) => call.kind)).toEqual(["select"])
@@ -153,7 +176,12 @@ test("a drawing the caller doesn't own is not found, and nothing is written", as
   const { db, calls } = fakeDb({})
 
   await expect(
-    writeDrawingScene(db, "user-1", { id: "d1", data: SCENE, files: [] }),
+    writeDrawingScene(
+      db,
+      "user-1",
+      { id: "d1", data: SCENE, files: [] },
+      MAX_IMAGE_BYTES,
+    ),
   ).rejects.toThrow("Drawing not found")
   expect(calls.map((call) => call.kind)).toEqual(["select"])
 })
@@ -170,13 +198,18 @@ test("files reconcile: new ones are inserted, unused ones dropped", async () => 
     storedFileIds: ["keep", "drop", "erased"],
   })
 
-  await writeDrawingScene(db, "user-1", {
-    id: "d1",
-    data: JSON.stringify({
-      elements: [image("keep"), image("add"), image("erased", true)],
-    }),
-    files: [file("keep"), file("add")],
-  })
+  await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: JSON.stringify({
+        elements: [image("keep"), image("add"), image("erased", true)],
+      }),
+      files: [file("keep"), file("add")],
+    },
+    MAX_IMAGE_BYTES,
+  )
 
   const removed = calls.find((call) => call.kind === "delete")
   expect(removed?.table).toBe(drawingFiles)
@@ -196,17 +229,40 @@ test("files reconcile: new ones are inserted, unused ones dropped", async () => 
 test("a used image with no stored bytes is reported missing", async () => {
   const { db, calls } = fakeDb({ target: { id: "d1", shareId: null } })
 
-  const result = await writeDrawingScene(db, "user-1", {
-    id: "d1",
-    data: JSON.stringify({ elements: [image("lost"), image("bad")] }),
-    files: [{ fileId: "bad", dataUrl: "data:text/html;base64,QUJDRA==" }],
-  })
+  const result = await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: JSON.stringify({ elements: [image("lost"), image("bad")] }),
+      files: [{ fileId: "bad", dataUrl: "data:text/html;base64,QUJDRA==" }],
+    },
+    MAX_IMAGE_BYTES,
+  )
 
   expect(result).toEqual({
     status: "saved",
     missingFileIds: ["lost", "bad"],
     overCapFileIds: [],
   })
+  expect(calls.some((call) => call.kind === "insert")).toBe(false)
+})
+
+test("an image over the instance's cap is not stored", async () => {
+  const { db, calls } = fakeDb({ target: { id: "d1", shareId: null } })
+
+  const result = await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: JSON.stringify({ elements: [image("big")] }),
+      files: [file("big")],
+    },
+    3,
+  )
+
+  expect(result).toMatchObject({ status: "saved", missingFileIds: ["big"] })
   expect(calls.some((call) => call.kind === "insert")).toBe(false)
 })
 
@@ -217,11 +273,16 @@ test("images past the drawing's image cap are not stored, and reported", async (
     storedBytes: MAX_DRAWING_IMAGE_BYTES - 4,
   })
 
-  const result = await writeDrawingScene(db, "user-1", {
-    id: "d1",
-    data: JSON.stringify({ elements: [image("fits"), image("over")] }),
-    files: [file("fits"), file("over")],
-  })
+  const result = await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: JSON.stringify({ elements: [image("fits"), image("over")] }),
+      files: [file("fits"), file("over")],
+    },
+    MAX_IMAGE_BYTES,
+  )
 
   // Not "missing" too: the client would only resend it to be refused again.
   expect(result).toEqual({
@@ -241,11 +302,16 @@ test("a stored file the scene still uses is kept, even if the payload lacks it",
     storedFileIds: ["uploaded-by-guest"],
   })
 
-  await writeDrawingScene(db, "user-1", {
-    id: "d1",
-    data: JSON.stringify({ elements: [image("uploaded-by-guest")] }),
-    files: [],
-  })
+  await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: JSON.stringify({ elements: [image("uploaded-by-guest")] }),
+      files: [],
+    },
+    MAX_IMAGE_BYTES,
+  )
 
   expect(calls.some((call) => call.kind === "delete")).toBe(false)
 })
@@ -258,11 +324,16 @@ test("a share or a move to a shared space between the gate and the write still r
     updateHits: false,
   })
 
-  const result = await writeDrawingScene(db, "user-1", {
-    id: "d1",
-    data: SCENE,
-    files: [file("f1")],
-  })
+  const result = await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: SCENE,
+      files: [file("f1")],
+    },
+    MAX_IMAGE_BYTES,
+  )
 
   expect(result).toEqual({ status: "shared" })
   // The UPDATE carries the no-share condition itself, so it matched nothing —

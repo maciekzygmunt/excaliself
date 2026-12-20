@@ -16,10 +16,7 @@ import type { Db } from "@/db"
 import { drawings, PRIVATE_SPACE, TEAM_SPACE } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { storedImages } from "@/features/collab/room-file-store"
-import {
-  MAX_DRAWING_IMAGE_BYTES,
-  MAX_IMAGE_BYTES,
-} from "@/features/collab/room-files"
+import { MAX_DRAWING_IMAGE_BYTES } from "@/features/collab/room-files"
 import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
 import {
   exceedsRoomLimits,
@@ -90,7 +87,7 @@ import {
   MAX_EMBED_EDITS,
   planEmbeds,
 } from "./scene/embeds"
-import { imagePlacement, planImages } from "./scene/images"
+import { imagePlacement, MAX_IMAGE_BYTES, planImages } from "./scene/images"
 import { parseImportedScene } from "./scene/import"
 import { parseMermaid } from "./scene/mermaid"
 import {

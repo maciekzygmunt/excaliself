@@ -2,6 +2,7 @@
 // Share link's token and a Team Drawing's id. Thin on purpose.
 
 import { defineWebSocketHandler } from "nitro"
+import { env } from "@/env"
 import {
   exceedsFrameCap,
   FRAME_TOO_LARGE_CLOSE_CODE,
@@ -102,7 +103,13 @@ export const defineRoomSocket = (
       // Seat first, then check access again. Access lost during the
       // handshake (a dead link, a trash) either fails this check or finds the
       // seat to evict.
-      const joining = joinRoom(rooms, context.roomId, peer, context.identity)
+      const joining = joinRoom(
+        rooms,
+        context.roomId,
+        peer,
+        context.identity,
+        env.LIVE_DRAWING_SEATS,
+      )
       const recheck = await resolve(peer.request)
       if (recheck.status !== "ok" || recheck.roomId !== context.roomId) {
         await leaveRoom(rooms, context.roomId, peer)

@@ -16,6 +16,7 @@ import type {
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
+import { BROWSER_MAX_IMAGE_BYTES } from "@/features/collab/browser-image-cap"
 import { parseFileUpload } from "@/features/collab/room-files"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { m } from "@/paraglide/messages"
@@ -85,9 +86,8 @@ export function selectOversizedImages(
     if (!fileId || status === "error" || stored.has(fileId)) return []
     const dataUrl = files[fileId]?.dataURL
     if (!dataUrl) return []
-    return parseFileUpload(fileId, { dataUrl }).status === "too-large"
-      ? [fileId]
-      : []
+    const parsed = parseFileUpload(fileId, { dataUrl }, BROWSER_MAX_IMAGE_BYTES)
+    return parsed.status === "too-large" ? [fileId] : []
   })
 }
 

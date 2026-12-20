@@ -56,10 +56,12 @@ export async function writeDrawingScene(
     /** Write only over this stored version. Device copies sync with it. */
     baseRevision?: string
   },
+  /** The instance's per-image cap. */
+  maxImageBytes: number,
 ): Promise<SceneWriteResult> {
   const { id, data: sceneData } = input
   const files = input.files.flatMap((upload) => {
-    const parsed = parseFileUpload(upload.fileId, upload)
+    const parsed = parseFileUpload(upload.fileId, upload, maxImageBytes)
     return parsed.status === "ok" ? [parsed.file] : []
   })
   const elements = parseSceneElements(sceneData)

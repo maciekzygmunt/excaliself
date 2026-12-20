@@ -189,7 +189,7 @@ There are trade-offs, and I want to name them:
   data stays in your database, but the server can read it.
 - **One replica.** The live state of each open drawing is in the app's
   memory, so run one app container. Each release note says this.
-- **Limits.** A live drawing has 25 seats. An image can be up to 2 MB, and a
+- **Limits.** A live drawing has 25 seats. An image can be up to 4 MB, and a
   drawing can hold up to 20 MB of images
   ([limits](/docs/sharing/#limits)).
 

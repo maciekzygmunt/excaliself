@@ -48,10 +48,13 @@ exists.
 
 ## Limits
 
-- A live drawing has 25 seats. One seat is kept for the owner.
-- An image can be up to 2 MB, and a drawing can store up to 20 MB of images.
+- A live drawing has 25 seats. One seat is kept for the owner. A self-hoster
+  can change the number with
+  [`LIVE_DRAWING_SEATS`](/docs/environment/#limits).
+- An image can be up to 4 MB, and a drawing can store up to 20 MB of images.
   Other people see a placeholder for an image that is refused, and you see a
-  message that says why.
+  message that says why. A self-hoster can change the image size with
+  [`MAX_IMAGE_MB`](/docs/environment/#limits).
 - One IP address can add up to 30 images a minute to a live drawing. A
   self-hoster can change this with
   [`IMAGE_UPLOADS_PER_MINUTE`](/docs/environment/#limits).
