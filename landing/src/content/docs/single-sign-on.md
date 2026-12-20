@@ -20,11 +20,11 @@ Email and password sign-in and invites keep working, unless you
   An admin can give the password back with a
   [reset link](/docs/members/#reset-a-password). A first sign-in with a
   second provider does the same to the first provider's link.
-- **New people** get an account on their first sign-in only if their email
-  domain is in `SSO_ALLOWED_DOMAINS`. Everyone else needs an
-  [invite link](/docs/members/#invite-someone), which they can
-  [accept with SSO](#invites-and-passwords). Without `SSO_ALLOWED_DOMAINS`,
-  every new person needs an invite.
+- **New people** join without an invite only if their email domain is in
+  `SSO_ALLOWED_DOMAINS`: their first sign-in makes the account. Everyone else
+  needs an [invite link](/docs/members/#invite-someone), which they can
+  [accept with SSO](#invites-and-passwords). The one exception is the
+  [first admin with `SSO_ONLY`](#turn-off-passwords).
 
 Each provider limits who can claim a domain:
 
@@ -112,7 +112,8 @@ review, but Google first needs these on the **Branding** page:
 
 ## Invites and passwords
 
-The invite page shows the **Continue with …** buttons above the password form.
+The invite page shows the **Continue with …** buttons above the password form,
+or alone with [`SSO_ONLY`](#turn-off-passwords).
 An invited person who continues with SSO gets an account without a password.
 The link works for any email the provider signs in, also outside
 `SSO_ALLOWED_DOMAINS`. With Google, that includes personal accounts.
