@@ -8,11 +8,9 @@ import { signInOptionsQueryOptions } from "@/features/auth/queries"
 import { useDelayedVisible } from "@/hooks/use-delayed-visible"
 import { useDocumentTitle } from "@/lib/document-title"
 import { m } from "@/paraglide/messages"
-import { AppearanceSection } from "./-components/AppearanceSection"
 import { DangerZoneSection } from "./-components/DangerZoneSection"
 import { EmailSection } from "./-components/EmailSection"
 import { Emphasis } from "./-components/Emphasis"
-import { OfflineSection } from "./-components/OfflineSection"
 import { PasswordSection } from "./-components/PasswordSection"
 import { ProfileSection } from "./-components/ProfileSection"
 import { SessionsSection } from "./-components/SessionsSection"
@@ -47,10 +45,6 @@ function AccountPage() {
       )}
       <Separator />
       <SessionsSection />
-      <Separator />
-      <AppearanceSection />
-      <Separator />
-      <OfflineSection user={user} />
       <Separator />
       <DangerZoneSection user={user} />
     </div>

@@ -53,13 +53,13 @@ anyone in still works for it, as for anyone with the link. You can also delete
 your account there. The only admin of an instance must promote another member
 first.
 
-**Appearance** on the same page sets the theme for this browser: **Light**
+**Settings**, then **Appearance**, sets the theme for this browser: **Light**
 (the default), **Dark**, or **System**, which follows your device's light or
 dark setting and switches along with it. The drawing canvas follows the theme
 unless you pin it to Light or Dark there. Sign-in pages and share links stay
 light.
 
-**Language**, also under **Appearance**, sets the language of Excaliself for
+**Language**, on the same page, sets the language of Excaliself for
 this browser: English, Français, Deutsch, Español, Polski, or 简体中文. It
 applies to the whole app, the drawing canvas, and the sign-in pages. The page
 reloads when you pick one. Until you pick one, Excaliself uses your browser's

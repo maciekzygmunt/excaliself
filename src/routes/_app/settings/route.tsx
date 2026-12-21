@@ -47,8 +47,12 @@ function SettingsSubNav({ isAdmin }: { isAdmin: boolean }) {
       <div className="px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
         {m.settings_nav_account()}
       </div>
-      <div className="flex flex-row gap-1 md:flex-col">
+      <div className="flex flex-row flex-wrap gap-1 md:flex-col">
         <SettingsNavItem to="/settings" label={m.settings_nav_account()} />
+        <SettingsNavItem
+          to="/settings/appearance"
+          label={m.settings_appearance_title()}
+        />
         <SettingsNavItem
           to="/settings/import"
           label={m.settings_nav_import()}
@@ -57,13 +61,14 @@ function SettingsSubNav({ isAdmin }: { isAdmin: boolean }) {
           to="/settings/mcp"
           label={m.settings_nav_assistants()}
         />
+        <SettingsNavItem to="/settings/labs" label={m.settings_nav_labs()} />
       </div>
       {isAdmin && (
         <>
           <div className="px-2 pb-0.5 pt-3 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
             {m.settings_nav_instance()}
           </div>
-          <div className="flex flex-row gap-1 md:flex-col">
+          <div className="flex flex-row flex-wrap gap-1 md:flex-col">
             <SettingsNavItem
               to="/settings/members"
               label={m.settings_nav_members()}
@@ -99,8 +104,10 @@ function SettingsNavItem({
   return (
     <Link
       to={to}
+      // Without exact, /settings also marks Account aria-current on sub-pages.
+      activeOptions={{ exact: true }}
       className={cn(
-        "rounded-md px-2 py-1 text-[13px] transition-colors",
+        "whitespace-nowrap rounded-md px-2 py-1 text-[13px] transition-colors",
         isActive
           ? "bg-iris-muted font-medium text-iris-strong shadow-row-active"
           : "text-muted-foreground hover:bg-accent hover:text-foreground",
