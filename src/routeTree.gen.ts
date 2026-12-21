@@ -31,9 +31,11 @@ import { Route as AppDrawIndexRouteImport } from './routes/_app/draw/index'
 import { Route as AppDrawIdRouteImport } from './routes/_app/draw/$id'
 import { Route as AppFolderIdRouteImport } from './routes/_app/folder.$id'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
+import { Route as AppSettingsAppearanceRouteImport } from './routes/_app/settings/appearance'
 import { Route as AppSettingsImportRouteImport } from './routes/_app/settings/import'
 import { Route as AppSettingsInstanceRouteImport } from './routes/_app/settings/instance'
 import { Route as AppSettingsInvitesRouteImport } from './routes/_app/settings/invites'
+import { Route as AppSettingsLabsRouteImport } from './routes/_app/settings/labs'
 import { Route as AppSettingsMcpRouteImport } from './routes/_app/settings/mcp'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings/members'
 import { Route as AppSettingsSpacesRouteImport } from './routes/_app/settings/spaces'
@@ -155,6 +157,11 @@ const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppSettingsRouteRoute,
 } as any)
+const AppSettingsAppearanceRoute = AppSettingsAppearanceRouteImport.update({
+  id: '/appearance',
+  path: '/appearance',
+  getParentRoute: () => AppSettingsRouteRoute,
+} as any)
 const AppSettingsImportRoute = AppSettingsImportRouteImport.update({
   id: '/import',
   path: '/import',
@@ -168,6 +175,11 @@ const AppSettingsInstanceRoute = AppSettingsInstanceRouteImport.update({
 const AppSettingsInvitesRoute = AppSettingsInvitesRouteImport.update({
   id: '/invites',
   path: '/invites',
+  getParentRoute: () => AppSettingsRouteRoute,
+} as any)
+const AppSettingsLabsRoute = AppSettingsLabsRouteImport.update({
+  id: '/labs',
+  path: '/labs',
   getParentRoute: () => AppSettingsRouteRoute,
 } as any)
 const AppSettingsMcpRoute = AppSettingsMcpRouteImport.update({
@@ -238,9 +250,11 @@ export interface FileRoutesByFullPath {
   '/share/$token': typeof ShareTokenRoute
   '/draw/$id': typeof AppDrawIdRoute
   '/folder/$id': typeof AppFolderIdRoute
+  '/settings/appearance': typeof AppSettingsAppearanceRoute
   '/settings/import': typeof AppSettingsImportRoute
   '/settings/instance': typeof AppSettingsInstanceRoute
   '/settings/invites': typeof AppSettingsInvitesRoute
+  '/settings/labs': typeof AppSettingsLabsRoute
   '/settings/mcp': typeof AppSettingsMcpRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/spaces': typeof AppSettingsSpacesRoute
@@ -272,9 +286,11 @@ export interface FileRoutesByTo {
   '/share/$token': typeof ShareTokenRoute
   '/draw/$id': typeof AppDrawIdRoute
   '/folder/$id': typeof AppFolderIdRoute
+  '/settings/appearance': typeof AppSettingsAppearanceRoute
   '/settings/import': typeof AppSettingsImportRoute
   '/settings/instance': typeof AppSettingsInstanceRoute
   '/settings/invites': typeof AppSettingsInvitesRoute
+  '/settings/labs': typeof AppSettingsLabsRoute
   '/settings/mcp': typeof AppSettingsMcpRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/spaces': typeof AppSettingsSpacesRoute
@@ -309,9 +325,11 @@ export interface FileRoutesById {
   '/share/$token': typeof ShareTokenRoute
   '/_app/draw/$id': typeof AppDrawIdRoute
   '/_app/folder/$id': typeof AppFolderIdRoute
+  '/_app/settings/appearance': typeof AppSettingsAppearanceRoute
   '/_app/settings/import': typeof AppSettingsImportRoute
   '/_app/settings/instance': typeof AppSettingsInstanceRoute
   '/_app/settings/invites': typeof AppSettingsInvitesRoute
+  '/_app/settings/labs': typeof AppSettingsLabsRoute
   '/_app/settings/mcp': typeof AppSettingsMcpRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/settings/spaces': typeof AppSettingsSpacesRoute
@@ -346,9 +364,11 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/draw/$id'
     | '/folder/$id'
+    | '/settings/appearance'
     | '/settings/import'
     | '/settings/instance'
     | '/settings/invites'
+    | '/settings/labs'
     | '/settings/mcp'
     | '/settings/members'
     | '/settings/spaces'
@@ -380,9 +400,11 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/draw/$id'
     | '/folder/$id'
+    | '/settings/appearance'
     | '/settings/import'
     | '/settings/instance'
     | '/settings/invites'
+    | '/settings/labs'
     | '/settings/mcp'
     | '/settings/members'
     | '/settings/spaces'
@@ -416,9 +438,11 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/_app/draw/$id'
     | '/_app/folder/$id'
+    | '/_app/settings/appearance'
     | '/_app/settings/import'
     | '/_app/settings/instance'
     | '/_app/settings/invites'
+    | '/_app/settings/labs'
     | '/_app/settings/mcp'
     | '/_app/settings/members'
     | '/_app/settings/spaces'
@@ -613,6 +637,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsIndexRouteImport
       parentRoute: typeof AppSettingsRouteRoute
     }
+    '/_app/settings/appearance': {
+      id: '/_app/settings/appearance'
+      path: '/appearance'
+      fullPath: '/settings/appearance'
+      preLoaderRoute: typeof AppSettingsAppearanceRouteImport
+      parentRoute: typeof AppSettingsRouteRoute
+    }
     '/_app/settings/import': {
       id: '/_app/settings/import'
       path: '/import'
@@ -632,6 +663,13 @@ declare module '@tanstack/react-router' {
       path: '/invites'
       fullPath: '/settings/invites'
       preLoaderRoute: typeof AppSettingsInvitesRouteImport
+      parentRoute: typeof AppSettingsRouteRoute
+    }
+    '/_app/settings/labs': {
+      id: '/_app/settings/labs'
+      path: '/labs'
+      fullPath: '/settings/labs'
+      preLoaderRoute: typeof AppSettingsLabsRouteImport
       parentRoute: typeof AppSettingsRouteRoute
     }
     '/_app/settings/mcp': {
@@ -701,9 +739,11 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppSettingsRouteRouteChildren {
+  AppSettingsAppearanceRoute: typeof AppSettingsAppearanceRoute
   AppSettingsImportRoute: typeof AppSettingsImportRoute
   AppSettingsInstanceRoute: typeof AppSettingsInstanceRoute
   AppSettingsInvitesRoute: typeof AppSettingsInvitesRoute
+  AppSettingsLabsRoute: typeof AppSettingsLabsRoute
   AppSettingsMcpRoute: typeof AppSettingsMcpRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppSettingsSpacesRoute: typeof AppSettingsSpacesRoute
@@ -711,9 +751,11 @@ interface AppSettingsRouteRouteChildren {
 }
 
 const AppSettingsRouteRouteChildren: AppSettingsRouteRouteChildren = {
+  AppSettingsAppearanceRoute: AppSettingsAppearanceRoute,
   AppSettingsImportRoute: AppSettingsImportRoute,
   AppSettingsInstanceRoute: AppSettingsInstanceRoute,
   AppSettingsInvitesRoute: AppSettingsInvitesRoute,
+  AppSettingsLabsRoute: AppSettingsLabsRoute,
   AppSettingsMcpRoute: AppSettingsMcpRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsSpacesRoute: AppSettingsSpacesRoute,

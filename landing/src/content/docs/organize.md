@@ -29,7 +29,7 @@ also on shared drawings and share links.
 ## Offline drawings
 
 Offline drawings are in beta and off by default. To turn them on, open
-**Settings** and choose **Turn on** under **Offline drawings (beta)**. The
+**Settings**, then **Labs**, and choose **Turn on** under **Offline drawings**. The
 setting applies to this browser only.
 
 When they are on, each Private drawing you open is also kept in this browser.
