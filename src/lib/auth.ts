@@ -160,13 +160,19 @@ export const auth = betterAuth({
         after: async (user) => {
           if (ssoOnly) await promoteFirstUser(user.id)
           const token = await ssoInviteToken()
-          const named = token
+          const invite = token
             ? await completeInvite(token, user.id)
             : inviteSpaces.getStore()
+          const permission = invite?.permission ?? "edit"
+          const named = invite?.spaceIds
           if (!named) {
             await db
               .insert(schema.spaceMembers)
-              .values({ spaceId: schema.TEAM_SPACE, userId: user.id })
+              .values({
+                spaceId: schema.TEAM_SPACE,
+                userId: user.id,
+                permission,
+              })
               .onConflictDoNothing()
             return
           }
@@ -181,7 +187,11 @@ export const auth = betterAuth({
               await tx
                 .insert(schema.spaceMembers)
                 .values(
-                  live.map(({ id }) => ({ spaceId: id, userId: user.id })),
+                  live.map(({ id }) => ({
+                    spaceId: id,
+                    userId: user.id,
+                    permission,
+                  })),
                 )
                 .onConflictDoNothing()
           })

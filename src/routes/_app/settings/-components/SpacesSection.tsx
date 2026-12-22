@@ -94,7 +94,9 @@ function SpaceRow({
 }) {
   const Icon = spaceIcon(space)
   const members = users.filter(
-    (user) => user.role === "admin" || space.memberIds.includes(user.id),
+    (user) =>
+      user.role === "admin" ||
+      space.members.some((member) => member.userId === user.id),
   )
 
   return (

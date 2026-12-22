@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from "@tanstack/react-router"
 import { ChevronRight, Folder } from "lucide-react"
 import { type DragEvent, useState } from "react"
-import { useMoveLabel } from "@/components/space-label"
+import { useCanEditSpace, useMoveLabel } from "@/components/space-label"
 import {
   Collapsible,
   CollapsibleContent,
@@ -63,6 +63,7 @@ export function FolderItem({ folder, childNodes }: FolderItemProps) {
   const { openCreateDrawingDialog } = useCreateDialog()
   const { requestMoveToSpace } = useMoveToSpaceDialog()
   const moveLabel = useMoveLabel(folder.space)
+  const canEdit = useCanEditSpace()(folder.space)
 
   const containsActive = hasActiveDrawing(childNodes, currentDrawingId)
   const [isExpanded, setIsExpanded] = useState(containsActive)
@@ -109,7 +110,7 @@ export function FolderItem({ folder, childNodes }: FolderItemProps) {
       {...dropTargetProps}
     >
       <SidebarMenuButton
-        draggable
+        draggable={canEdit}
         onDragStart={onDragStart({
           type: "folder",
           id: folder.id,
@@ -142,27 +143,30 @@ export function FolderItem({ folder, childNodes }: FolderItemProps) {
         />
       </SidebarMenuButton>
 
-      <TreeRowActions
-        isRenaming={rename.isRenaming}
-        onStartRename={() => rename.start(folder.name)}
-        onCreateDrawing={() =>
-          openCreateDrawingDialog({ id: folder.id, name: folder.name })
-        }
-        menuFinalFocus={rename.menuFinalFocus}
-        onTrash={handleTrash}
-        moveToSpace={
-          requestMoveToSpace && moveLabel
-            ? {
-                label: moveLabel,
-                onSelect: () =>
-                  requestMoveToSpace(
-                    { type: "folder", id: folder.id, space: folder.space },
-                    folder.name,
-                  ),
-              }
-            : undefined
-        }
-      />
+      {/* Every folder action changes it, so a view-only one has no menu. */}
+      {canEdit && (
+        <TreeRowActions
+          isRenaming={rename.isRenaming}
+          onStartRename={() => rename.start(folder.name)}
+          onCreateDrawing={() =>
+            openCreateDrawingDialog({ id: folder.id, name: folder.name })
+          }
+          menuFinalFocus={rename.menuFinalFocus}
+          onTrash={handleTrash}
+          moveToSpace={
+            requestMoveToSpace && moveLabel
+              ? {
+                  label: moveLabel,
+                  onSelect: () =>
+                    requestMoveToSpace(
+                      { type: "folder", id: folder.id, space: folder.space },
+                      folder.name,
+                    ),
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   )
 

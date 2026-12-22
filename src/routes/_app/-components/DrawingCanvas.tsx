@@ -27,7 +27,7 @@ import { MenuParticipants } from "@/components/menu-participants"
 import { MenuReconnecting } from "@/components/menu-reconnecting"
 import { PresenceAvatars } from "@/components/presence-avatars"
 import { ReconnectingIndicator } from "@/components/reconnecting-indicator"
-import { useMoveLabel } from "@/components/space-label"
+import { useCanEditSpace, useMoveLabel } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
 import { useSidebar } from "@/components/ui/sidebar"
 import { currentUserQueryOptions } from "@/features/account/queries"
@@ -236,6 +236,10 @@ export function DrawingCanvas({
     onSceneUnreadable: handleSceneUnreadable,
     storedFileIds,
   })
+  // In a space the member can only view: no edits, but presence, comments and
+  // following still work. The Room's answer wins, as it enforces it.
+  const canEditSpace = useCanEditSpace()
+  const canEdit = !readOnly && (room.canEdit ?? canEditSpace(space))
   useRefreshLiveOnRoster(room.others)
   const followStatusFrame = useFollowStatusFrame(room)
   // Autosave stays live until the share query answers; the server refuses the
@@ -492,7 +496,7 @@ export function DrawingCanvas({
     })
   }
 
-  const embeds = useEmbeds(excalidrawAPI, readOnly)
+  const embeds = useEmbeds(excalidrawAPI, !canEdit)
   if (!drawing || !initialData) return null
 
   return (
@@ -502,7 +506,7 @@ export function DrawingCanvas({
       ref={embeds.canvasRef}
       className={cn(
         "@container/canvas relative isolate size-full",
-        readOnly && READ_ONLY_CLASS,
+        !canEdit && READ_ONLY_CLASS,
       )}
     >
       <Excalidraw
@@ -517,7 +521,7 @@ export function DrawingCanvas({
         // Shift+Alt+D shortcut; `toggleTheme: false` pins that down.
         theme={canvasTheme}
         langCode={getLocale()}
-        viewModeEnabled={readOnly || undefined}
+        viewModeEnabled={canEdit ? undefined : true}
         onChange={handleSceneChange}
         onPointerUpdate={readOnly ? undefined : room.onPointerUpdate}
         onScrollChange={readOnly ? undefined : room.onScrollChange}
@@ -530,7 +534,7 @@ export function DrawingCanvas({
             // changes from outside (e.g., rename triggered in the sidebar).
             key={drawing.name}
             initialName={drawing.name}
-            readOnly={readOnly}
+            readOnly={!canEdit}
             onToggleSidebar={toggleSidebar}
             onSubmit={handleNameSubmit}
           />
@@ -550,19 +554,21 @@ export function DrawingCanvas({
                       onClick={toggleComments}
                       className={SHARE_BUTTON_CLASS}
                     />
-                    <Button
-                      data-tour="share"
-                      onClick={() => setShareOpen(true)}
-                      aria-label={m.drawing_share()}
-                      title={m.drawing_share()}
-                      className={SHARE_BUTTON_CLASS}
-                    >
-                      <Share2Icon className="h-3.5 w-3.5" />
-                      <span className={SHARE_LABEL_CLASS}>
-                        {m.drawing_share()}
-                      </span>
-                      {share && <SharingDot />}
-                    </Button>
+                    {canEdit && (
+                      <Button
+                        data-tour="share"
+                        onClick={() => setShareOpen(true)}
+                        aria-label={m.drawing_share()}
+                        title={m.drawing_share()}
+                        className={SHARE_BUTTON_CLASS}
+                      >
+                        <Share2Icon className="h-3.5 w-3.5" />
+                        <span className={SHARE_LABEL_CLASS}>
+                          {m.drawing_share()}
+                        </span>
+                        {share && <SharingDot />}
+                      </Button>
+                    )}
                   </>
                 )
         }
@@ -586,7 +592,7 @@ export function DrawingCanvas({
           >
             {m.drawing_menu_drawings()}
           </MainMenu.Item>
-          {!readOnly && (
+          {canEdit && (
             <MainMenu.Item
               className={SHARE_MENU_ITEM_CLASS}
               icon={<Share2Icon className="h-4 w-4" />}
@@ -599,14 +605,14 @@ export function DrawingCanvas({
             </MainMenu.Item>
           )}
           <MainMenu.Item
-            // Read-only canvases have no top-right bar, so the menu is the way in.
+            // Trashed drawings have no top-right bar, so the menu is the way in.
             className={readOnly ? undefined : SHARE_MENU_ITEM_CLASS}
             icon={<MessageSquareIcon className="h-4 w-4" />}
             onSelect={toggleComments}
           >
             {m.comments_title()}
           </MainMenu.Item>
-          {!readOnly && requestMoveToSpace && moveLabel && (
+          {canEdit && requestMoveToSpace && moveLabel && (
             <MainMenu.Item
               icon={<Users className="h-4 w-4" />}
               onSelect={() =>
@@ -642,11 +648,13 @@ export function DrawingCanvas({
               status={room.connectionStatus}
               className="order-first mr-2 h-auto self-stretch"
             />
-            <SaveStatusPill
-              saving={saving && !onDevice}
-              saved={saved}
-              onDevice={onDevice}
-            />
+            {canEdit && (
+              <SaveStatusPill
+                saving={saving && !onDevice}
+                saved={saved}
+                onDevice={onDevice}
+              />
+            )}
           </FooterRightPortal>
         )}
       </Excalidraw>
@@ -665,14 +673,14 @@ export function DrawingCanvas({
         panelOpen={commentsOpen}
         onPanelOpenChange={setCommentsOpen}
       />
-      {!readOnly && (
+      {canEdit && (
         <DrawingEditCard
           drawingId={drawingId}
           excalidrawAPI={excalidrawAPI}
           theme={canvasTheme}
         />
       )}
-      {!readOnly && (
+      {canEdit && (
         <ShareDialog
           drawingId={drawingId}
           space={space}

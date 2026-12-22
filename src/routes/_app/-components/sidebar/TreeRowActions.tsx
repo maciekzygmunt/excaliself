@@ -22,11 +22,12 @@ import { m } from "@/paraglide/messages"
 
 type TreeRowActionsProps = {
   isRenaming: boolean
-  onStartRename: () => void
+  // Rename, trash and duplicate are missing where the member can only view
+  onStartRename?: () => void
   menuFinalFocus: () => boolean | undefined
   // Tier-1 destructive: fires immediately — no confirm dialog. The caller
   // shows the undo toast (trash is the safety net).
-  onTrash: () => void
+  onTrash?: () => void
   // Folder rows offer creating a drawing scoped to that folder
   onCreateDrawing?: () => void
   // Drawing rows offer starring; the label follows current state
@@ -103,10 +104,12 @@ export function TreeRowActions({
               {m.drawings_action_star()}
             </DropdownMenuItem>
           ))}
-        <DropdownMenuItem onClick={onStartRename}>
-          <Pencil className="mr-2 h-4 w-4" />
-          {m.drawings_action_rename()}
-        </DropdownMenuItem>
+        {onStartRename && (
+          <DropdownMenuItem onClick={onStartRename}>
+            <Pencil className="mr-2 h-4 w-4" />
+            {m.drawings_action_rename()}
+          </DropdownMenuItem>
+        )}
         {onDuplicate && (
           <DropdownMenuItem onClick={onDuplicate}>
             <Copy className="mr-2 h-4 w-4" />
@@ -128,14 +131,18 @@ export function TreeRowActions({
             </DropdownMenuItem>
           </>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={onTrash}
-          className="text-destructive focus:text-destructive"
-        >
-          <Trash2 className="mr-2 h-4 w-4" />
-          {m.drawings_action_trash()}
-        </DropdownMenuItem>
+        {onTrash && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={onTrash}
+              className="text-destructive focus:text-destructive"
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              {m.drawings_action_trash()}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

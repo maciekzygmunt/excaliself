@@ -7,7 +7,7 @@ import { db } from "@/db"
 import { drawings, PRIVATE_SPACE } from "@/db/schema"
 import { authMiddleware } from "@/middleware/auth"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
-import { accessibleTo } from "./access"
+import { visibleTo } from "./access"
 import { moveItemToSpace } from "./move-live"
 
 /**
@@ -51,7 +51,7 @@ export const isOpenAsShared = createServerFn({ method: "GET" })
       .where(
         and(
           eq(drawings.id, id),
-          accessibleTo(drawings, context.session.user.id),
+          visibleTo(drawings, context.session.user.id),
           ne(drawings.space, PRIVATE_SPACE),
           isNull(drawings.deletedAt),
         ),

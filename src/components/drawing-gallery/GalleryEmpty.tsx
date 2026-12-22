@@ -23,14 +23,15 @@ export function FolderEmpty({
 }: {
   /** Undefined when the scoped folder vanished mid-render — action hidden. */
   folder: Folder | undefined
-  onCreateInFolder: (folder: Folder) => void
+  /** Null in a space the member can only view: no action. */
+  onCreateInFolder: ((folder: Folder) => void) | null
 }) {
   return (
     <div className="flex flex-col items-center py-16">
       <p className="text-sm text-muted-foreground">
         {m.gallery_folder_empty()}
       </p>
-      {folder && (
+      {folder && onCreateInFolder && (
         <button
           type="button"
           onClick={() => onCreateInFolder(folder)}
@@ -50,20 +51,23 @@ export function TeamEmpty({
 }: {
   /** The space's name. */
   space: string
-  onCreate: () => void
+  /** Null when the member can only view it: no action. */
+  onCreate: (() => void) | null
 }) {
   return (
     <div className="flex flex-col items-center py-16">
       <p className="text-sm text-muted-foreground">
         {m.gallery_team_empty({ space })}
       </p>
-      <button
-        type="button"
-        onClick={() => onCreate()}
-        className="mt-3 text-[13px] font-medium text-iris transition-colors duration-150 hover:text-iris-strong"
-      >
-        {m.gallery_team_empty_create({ space })}
-      </button>
+      {onCreate && (
+        <button
+          type="button"
+          onClick={() => onCreate()}
+          className="mt-3 text-[13px] font-medium text-iris transition-colors duration-150 hover:text-iris-strong"
+        >
+          {m.gallery_team_empty_create({ space })}
+        </button>
+      )}
     </div>
   )
 }

@@ -16,7 +16,11 @@ import {
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { LiveAvatarStack } from "@/components/live-badge"
 import { RenameDialog } from "@/components/rename-dialog"
-import { SpaceLabel, useMoveLabel } from "@/components/space-label"
+import {
+  SpaceLabel,
+  useCanEditSpace,
+  useMoveLabel,
+} from "@/components/space-label"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -398,6 +402,7 @@ function CardActions({
   const starMutation = useToggleStarDrawing()
   const duplicateMutation = useDuplicateDrawing()
   const [renameOpen, setRenameOpen] = useState(false)
+  const canEdit = useCanEditSpace()(drawing.space)
 
   return (
     <>
@@ -430,17 +435,21 @@ function CardActions({
               ? m.drawings_action_unstar()
               : m.drawings_action_star()}
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setRenameOpen(true)}>
-            <Pencil className="mr-2 h-4 w-4" />
-            {m.drawings_action_rename()}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            // Gallery pages have no open canvas, so nothing to flush
-            onClick={() => duplicateMutation.mutate({ id: drawing.id })}
-          >
-            <Copy className="mr-2 h-4 w-4" />
-            {m.drawings_action_duplicate()}
-          </DropdownMenuItem>
+          {canEdit && (
+            <>
+              <DropdownMenuItem onClick={() => setRenameOpen(true)}>
+                <Pencil className="mr-2 h-4 w-4" />
+                {m.drawings_action_rename()}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                // Gallery pages have no open canvas, so nothing to flush
+                onClick={() => duplicateMutation.mutate({ id: drawing.id })}
+              >
+                <Copy className="mr-2 h-4 w-4" />
+                {m.drawings_action_duplicate()}
+              </DropdownMenuItem>
+            </>
+          )}
           <DropdownMenuItem onClick={() => exportDrawing(drawing)}>
             <Download className="mr-2 h-4 w-4" />
             {m.drawings_action_export()}
@@ -454,14 +463,18 @@ function CardActions({
               </DropdownMenuItem>
             </>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onClick={onTrash}
-            className="text-destructive focus:text-destructive"
-          >
-            <Trash2 className="mr-2 h-4 w-4" />
-            {m.drawings_action_trash()}
-          </DropdownMenuItem>
+          {canEdit && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={onTrash}
+                className="text-destructive focus:text-destructive"
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                {m.drawings_action_trash()}
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <RenameDialog

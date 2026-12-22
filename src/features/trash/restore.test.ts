@@ -2,7 +2,7 @@ import type { SQL } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { expect, test } from "vitest"
 import { drawings, folders, type Space } from "@/db/schema"
-import { accessibleTo } from "@/features/spaces/access"
+import { editableBy } from "@/features/spaces/access"
 import { expectCondition } from "@/features/spaces/expect-condition"
 import { restoreDrawingUnit, restoreFolderUnit } from "./restore"
 
@@ -74,7 +74,7 @@ test("any member restores a Team drawing: the restore uses the access rule and c
 
   expect(updates[0].table).toBe(drawings)
   expect(updates[0].set).toEqual(UNTRASHED)
-  expectCondition(updates[0].where, accessibleTo(drawings, "member-b"))
+  expectCondition(updates[0].where, editableBy(drawings, "member-b"))
 })
 
 test("a Team drawing whose folder is trashed lands under the nearest live Team folder", async () => {
@@ -121,7 +121,7 @@ test("a Team folder unit restores whole, clears who trashed it, and falls back t
   expect(result).toEqual({ originalParentGone: true })
   const [unitFolders, unitDrawings, landing] = updates
   expect(unitFolders.set).toEqual(UNTRASHED)
-  expectCondition(unitFolders.where, accessibleTo(folders, "member-b"))
+  expectCondition(unitFolders.where, editableBy(folders, "member-b"))
   expect(unitDrawings.table).toBe(drawings)
   expect(unitDrawings.set).toEqual(UNTRASHED)
   expect(landing.set).toEqual({ parentId: null })

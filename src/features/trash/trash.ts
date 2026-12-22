@@ -7,7 +7,7 @@ import type { Db } from "@/db"
 import { drawings, folders } from "@/db/schema"
 import { collectFolderSubtreeIds } from "@/features/folders/subtree"
 import { lockFolderTree } from "@/features/folders/tree-lock"
-import { accessibleTo } from "@/features/spaces/access"
+import { editableBy } from "@/features/spaces/access"
 
 /** Soft-deletes one drawing. The row keeps its folderId, so restore is in place. */
 export async function trashDrawingUnit(
@@ -23,7 +23,7 @@ export async function trashDrawingUnit(
     .where(
       and(
         eq(drawings.id, id),
-        accessibleTo(drawings, userId),
+        editableBy(drawings, userId),
         isNull(drawings.deletedAt),
       ),
     )
@@ -49,7 +49,7 @@ export async function trashFolderUnit(
     const liveFolders = await tx
       .select({ id: folders.id, parentId: folders.parentId })
       .from(folders)
-      .where(and(accessibleTo(folders, userId), isNull(folders.deletedAt)))
+      .where(and(editableBy(folders, userId), isNull(folders.deletedAt)))
     if (!liveFolders.some((folder) => folder.id === id))
       throw new Error("Folder not found")
 
@@ -61,7 +61,7 @@ export async function trashFolderUnit(
       .where(
         and(
           inArray(folders.id, subtreeIds),
-          accessibleTo(folders, userId),
+          editableBy(folders, userId),
           isNull(folders.deletedAt),
         ),
       )
@@ -72,7 +72,7 @@ export async function trashFolderUnit(
       .where(
         and(
           inArray(drawings.folderId, subtreeIds),
-          accessibleTo(drawings, userId),
+          editableBy(drawings, userId),
           isNull(drawings.deletedAt),
         ),
       )

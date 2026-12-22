@@ -14,8 +14,8 @@ import {
 import { bytesToDataUrl } from "@/features/drawings/file-bytes"
 import { referencedFileIds } from "@/features/drawings/scene-write"
 import {
-  accessibleTo,
-  canAccess,
+  canSee,
+  editableBy,
   isSharedSpace,
   type SpaceMember,
 } from "@/features/spaces/access"
@@ -34,7 +34,7 @@ export function mintShareToken() {
 // Throws the same "not found" as a missing id, so private drawings can't be
 // probed. Inside a transaction, the share lock makes a concurrent move to a
 // shared space wait for this write, or makes this read see the moved row.
-async function requireAccessibleLiveDrawing(
+async function requireEditableLiveDrawing(
   db: Db,
   userId: string,
   drawingId: string,
@@ -45,7 +45,7 @@ async function requireAccessibleLiveDrawing(
     .where(
       and(
         eq(drawings.id, drawingId),
-        accessibleTo(drawings, userId),
+        editableBy(drawings, userId),
         isNull(drawings.deletedAt),
       ),
     )
@@ -67,13 +67,16 @@ const shareColumns = {
   createdAt: shares.createdAt,
 }
 
-/** The live link for a drawing the caller can access, or null when unshared. */
+/**
+ * The live link for a drawing the caller can change, or null when unshared.
+ * View-only members get null: an edit link would let them past their permission.
+ */
 export async function getShareLink(db: Db, userId: string, drawingId: string) {
   const [share] = await db
     .select(shareColumns)
     .from(shares)
     .innerJoin(drawings, eq(shares.drawingId, drawings.id))
-    .where(and(eq(shares.drawingId, drawingId), accessibleTo(drawings, userId)))
+    .where(and(eq(shares.drawingId, drawingId), editableBy(drawings, userId)))
   return share ?? null
 }
 
@@ -87,7 +90,7 @@ export async function createShareLink(
   // One transaction with the space check, so a move to a shared space can't
   // slip in between and leave a shared drawing with a members link.
   const created = await db.transaction(async (tx) => {
-    const { space } = await requireAccessibleLiveDrawing(tx, userId, drawingId)
+    const { space } = await requireEditableLiveDrawing(tx, userId, drawingId)
     requireAudienceFits(space, audience)
     const [row] = await tx
       .insert(shares)
@@ -112,7 +115,7 @@ export async function stopSharingDrawing(
   userId: string,
   drawingId: string,
 ) {
-  await requireAccessibleLiveDrawing(db, userId, drawingId)
+  await requireEditableLiveDrawing(db, userId, drawingId)
   await db.delete(shares).where(eq(shares.drawingId, drawingId))
 }
 
@@ -121,7 +124,7 @@ export async function regenerateShareLink(
   userId: string,
   drawingId: string,
 ) {
-  await requireAccessibleLiveDrawing(db, userId, drawingId)
+  await requireEditableLiveDrawing(db, userId, drawingId)
   const updated = await db
     .update(shares)
     .set({ token: mintShareToken() })
@@ -138,7 +141,7 @@ export async function setShareLinkAudience(
   audience: ShareAudience,
 ) {
   const updated = await db.transaction(async (tx) => {
-    const { space } = await requireAccessibleLiveDrawing(tx, userId, drawingId)
+    const { space } = await requireEditableLiveDrawing(tx, userId, drawingId)
     requireAudienceFits(space, audience)
     return tx
       .update(shares)
@@ -156,7 +159,7 @@ export async function setShareLinkPermission(
   drawingId: string,
   permission: SharePermission,
 ) {
-  await requireAccessibleLiveDrawing(db, userId, drawingId)
+  await requireEditableLiveDrawing(db, userId, drawingId)
   const updated = await db
     .update(shares)
     .set({ permission })
@@ -272,7 +275,7 @@ export async function resolveShareVisit(
       .innerJoin(drawings, eq(drawings.id, shareRedirects.drawingId))
       .where(eq(shareRedirects.token, token))
     const visitor = moved && !moved.deletedAt ? await member() : null
-    return moved && visitor && canAccess(moved, visitor)
+    return moved && visitor && canSee(moved, visitor)
       ? { status: "moved", drawingId: moved.id }
       : { status: "dead" }
   }

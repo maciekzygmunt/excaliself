@@ -14,7 +14,7 @@ import {
   users,
 } from "@/db/schema"
 import { userDisplayName, userInitials } from "@/features/account/display-name"
-import { accessibleTo } from "@/features/spaces/access"
+import { visibleTo } from "@/features/spaces/access"
 import { MAX_COMMENT_LENGTH } from "./limits"
 
 /** Where a pin sits; see `commentThreads` in the schema. */
@@ -81,7 +81,7 @@ async function findDrawing(
     .where(
       and(
         eq(drawings.id, drawingId),
-        accessibleTo(drawings, userId),
+        visibleTo(drawings, userId),
         forWrite ? isNull(drawings.deletedAt) : undefined,
       ),
     )
@@ -101,7 +101,7 @@ async function findWritableThread(db: Db, userId: string, threadId: string) {
     .where(
       and(
         eq(commentThreads.id, threadId),
-        accessibleTo(drawings, userId),
+        visibleTo(drawings, userId),
         isNull(drawings.deletedAt),
       ),
     )
@@ -131,7 +131,7 @@ async function findOwnComment(db: Db, userId: string, commentId: string) {
       and(
         eq(comments.id, commentId),
         eq(comments.authorId, userId),
-        accessibleTo(drawings, userId),
+        visibleTo(drawings, userId),
         isNull(drawings.deletedAt),
       ),
     )
@@ -353,7 +353,7 @@ export async function markRead(
     .select({ id: commentThreads.id })
     .from(commentThreads)
     .innerJoin(drawings, eq(drawings.id, commentThreads.drawingId))
-    .where(and(eq(commentThreads.id, threadId), accessibleTo(drawings, userId)))
+    .where(and(eq(commentThreads.id, threadId), visibleTo(drawings, userId)))
   if (!thread) throw new CommentRefused("no-comment")
   const readAt = new Date()
   await db

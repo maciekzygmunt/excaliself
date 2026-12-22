@@ -28,7 +28,10 @@ import {
 // have no Empty trash, so one click can't wipe everyone's trash.
 export function TrashPage() {
   const { data, isPending } = useQuery(trashQueryOptions())
-  const sharedSpaces = useSharedSpaces()
+  // A view-only member gets nothing from a space's trash.
+  const sharedSpaces = useSharedSpaces().filter(
+    (space) => space.permission === "edit",
+  )
   const spaceInfo = useSpaceInfo()
   const spacesEnabled = sharedSpaces.length > 0
   const restoreDrawing = useRestoreTrashedDrawing()

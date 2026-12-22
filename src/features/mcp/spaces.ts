@@ -3,9 +3,15 @@
 
 import type { Db } from "@/db"
 import { PRIVATE_SPACE, type Space, spaces, TEAM_SPACE } from "@/db/schema"
-import { memberOf } from "@/features/spaces/access"
+import { memberOf, permissionOf } from "@/features/spaces/access"
+import type { SpacePermission } from "@/features/spaces/space-ids"
 
-export type McpSpace = { id: Space; name: string; shared: boolean }
+export type McpSpace = {
+  id: Space
+  name: string
+  shared: boolean
+  permission: SpacePermission
+}
 
 /** Private first, then Team, then the other shared spaces by name. */
 export async function mcpSpaces(
@@ -13,18 +19,30 @@ export async function mcpSpaces(
   userId: string,
 ): Promise<McpSpace[]> {
   const rows = await db
-    .select({ id: spaces.id, name: spaces.name })
+    .select({
+      id: spaces.id,
+      name: spaces.name,
+      permission: permissionOf(userId),
+    })
     .from(spaces)
     .where(memberOf(userId))
   const shared = rows
-    .map((row) => ({ id: row.id, name: row.name ?? "Team", shared: true }))
+    .map(({ id, name, permission }) => ({
+      id,
+      name: name ?? "Team",
+      shared: true,
+      permission,
+    }))
     .sort(
       (a, b) =>
         Number(b.id === TEAM_SPACE) - Number(a.id === TEAM_SPACE) ||
         a.name.localeCompare(b.name) ||
         a.id.localeCompare(b.id),
     )
-  return [{ id: PRIVATE_SPACE, name: "Private", shared: false }, ...shared]
+  return [
+    { id: PRIVATE_SPACE, name: "Private", shared: false, permission: "edit" },
+    ...shared,
+  ]
 }
 
 /**

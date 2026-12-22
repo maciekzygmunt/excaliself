@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { RenameDialog } from "@/components/rename-dialog"
+import { useCanEditSpace } from "@/components/space-label"
 import {
   useDuplicateDrawing,
   useMoveDrawingToFolder,
@@ -20,6 +21,7 @@ import {
 import { drawingsQueryOptions } from "@/features/drawings/queries"
 import { m } from "@/paraglide/messages"
 import {
+  type PaletteContextRow,
   type PaletteContextSection,
   usePaletteContextSection,
 } from "./CommandPalette"
@@ -35,7 +37,8 @@ type DrawingPaletteContextProps = {
  * Contributes the canvas's "This drawing" palette section (spec §5.4):
  * Add comment (starts placing one on the canvas), Rename (closes into the standard rename dialog), Star/Unstar (label follows
  * current state), Duplicate, Move to folder… (nested picker, optimistic move), Move to
- * trash (tier-1: instant, undo toast, lands on Home).
+ * trash (tier-1: instant, undo toast, lands on Home). In a space the member
+ * can only view, just Add comment and Star/Unstar.
  * Reads from the live drawings list, so a trashed drawing — whose section is
  * a later slice — contributes nothing.
  */
@@ -53,6 +56,7 @@ export function DrawingPaletteContext({
     select: (drawings) => drawings.find((d) => d.id === drawingId),
   })
 
+  const canEditSpace = useCanEditSpace()
   const starMutation = useToggleStarDrawing()
   const starMutate = starMutation.mutate
   const duplicateMutate = useDuplicateDrawing().mutate
@@ -69,32 +73,40 @@ export function DrawingPaletteContext({
 
   const section = useMemo<PaletteContextSection | null>(() => {
     if (!drawing) return null
+    const rows: PaletteContextRow[] = [
+      {
+        id: "drawing:add-comment",
+        label: m.comments_add(),
+        icon: MessageSquarePlus,
+        onSelect: onAddComment,
+      },
+      {
+        id: "drawing:star",
+        label: drawing.starred
+          ? m.palette_drawing_unstar()
+          : m.palette_drawing_star(),
+        icon: drawing.starred ? StarOff : Star,
+        onSelect: () =>
+          starMutate({
+            data: { id: drawing.id, starred: !drawing.starred },
+          }),
+      },
+    ]
+    // What a view-only member can do; the rest changes the drawing.
+    if (!canEditSpace(drawing.space))
+      return { title: m.palette_drawing_section(), rows }
+    const [addComment, star] = rows
     return {
       title: m.palette_drawing_section(),
       rows: [
-        {
-          id: "drawing:add-comment",
-          label: m.comments_add(),
-          icon: MessageSquarePlus,
-          onSelect: onAddComment,
-        },
+        addComment,
         {
           id: "drawing:rename",
           label: m.palette_drawing_rename(),
           icon: Pencil,
           onSelect: () => setRenameOpen(true),
         },
-        {
-          id: "drawing:star",
-          label: drawing.starred
-            ? m.palette_drawing_unstar()
-            : m.palette_drawing_star(),
-          icon: drawing.starred ? StarOff : Star,
-          onSelect: () =>
-            starMutate({
-              data: { id: drawing.id, starred: !drawing.starred },
-            }),
-        },
+        star,
         {
           id: "drawing:duplicate",
           label: m.palette_drawing_duplicate(),
@@ -134,6 +146,7 @@ export function DrawingPaletteContext({
     }
   }, [
     drawing,
+    canEditSpace,
     onAddComment,
     starMutate,
     duplicateMutate,

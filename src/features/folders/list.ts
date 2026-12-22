@@ -5,13 +5,13 @@ import { and, asc, isNull } from "drizzle-orm"
 import type { Db } from "@/db"
 import { folders } from "@/db/schema"
 import { folderColumns } from "@/features/drawings/list-columns"
-import { accessibleTo } from "@/features/spaces/access"
+import { visibleTo } from "@/features/spaces/access"
 
 /** Every untrashed folder `userId` can see, in both spaces, by name. */
 export function listFolders(db: Db, userId: string) {
   return db
     .select(folderColumns)
     .from(folders)
-    .where(and(accessibleTo(folders, userId), isNull(folders.deletedAt)))
+    .where(and(visibleTo(folders, userId), isNull(folders.deletedAt)))
     .orderBy(asc(folders.name))
 }

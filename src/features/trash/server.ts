@@ -11,7 +11,7 @@ import {
   folderColumns,
   starOf,
 } from "@/features/drawings/list-columns"
-import { accessibleTo, inPrivateSpaceOf } from "@/features/spaces/access"
+import { editableBy, inPrivateSpaceOf } from "@/features/spaces/access"
 import { authMiddleware } from "@/middleware/auth"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import { destroyTrashUnit } from "./destroy"
@@ -50,7 +50,7 @@ export const getTrashItems = createServerFn({ method: "GET" })
           .leftJoin(users, eq(users.id, drawings.deletedBy))
           .where(
             and(
-              accessibleTo(drawings, userId),
+              editableBy(drawings, userId),
               isNotNull(drawings.deletedAt),
               eq(drawings.trashRootId, drawings.id),
             ),
@@ -61,7 +61,7 @@ export const getTrashItems = createServerFn({ method: "GET" })
           .leftJoin(users, eq(users.id, folders.deletedBy))
           .where(
             and(
-              accessibleTo(folders, userId),
+              editableBy(folders, userId),
               isNotNull(folders.deletedAt),
               eq(folders.trashRootId, folders.id),
             ),
@@ -74,7 +74,7 @@ export const getTrashItems = createServerFn({ method: "GET" })
           })
           .from(folders)
           .where(
-            and(accessibleTo(folders, userId), isNotNull(folders.deletedAt)),
+            and(editableBy(folders, userId), isNotNull(folders.deletedAt)),
           ),
         db
           .select({
@@ -84,7 +84,7 @@ export const getTrashItems = createServerFn({ method: "GET" })
           })
           .from(drawings)
           .where(
-            and(accessibleTo(drawings, userId), isNotNull(drawings.deletedAt)),
+            and(editableBy(drawings, userId), isNotNull(drawings.deletedAt)),
           ),
       ])
 

@@ -10,10 +10,11 @@ vi.mock("@/features/shares/store", () => ({ resolveShareForRoom }))
 
 // The signed-in member's spaces.
 let spaces = ["team"]
+let permission = "edit"
 const db = {
   select: () => ({
     from: () => ({
-      where: async () => spaces.map((id) => ({ id })),
+      where: async () => spaces.map((id) => ({ id, permission })),
     }),
   }),
 } as unknown as Parameters<typeof resolveRoomForToken>[0]
@@ -35,6 +36,7 @@ const resolve = () => resolveRoomForToken(db, "token", new Headers())
 beforeEach(() => {
   vi.clearAllMocks()
   spaces = ["team"]
+  permission = "edit"
   getSession.mockResolvedValue(null)
   resolveShareForRoom.mockResolvedValue({
     audience: "anyone",
@@ -55,7 +57,7 @@ test("a member joins the drawing's room under their session name", async () => {
       displayName: "Ada Lovelace",
       image: "https://idp.example/ada.png",
       canEdit: true,
-      spaces: new Set(["team"]),
+      spaces: new Map([["team", "edit"]] as const),
     },
   })
 })
@@ -70,7 +72,7 @@ test("a guest joins an anyone link with no identity of its own", async () => {
       displayName: null,
       image: null,
       canEdit: true,
-      spaces: new Set(),
+      spaces: new Map(),
     },
   })
 })
@@ -96,6 +98,24 @@ test("a view link seats guests and other members read-only", async () => {
 // The creator reaches their own Private drawing's Room through its link.
 test("a view link still lets the drawing's creator edit", async () => {
   expect(await canEditOnViewLink({ ...ada, id: "user-owner" })).toBe(true)
+})
+
+// A teacher can hand out one edit link for a group exercise.
+test("a view-only member of the space edits on an edit link, not on a view one", async () => {
+  permission = "view"
+  getSession.mockResolvedValue({ user: ada, session: { id: "session-ada" } })
+  const teamDrawing = { ...drawing, space: "team" }
+  const joinOn = async (link: "edit" | "view") => {
+    resolveShareForRoom.mockResolvedValue({
+      audience: "anyone",
+      permission: link,
+      drawing: teamDrawing,
+    })
+    return resolve()
+  }
+
+  expect(await joinOn("edit")).toMatchObject({ identity: { canEdit: true } })
+  expect(await joinOn("view")).toMatchObject({ identity: { canEdit: false } })
 })
 
 test("a members-only link refuses a guest", async () => {

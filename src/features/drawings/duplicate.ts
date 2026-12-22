@@ -6,7 +6,7 @@ import type { Db } from "@/db"
 import { drawingFiles, drawings } from "@/db/schema"
 import { assertFolderTarget } from "@/features/folders/ownership"
 import { lockFolderTree } from "@/features/folders/tree-lock"
-import { accessibleTo } from "@/features/spaces/access"
+import { editableBy } from "@/features/spaces/access"
 import { MAX_NAME_LENGTH } from "./list-columns"
 import { sceneText } from "./search"
 
@@ -42,7 +42,7 @@ export async function copyDrawing(
       .where(
         and(
           eq(drawings.id, id),
-          accessibleTo(drawings, userId),
+          editableBy(drawings, userId),
           isNull(drawings.deletedAt),
         ),
       )

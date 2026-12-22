@@ -50,9 +50,9 @@ export const listSpaces = createServerFn({ method: "GET" })
       ...space,
       // Member rows only. Admins are in every space without one; the client
       // adds them from the current roles.
-      memberIds: members
+      members: members
         .filter((member) => member.spaceId === space.id)
-        .map((member) => member.userId),
+        .map(({ userId, permission }) => ({ userId, permission })),
       // Trashed rows count: they come back into the space on restore.
       itemCount:
         countIn(drawingCounts, space.id) + countIn(folderCounts, space.id),
@@ -61,8 +61,9 @@ export const listSpaces = createServerFn({ method: "GET" })
 
 /**
  * Creates a space (no `id`) or updates one: its name, icon, and the members
- * the admin ticked or unticked. Only those change, so a member who joined
- * meanwhile stays. Admins are in every space, so their rows are left alone.
+ * the admin added or gave another permission (`set`) or took out (`remove`).
+ * Only those change, so a member who joined meanwhile stays. Admins are in
+ * every space, so their rows are left alone.
  */
 export const saveSpace = createServerFn({ method: "POST" })
   .middleware([adminMiddleware, listsChangedMiddleware])
@@ -73,7 +74,9 @@ export const saveSpace = createServerFn({ method: "POST" })
       // for any other space.
       name: spaceName.nullable(),
       icon: z.enum(SPACE_ICONS),
-      add: z.array(z.string()),
+      set: z.array(
+        z.object({ userId: z.string(), permission: z.enum(["edit", "view"]) }),
+      ),
       remove: z.array(z.string()),
     }),
   )
@@ -97,17 +100,29 @@ export const saveSpace = createServerFn({ method: "POST" })
               .select({ id: users.id })
               .from(users)
               .where(and(inArray(users.id, userIds), ne(users.role, "admin")))
-      const [toAdd, toRemove] = await Promise.all([
-        nonAdmins(data.add),
+      const [toSet, toRemove] = await Promise.all([
+        nonAdmins(data.set.map((member) => member.userId)),
         nonAdmins(data.remove),
       ])
-      const added =
-        toAdd.length === 0
+      const permissions = new Map(
+        data.set.map((member) => [member.userId, member.permission]),
+      )
+      const saved =
+        toSet.length === 0
           ? []
           : await tx
               .insert(spaceMembers)
-              .values(toAdd.map((user) => ({ spaceId: id, userId: user.id })))
-              .onConflictDoNothing()
+              .values(
+                toSet.map((user) => ({
+                  spaceId: id,
+                  userId: user.id,
+                  permission: permissions.get(user.id),
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [spaceMembers.spaceId, spaceMembers.userId],
+                set: { permission: sql`excluded."permission"` },
+              })
               .returning({ userId: spaceMembers.userId })
       const removed =
         toRemove.length === 0
@@ -124,10 +139,10 @@ export const saveSpace = createServerFn({ method: "POST" })
                 ),
               )
               .returning({ userId: spaceMembers.userId })
-      return [...added, ...removed].map((row) => row.userId)
+      return [...saved, ...removed].map((row) => row.userId)
     })
-    // Each member who joined or left rejoins their open drawings, so no seat
-    // keeps a stale copy of their spaces.
+    // Each of them rejoins their open drawings, so no seat keeps a stale copy
+    // of their spaces or permission.
     await Promise.all(changed.map((userId) => rejoinUser(rooms, userId)))
   })
 

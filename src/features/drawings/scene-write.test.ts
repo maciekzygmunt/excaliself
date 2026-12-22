@@ -3,7 +3,7 @@ import { PgDialect } from "drizzle-orm/pg-core"
 import { expect, test } from "vitest"
 import { drawingFiles, drawings, type Space } from "@/db/schema"
 import { MAX_DRAWING_IMAGE_BYTES } from "@/features/collab/room-files"
-import { accessibleTo } from "@/features/spaces/access"
+import { editableBy } from "@/features/spaces/access"
 import { expectCondition } from "@/features/spaces/expect-condition"
 import { writeDrawingScene } from "./scene-write"
 
@@ -128,7 +128,7 @@ test("the gate is one statement: access rule, not trashed, and whether it is sha
 
   const gate = calls[0] as Extract<Call, { kind: "select" }>
   expect(gate.table).toBe(drawings)
-  expectCondition(gate.where, accessibleTo(drawings, "user-1"))
+  expectCondition(gate.where, editableBy(drawings, "user-1"))
   expect(toSql(gate.where)).toContain(`"drawings"."deletedAt" is null`)
 })
 

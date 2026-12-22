@@ -46,7 +46,9 @@ vi.mock("@/features/folders/server", () => ({ updateFolder: vi.fn() }))
 const render = (
   ui: React.ReactElement,
   // A member in Team only by default, so the move reads "Move to Team".
-  sharedSpaces: SharedSpace[] = [{ id: "team", name: null, icon: null }],
+  sharedSpaces: SharedSpace[] = [
+    { id: "team", name: null, icon: null, permission: "edit" as const },
+  ],
 ) => {
   const client = new QueryClient()
   client.setQueryData(currentUserQueryOptions().queryKey, {
@@ -536,8 +538,13 @@ test("a shared card offers the move to the member's other shared space", () => {
       onMoveToSpace={onMoveToSpace}
     />,
     [
-      { id: "team", name: null, icon: null },
-      { id: "s-design", name: "Design", icon: null },
+      { id: "team", name: null, icon: null, permission: "edit" as const },
+      {
+        id: "s-design",
+        name: "Design",
+        icon: null,
+        permission: "edit" as const,
+      },
     ],
   )
 
@@ -547,6 +554,25 @@ test("a shared card offers the move to the member's other shared space", () => {
     { type: "drawing", id: "d2", space: "team" },
     "Shared",
   )
+})
+
+test("a card in a space the member can only view offers no change", () => {
+  render(
+    <DrawingGallery
+      {...defaultProps}
+      drawings={[makeDrawing({ id: "d2", name: "Lesson", space: "class" })]}
+      onMoveToSpace={vi.fn()}
+    />,
+    [
+      { id: "team", name: null, icon: null, permission: "edit" },
+      { id: "class", name: "Class", icon: null, permission: "view" },
+    ],
+  )
+
+  openActions("Lesson")
+  expect(
+    screen.getAllByRole("menuitem").map((item) => item.textContent),
+  ).toEqual(["Star", "Export .excalidraw"])
 })
 
 test("every card gets its own actions trigger", () => {

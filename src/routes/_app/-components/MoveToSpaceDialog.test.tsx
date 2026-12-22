@@ -74,9 +74,19 @@ function Opener({
   )
 }
 
-const team = { id: "team", name: null, icon: null }
-const design = { id: "s-design", name: "Design", icon: null }
-const ops = { id: "s-ops", name: "Ops", icon: null }
+const team = { id: "team", name: null, icon: null, permission: "edit" as const }
+const design = {
+  id: "s-design",
+  name: "Design",
+  icon: null,
+  permission: "edit" as const,
+}
+const ops = {
+  id: "s-ops",
+  name: "Ops",
+  icon: null,
+  permission: "edit" as const,
+}
 
 function renderOpener(
   item: MoveSource,

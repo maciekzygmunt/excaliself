@@ -143,3 +143,13 @@ test("a member outside Team can neither load nor change the library", async () =
   await signInAs("insider")
   expect(await ids(await getLibrary())).toEqual(["kept"])
 })
+
+test("a view-only Team member sees the library but can't change it", async () => {
+  await db.update(spaceMembers).set({ permission: "view" })
+
+  const response = await change([item("new")], ["kept"])
+
+  expect(response.status).toBe(403)
+  expect(await response.text()).toMatch(/only view/)
+  expect(await ids(await getLibrary())).toEqual(["kept"])
+})

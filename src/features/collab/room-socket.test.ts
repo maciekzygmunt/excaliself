@@ -41,7 +41,7 @@ const admitted: RoomJoin = {
     displayName: "Ada",
     image: null,
     canEdit: true,
-    spaces: new Set(["team"]),
+    spaces: new Map([["team", "edit"]] as const),
   },
 }
 const refused: RoomJoin = { status: "refused" }
@@ -112,7 +112,7 @@ test("frames past a socket's budget are dropped unread", async () => {
 // seat existed, so that change's rejoin missed this socket.
 test.each([
   ["permission", { canEdit: false }],
-  ["spaces", { spaces: new Set<string>() }],
+  ["spaces", { spaces: new Map() }],
 ])(
   "a socket whose %s changed during the handshake rejoins",
   async (_, change) => {
@@ -138,3 +138,38 @@ test.each([
     expect(peer.close).toHaveBeenCalledWith(1000, "Rejoin")
   },
 )
+
+test("a frame sent before the recheck waits, so a stale seat edits nothing", async () => {
+  receiveFromPeer.mockClear()
+  leaveRoom.mockClear()
+  let finish = (_: RoomJoin) => {}
+  const entry = defineRoomSocket(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    { limitFailures: false },
+  ) as unknown as Message & { open(peer: unknown): Promise<void> }
+  const peer = {
+    request: from("203.0.113.41"),
+    context: { roomId: "drawing-1", identity: admitted.identity },
+    close: vi.fn(),
+  }
+  const frame = '{"type":"SCENE_UPDATE","payload":{"elements":[]}}'
+
+  const opened = entry.open(peer)
+  const received = entry.message(peer, { rawData: frame, text: () => frame })
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(receiveFromPeer).not.toHaveBeenCalled()
+
+  finish({
+    ...admitted,
+    identity: { ...admitted.identity, canEdit: false },
+  })
+  await Promise.all([opened, received])
+
+  // The seat went first, so the frame finds none.
+  expect(leaveRoom.mock.invocationCallOrder[0]).toBeLessThan(
+    receiveFromPeer.mock.invocationCallOrder[0],
+  )
+})

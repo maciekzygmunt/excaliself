@@ -60,7 +60,9 @@ function renderApp(initialEntry: string) {
     role: "user",
     image: null,
     hasPassword: true,
-    sharedSpaces: [{ id: "team", name: null, icon: null }],
+    sharedSpaces: [
+      { id: "team", name: null, icon: null, permission: "edit" as const },
+    ],
     inTeam: true,
   })
   client.setQueryData(drawingsQueryOptions().queryKey, [])

@@ -4,8 +4,8 @@
 import { asc } from "drizzle-orm"
 import type { Db } from "@/db"
 import { spaces, TEAM_SPACE } from "@/db/schema"
-import { memberOf } from "./access"
-import type { SpaceIcon } from "./space-ids"
+import { memberOf, permissionOf } from "./access"
+import type { SpaceIcon, SpacePermission } from "./space-ids"
 import { isTeamEnabled } from "./team-enabled"
 
 /** A shared space as the client sees it. `name` is null for an unrenamed Team. */
@@ -13,6 +13,8 @@ export type SharedSpace = {
   id: string
   name: string | null
   icon: SpaceIcon | null
+  /** What the member may do there; always "edit" for an admin. */
+  permission: SpacePermission
 }
 
 /**
@@ -25,7 +27,12 @@ export async function sharedSpacesOf(
 ): Promise<SharedSpace[]> {
   const [rows, teamEnabled] = await Promise.all([
     db
-      .select({ id: spaces.id, name: spaces.name, icon: spaces.icon })
+      .select({
+        id: spaces.id,
+        name: spaces.name,
+        icon: spaces.icon,
+        permission: permissionOf(userId),
+      })
       .from(spaces)
       .where(memberOf(userId))
       .orderBy(asc(spaces.name)),

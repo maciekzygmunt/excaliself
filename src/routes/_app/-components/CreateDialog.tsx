@@ -12,7 +12,7 @@ import {
 } from "react"
 import { toast } from "sonner"
 import { HintKey } from "@/components/key-hint"
-import { useSpaceInfo } from "@/components/space-label"
+import { useCanEditSpace, useSpaceInfo } from "@/components/space-label"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import type { Space } from "@/db/schema"
 import { useCreateDrawing } from "@/features/drawings/mutations"
@@ -159,7 +159,10 @@ export function CreateDialog({
 }
 
 type CreateDialogContextValue = {
-  /** Without a space, creates in the sidebar's active space. */
+  /**
+   * Without a space, creates in the sidebar's active space, or in Private when
+   * the member can only view that one.
+   */
   openCreateDrawingDialog: (folder?: FolderScope, space?: Space) => void
   openCreateFolderDialog: (space?: Space) => void
 }
@@ -168,10 +171,15 @@ const CreateDialogContext = createContext<CreateDialogContextValue | null>(null)
 
 export function CreateDialogProvider({ children }: { children: ReactNode }) {
   const { activeSpace } = useActiveSpace()
+  const canEditSpace = useCanEditSpace()
   // While Team is hidden there is one space, so the dialog names none.
   const inSpace = useCallback(
-    (space?: Space) => (activeSpace ? (space ?? activeSpace) : undefined),
-    [activeSpace],
+    (space?: Space) => {
+      if (!activeSpace) return undefined
+      const target = space ?? activeSpace
+      return canEditSpace(target) ? target : PRIVATE_SPACE
+    },
+    [activeSpace, canEditSpace],
   )
   const [open, setOpen] = useState(false)
   // Kept across close so the content doesn't flip during the exit animation

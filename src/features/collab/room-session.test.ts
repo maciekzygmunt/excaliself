@@ -96,7 +96,7 @@ const member = (displayName: string) => ({
   displayName,
   image: null,
   canEdit: true,
-  spaces: new Set(["team"]),
+  spaces: new Map([["team", "edit"]] as const),
 })
 const guest = {
   userId: null,
@@ -104,7 +104,7 @@ const guest = {
   displayName: null,
   image: null,
   canEdit: true,
-  spaces: new Set<string>(),
+  spaces: new Map(),
 }
 
 const rosterOf = (message: ServerMessage | undefined) =>
@@ -1786,16 +1786,22 @@ test("a Room moved to a space closes the members outside it, so they rejoin and 
   const cy = fakePeer("peer-cy")
   const grace = fakePeer("peer-grace")
   const viewer = fakePeer("peer-viewer")
+  const dee = fakePeer("peer-dee")
   await joinRoom(registry, ROOM, ada, {
     ...member("Ada"),
-    spaces: new Set(["acme"]),
+    spaces: new Map([["acme", "edit"]] as const),
+  })
+  // Can only view acme, but edits on the link: rejoins, to be checked again.
+  await joinRoom(registry, ROOM, dee, {
+    ...member("Dee"),
+    spaces: new Map([["acme", "view"]] as const),
   })
   await joinRoom(registry, ROOM, bo, member("Bo"))
   // In acme, but on a view-only link: rejoins to pick up direct access.
   await joinRoom(registry, ROOM, cy, {
     ...member("Cy"),
     canEdit: false,
-    spaces: new Set(["acme"]),
+    spaces: new Map([["acme", "edit"]] as const),
   })
   await joinRoom(registry, ROOM, grace, guest)
   await joinRoom(registry, ROOM, viewer, { ...guest, canEdit: false })
@@ -1806,9 +1812,57 @@ test("a Room moved to a space closes the members outside it, so they rejoin and 
   expect(ada.closes).toEqual([])
   expect(bo.closes).toEqual([REJOIN])
   expect(cy.closes).toEqual([REJOIN])
+  expect(dee.closes).toEqual([REJOIN])
   // Guests came in on the link, which the move keeps.
   expect(grace.closes).toEqual([])
   expect(viewer.closes).toEqual([])
+})
+
+test("a stopped link ends the seat of a view-only member who edits through it", async () => {
+  const registry = emptyRegistry(async () => ({
+    elements: [],
+    access: { space: "acme", createdBy: null },
+    readable: true,
+  }))
+  const spaces = new Map([["acme", "view"]] as const)
+  const editing = fakePeer("peer-editing")
+  const watching = fakePeer("peer-watching")
+  await joinRoom(registry, ROOM, editing, { ...member("Ada"), spaces })
+  await joinRoom(registry, ROOM, watching, {
+    ...member("Bo"),
+    canEdit: false,
+    spaces,
+  })
+
+  await endLinkRoom(registry, ROOM)
+
+  expect(editing.closes).toHaveLength(1)
+  expect(watching.closes).toEqual([])
+})
+
+test("view-only members can't take the last seat from one who can edit", async () => {
+  const registry = emptyRegistry(async () => ({
+    elements: [],
+    access: { space: "acme", createdBy: null },
+    readable: true,
+  }))
+  const join = (name: string, permission: "edit" | "view") =>
+    joinRoom(
+      registry,
+      ROOM,
+      fakePeer(`peer-${name}`),
+      {
+        ...member(name),
+        canEdit: permission === "edit",
+        spaces: new Map([["acme", permission]] as const),
+      },
+      2,
+    )
+  await join("Ada", "view")
+  await registry.rooms.get(ROOM)?.loaded
+
+  expect((await join("Bo", "view")).status).toBe("full")
+  expect((await join("Cy", "edit")).status).not.toBe("full")
 })
 
 // Any seat may hold a stale copy of their spaces, a members-link seat in a
@@ -1822,7 +1876,13 @@ test("a member taken out of a space rejoins every Room they are in, and only the
         : { space: "private", createdBy: "u:Owner" },
     readable: true,
   }))
-  const ada = { ...member("Ada"), spaces: new Set(["team", "acme"]) }
+  const ada = {
+    ...member("Ada"),
+    spaces: new Map([
+      ["team", "edit"],
+      ["acme", "edit"],
+    ] as const),
+  }
   const adaInAcme = fakePeer("peer-ada-acme")
   const adaOnLink = fakePeer("peer-ada-link")
   const bo = fakePeer("peer-bo")
@@ -1830,7 +1890,7 @@ test("a member taken out of a space rejoins every Room they are in, and only the
   await joinRoom(registry, "private-room", adaOnLink, ada)
   await joinRoom(registry, "acme-room", bo, {
     ...member("Bo"),
-    spaces: new Set(["acme"]),
+    spaces: new Map([["acme", "edit"]] as const),
   })
 
   await rejoinUser(registry, "u:Ada")

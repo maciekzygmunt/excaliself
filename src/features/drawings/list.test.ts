@@ -2,7 +2,7 @@ import type { SQL } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { expect, test } from "vitest"
 import { drawings } from "@/db/schema"
-import { accessibleTo } from "@/features/spaces/access"
+import { visibleTo } from "@/features/spaces/access"
 import { expectCondition } from "@/features/spaces/expect-condition"
 import { listDrawings } from "./list"
 
@@ -35,7 +35,7 @@ test("search runs over the access rule's drawings, with trash left out", async (
 
   expect(seen.table).toBe(drawings)
   if (!seen.where) throw new Error("no where clause")
-  expectCondition(seen.where, accessibleTo(drawings, "user-1"))
+  expectCondition(seen.where, visibleTo(drawings, "user-1"))
   expect(new PgDialect().sqlToQuery(seen.where).sql).toContain(
     `"drawings"."deletedAt" is null`,
   )

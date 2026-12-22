@@ -4,7 +4,8 @@ import type { LibraryItem } from "@excalidraw/excalidraw/types"
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { db } from "@/db"
-import { isTeamMember } from "@/features/spaces/access"
+import { TEAM_SPACE } from "@/db/schema"
+import { memberSpaces } from "@/features/spaces/access"
 import { authMiddleware } from "@/middleware/auth"
 import { m } from "@/paraglide/messages"
 import { MAX_LIBRARY_BYTES, MAX_LIBRARY_ITEM_BYTES } from "./limits"
@@ -28,7 +29,7 @@ const libraryResponse = (json: string) =>
 const MiB = 1024 * 1024
 
 /** Why a change was not saved, for the editor to show, in the member's language. */
-const refusal = (status: 413 | 429, message: string) =>
+const refusal = (status: 403 | 413 | 429, message: string) =>
   new Response(message, { status })
 
 /** Members outside Team never see or change the library. */
@@ -41,14 +42,15 @@ const notInTeam = () => new Response(null, { status: 403 })
 export const getLibrary = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    if (!(await isTeamMember(db, context.session.user.id))) return notInTeam()
+    const spaces = await memberSpaces(db, context.session.user.id)
+    if (!spaces.has(TEAM_SPACE)) return notInTeam()
     return libraryResponse(await readLibraryJson(db))
   })
 
 /**
  * Adds and removes items, so members editing at once never overwrite each
  * other. Re-adding an item replaces it in place. Answers with the new library
- * like `getLibrary`, or a refusal (413, 429) whose text says why.
+ * like `getLibrary`, or a refusal (403, 413, 429) whose text says why.
  */
 export const changeLibrary = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -56,7 +58,10 @@ export const changeLibrary = createServerFn({ method: "POST" })
     z.object({ add: z.array(libraryItem), remove: z.array(z.string()) }),
   )
   .handler(async ({ data, context }) => {
-    if (!(await isTeamMember(db, context.session.user.id))) return notInTeam()
+    const spaces = await memberSpaces(db, context.session.user.id)
+    const permission = spaces.get(TEAM_SPACE)
+    if (!permission) return notInTeam()
+    if (permission === "view") return refusal(403, m.library_error_view_only())
     const saved = await saveLibraryChange(
       db,
       context.session.user.id,

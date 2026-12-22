@@ -9,7 +9,7 @@ import { userDisplayName } from "@/features/account/display-name"
 import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
 import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
 import { roomElements } from "@/features/collab/room-session"
-import { accessibleTo } from "@/features/spaces/access"
+import { visibleTo } from "@/features/spaces/access"
 import { restoreDrawingUnit } from "@/features/trash/restore"
 import { trashDrawingUnit } from "@/features/trash/trash"
 import { authMiddleware } from "@/middleware/auth"
@@ -36,10 +36,7 @@ export const getDrawingScene = createServerFn({ method: "GET" })
       .select({ data: drawings.data })
       .from(drawings)
       .where(
-        and(
-          eq(drawings.id, id),
-          accessibleTo(drawings, context.session.user.id),
-        ),
+        and(eq(drawings.id, id), visibleTo(drawings, context.session.user.id)),
       )
     return drawing?.data ?? null
   })
@@ -55,7 +52,7 @@ export const getDrawingWithFiles = createServerFn({ method: "GET" })
     const [drawing] = await db
       .select(drawingColumns)
       .from(drawings)
-      .where(and(eq(drawings.id, id), accessibleTo(drawings, userId)))
+      .where(and(eq(drawings.id, id), visibleTo(drawings, userId)))
     if (!drawing) return null
 
     const files = await db
@@ -161,7 +158,7 @@ export const setDrawingStarred = createServerFn({ method: "POST" })
       .where(
         and(
           eq(drawings.id, id),
-          accessibleTo(drawings, userId),
+          visibleTo(drawings, userId),
           isNull(drawings.deletedAt),
         ),
       )

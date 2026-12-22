@@ -12,6 +12,7 @@ import {
   FolderEmpty,
   NoMatches,
 } from "@/components/drawing-gallery/GalleryEmpty"
+import { useCanEditSpace } from "@/components/space-label"
 import { FileDropZone } from "@/features/drawings/file-drop"
 import { useTrashDrawing } from "@/features/drawings/mutations"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
@@ -31,6 +32,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
   const trashDrawing = useTrashDrawing()
   const { requestMoveToSpace } = useMoveToSpaceDialog()
   const navigate = useNavigate()
+  const canEditSpace = useCanEditSpace()
 
   const folder = folders.find((candidate) => candidate.id === folderId)
 
@@ -53,6 +55,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
   )
 
   if (!folder) return null
+  const canEdit = canEditSpace(folder.space)
 
   // Tier-2 “This folder is empty” owns a folder with nothing in it; the
   // toolbar only appears once there is something to search or sort.
@@ -63,7 +66,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
 
   return (
     <FileDropZone
-      target={{ folderId: folder.id, space: folder.space }}
+      target={canEdit ? { folderId: folder.id, space: folder.space } : null}
       className="h-full overflow-y-auto"
     >
       <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8">
@@ -99,8 +102,10 @@ export function FolderPage({ folderId }: { folderId: string }) {
             ) : (
               <FolderEmpty
                 folder={folder}
-                onCreateInFolder={({ id, name }) =>
-                  openCreateDrawingDialog({ id, name })
+                onCreateInFolder={
+                  canEdit
+                    ? ({ id, name }) => openCreateDrawingDialog({ id, name })
+                    : null
                 }
               />
             )

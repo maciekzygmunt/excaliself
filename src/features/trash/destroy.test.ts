@@ -2,7 +2,7 @@ import type { SQL } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { expect, test } from "vitest"
 import { drawings, folders } from "@/db/schema"
-import { accessibleTo } from "@/features/spaces/access"
+import { editableBy } from "@/features/spaces/access"
 import { expectCondition } from "@/features/spaces/expect-condition"
 import { destroyTrashUnit } from "./destroy"
 
@@ -151,7 +151,7 @@ test("the unit deletes stay access-scoped and re-assert deletedAt", async () => 
       (call) => call.kind === "delete" && call.table === table,
     )
     const { where } = del as { where: SQL }
-    expectCondition(where, accessibleTo(table, "user-1"))
+    expectCondition(where, editableBy(table, "user-1"))
     const { sql, params } = toSql(where)
     expect(sql).toContain(`"trashRootId" = `)
     expect(sql).toContain(`"deletedAt" is not null`)

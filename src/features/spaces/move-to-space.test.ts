@@ -41,7 +41,7 @@ function fakeDb(
       from: (table: unknown) => ({
         where: (where: SQL) => {
           if (table === spaces)
-            return Promise.resolve(inSpace ? [{ spaceId: "team" }] : [])
+            return Promise.resolve(inSpace ? [{ permission: "edit" }] : [])
           reads.push({ table, where })
           const rows = Promise.resolve(queues.get(table)?.shift() ?? [])
           // A drawing move locks the row it read.

@@ -33,7 +33,10 @@ const registryOf = (load: SceneLoader = ownedByOwner) =>
   createRoomRegistry(load, async () => {})
 
 /** Every test member is in Team. */
-const teamMember = (id: string) => ({ id, spaces: new Set(["team"]) })
+const teamMember = (id: string) => ({
+  id,
+  spaces: new Map([["team", "edit"]] as const),
+})
 
 const liveDrawingsFor = (registry: RoomRegistry, userId: string) =>
   liveFor(registry, teamMember(userId)).drawings
@@ -44,7 +47,7 @@ const member = (userId: string, displayName: string) => ({
   displayName,
   image: null,
   canEdit: true,
-  spaces: new Set(["team"]),
+  spaces: new Map([["team", "edit"]] as const),
 })
 const guest = (displayName: string) => ({
   userId: null,
@@ -52,7 +55,7 @@ const guest = (displayName: string) => ({
   displayName,
   image: null,
   canEdit: true,
-  spaces: new Set<string>(),
+  spaces: new Map(),
 })
 
 test("a room with someone else in it becomes one badge", async () => {

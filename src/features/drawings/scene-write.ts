@@ -10,7 +10,7 @@ import {
   parseFileUpload,
   type RoomFileUpload,
 } from "@/features/collab/room-files"
-import { accessibleTo, isSharedSpace } from "@/features/spaces/access"
+import { editableBy, isSharedSpace } from "@/features/spaces/access"
 import { dataUrlToBytes } from "./file-bytes"
 import { sceneRevision, storedSceneRevision } from "./scene-revision"
 import { parseSceneElements, sceneText } from "./search"
@@ -82,7 +82,7 @@ export async function writeDrawingScene(
       .where(
         and(
           eq(drawings.id, id),
-          accessibleTo(drawings, userId),
+          editableBy(drawings, userId),
           isNull(drawings.deletedAt),
         ),
       )

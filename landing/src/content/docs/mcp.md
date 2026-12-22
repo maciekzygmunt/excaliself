@@ -151,7 +151,9 @@ client still works, but you can't open the app.
 
 - `list_spaces` lists the spaces you can use: your private space and every
   [shared space](/docs/team-space/) you are in, empty ones included. An admin
-  sees every shared space. Wherever a tool takes a space, the client can pass
+  sees every shared space. It also says where you
+  [can edit and where you can only view](/docs/team-space/#edit-or-view).
+  Wherever a tool takes a space, the client can pass
   its ID or its name, such as `team` or `Design`. If two shared spaces have
   the same name, the tool refuses the name and asks for the ID.
 - `list_drawings`, `search_drawings`, and `list_folders` find drawings, with
@@ -445,8 +447,10 @@ A token or a connected app acts as you: it sees what you see, and it can
 trash what you can trash. It can create drawings and folders, move drawings
 between folders, move drawings and folders between shared spaces after you
 confirm, read and write comments, and add items to the Team library.
+In a space where you can only view, it can read, export, and comment, but
+nothing else.
 It cannot change what is in a drawing until you click **Apply**, and it
 cannot delete anything permanently. Trashed items stay in **Trash** for 30 days,
-where any member who can see them can restore them. Under **Settings**, then
+where any member who can edit them can restore them. Under **Settings**, then
 **AI assistants**, disconnect an assistant or revoke a token at any time.
 When an admin deletes a member, that member's tokens and apps stop working.

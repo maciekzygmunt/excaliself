@@ -176,8 +176,13 @@ test("a card filtered out leaves the selection, and does not return with it", ()
 const inTwoSpaces = () =>
   vi.mocked(getCurrentUser).mockResolvedValue({
     sharedSpaces: [
-      { id: "team", name: null, icon: null },
-      { id: "s-design", name: "Design", icon: null },
+      { id: "team", name: null, icon: null, permission: "edit" as const },
+      {
+        id: "s-design",
+        name: "Design",
+        icon: null,
+        permission: "edit" as const,
+      },
     ],
     inTeam: true,
   } as Awaited<ReturnType<typeof getCurrentUser>>)

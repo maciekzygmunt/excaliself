@@ -49,7 +49,7 @@ Data lives in memory and is gone when the container stops. For real use, see
 
 - **The full Excalidraw editor**, with auto-save. Images pasted into a drawing are stored too.
 - **Live collaboration.** Share a drawing by link and edit it together in real time, with live cursors and follow mode. Links can be for members only or for anyone, including guests without an account.
-- **Team and shared spaces.** A Team space every member can see and edit, next to each member's private space. Admins can add more shared spaces, for a client or a smaller group, and pick who is in each. Shared drawings are always live.
+- **Team and shared spaces.** A Team space for everyone, next to each member's private space. Admins can add more shared spaces, for a client or a smaller group, and pick who is in each and who can edit or only view. Shared drawings are always live.
 - **Team library.** One Library panel of shapes and icons for the whole team, saved on the server and updated live. Libraries from [libraries.excalidraw.com](https://libraries.excalidraw.com) install into it.
 - **Folders, stars, and recents.** Nest folders and drag drawings between them in the sidebar.
 - **Search** by title and by the text inside drawings, in the gallery and the command palette (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>), which also runs actions.
