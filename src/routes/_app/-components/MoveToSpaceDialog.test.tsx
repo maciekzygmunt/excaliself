@@ -124,13 +124,13 @@ const body = () => screen.getByText(/^All members/).textContent
 
 const open = () => fireEvent.click(screen.getByRole("button", { name: "Open" }))
 
-test("a drawing's confirm says everyone can edit it and it can't come back", () => {
+test("a drawing's confirm says who gets access and that it can't come back", () => {
   renderOpener({ type: "drawing", id: "d-loose", space: "private" })
   open()
 
   expect(title()).toBe("Move “Retro board” to Team?")
   expect(body()).toBe(
-    "All members of Team can see and edit it. You can't move it back to Private.",
+    "All members of Team can see it, and those with edit access can change it. You can't move it back to Private.",
   )
   screen.getByRole("button", { name: "Move to Team" })
   screen.getByRole("button", { name: "Cancel" })
@@ -142,7 +142,7 @@ test("a folder's confirm counts every drawing and folder inside it", () => {
 
   expect(title()).toBe("Move “Projects” to Team?")
   expect(body()).toBe(
-    "All members of Team can see and edit it. You can't move it back to Private. This also moves the 3 drawings and 2 folders inside it.",
+    "All members of Team can see it, and those with edit access can change it. You can't move it back to Private. This also moves the 3 drawings and 2 folders inside it.",
   )
 })
 
@@ -151,7 +151,7 @@ test("a folder's counts are singular for one", () => {
   open()
 
   expect(body()).toBe(
-    "All members of Team can see and edit it. You can't move it back to Private. This also moves the 1 drawing and 1 folder inside it.",
+    "All members of Team can see it, and those with edit access can change it. You can't move it back to Private. This also moves the 1 drawing and 1 folder inside it.",
   )
 })
 
@@ -164,7 +164,7 @@ test.each([
   open()
 
   expect(body()).toBe(
-    `All members of Team can see and edit it. You can't move it back to Private.${sentence}`,
+    `All members of Team can see it, and those with edit access can change it. You can't move it back to Private.${sentence}`,
   )
 })
 
@@ -220,7 +220,7 @@ test("a shared → shared confirm names both spaces and who loses access", () =>
 
   expect(title()).toBe("Move “Projects” from Team to Design?")
   screen.getByText(
-    "Members of Team who aren't in Design lose access to it, and all members of Design can see and edit it. Comments move with it, and guest links keep working. This also moves the 3 drawings and 2 folders inside it.",
+    "Members of Team who aren't in Design lose access to it, and all members of Design can see it, and those with edit access can change it. Comments move with it, and guest links keep working. This also moves the 3 drawings and 2 folders inside it.",
   )
 })
 

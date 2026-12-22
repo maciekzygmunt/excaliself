@@ -200,7 +200,7 @@ test("a Team selection moves to the other shared space, naming both", async () =
     name: "Move 2 drawings from Team to Design?",
   })
   within(dialog).getByText(
-    "Members of Team who aren't in Design lose access to them, and all members of Design can see and edit them. Comments move with them, and guest links keep working.",
+    "Members of Team who aren't in Design lose access to them, and all members of Design can see them, and those with edit access can change them. Comments move with them, and guest links keep working.",
   )
   fireEvent.click(
     within(dialog).getByRole("button", { name: "Move to Design" }),

@@ -1330,7 +1330,7 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
       from,
       to,
       folder,
-      warning: `Moving ${what} from ${from.name} to ${to.name}: members of ${from.name} who are not in ${to.name} lose access at once, also in a drawing they have open. Every member of ${to.name} can see and edit it. Comments, images, and guest links stay with it.`,
+      warning: `Moving ${what} from ${from.name} to ${to.name}: members of ${from.name} who are not in ${to.name} lose access at once, also in a drawing they have open. Every member of ${to.name} can see it, and those with edit access can change it. Comments, images, and guest links stay with it.`,
       next: `Show the member this warning and ask them. Only if they agree, call this tool again with confirm as its arguments, unchanged, within ${MOVE_RECEIPT_MINUTES} minutes.`,
       confirm: {
         id: item.id,
