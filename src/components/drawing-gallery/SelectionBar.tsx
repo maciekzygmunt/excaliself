@@ -14,6 +14,7 @@ import { SpaceChoice } from "@/components/space-choice"
 import {
   moveTargets,
   sharedSpaceName,
+  useCanEditSpace,
   useMoveLabel,
   useSharedSpaces,
   useSpaceInfo,
@@ -77,6 +78,8 @@ export function SelectionBar({
   const targets = space ? moveTargets(sharedSpaces, space) : []
   const moveLabel = useMoveLabel(space)
   const spaceInfo = useSpaceInfo()
+  const canEditSpace = useCanEditSpace()
+  const canEdit = selected.every((d) => canEditSpace(d.space))
 
   const star = useBulkStar()
   const moveToFolder = useBulkMoveToFolder()
@@ -166,7 +169,7 @@ export function SelectionBar({
           </BarButton>
 
           {/* A folder holds one space's drawings, so a mixed selection can't move */}
-          {space && (
+          {space && canEdit && (
             <MoveToFolderMenu
               space={space}
               selected={selected}
@@ -203,16 +206,18 @@ export function SelectionBar({
             <Download />
           </BarButton>
 
-          <BarButton
-            label={m.drawings_action_trash()}
-            onClick={() => {
-              trash(selected)
-              onClear()
-            }}
-            className="text-destructive hover:text-destructive"
-          >
-            <Trash2 />
-          </BarButton>
+          {canEdit && (
+            <BarButton
+              label={m.drawings_action_trash()}
+              onClick={() => {
+                trash(selected)
+                onClear()
+              }}
+              className="text-destructive hover:text-destructive"
+            >
+              <Trash2 />
+            </BarButton>
+          )}
 
           {moving && (
             <AlertDialog open={confirmMove} onOpenChange={setConfirmMove}>

@@ -4,8 +4,9 @@ description: One set of reusable shapes and icons for the whole team.
 ---
 
 The Team library is the Library panel in the editor. It appears in every
-drawing, in any space. Every member of [Team](/docs/team-space/) sees and edits
-the same items.
+drawing, in any space. Every member of [Team](/docs/team-space/) sees the same
+items. Members who [can edit](/docs/team-space/#edit-or-view) in Team can change
+them.
 
 - Items are saved on your server.
 - When a member adds or removes an item, it updates live in the open editors of

@@ -3,7 +3,11 @@ import { Link } from "@tanstack/react-router"
 import { File, Folder, PanelLeft, Plus, Search, Trash2 } from "lucide-react"
 import { useEffect, useMemo } from "react"
 import { Mark } from "@/components/identity"
-import { useSharedSpaces, useSpaceInfo } from "@/components/space-label"
+import {
+  useCanEditSpace,
+  useSharedSpaces,
+  useSpaceInfo,
+} from "@/components/space-label"
 import { KEYCAP_CLASS } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -282,6 +286,7 @@ function SpaceBody({
   const { openCreateDrawingDialog, openCreateFolderDialog } = useCreateDialog()
   const tree = useMemo(() => buildTree(folders, drawings), [folders, drawings])
   const target = { type: "root", space } as const
+  const canEdit = useCanEditSpace()(space)
 
   return (
     <>
@@ -295,10 +300,12 @@ function SpaceBody({
           <span className="font-mono text-[10px] tabular-nums text-muted-foreground/70">
             {drawings.length}
           </span>
-          <CreateMenu
-            onCreateDrawing={() => openCreateDrawingDialog(undefined, space)}
-            onCreateFolder={() => openCreateFolderDialog(space)}
-          />
+          {canEdit && (
+            <CreateMenu
+              onCreateDrawing={() => openCreateDrawingDialog(undefined, space)}
+              onCreateFolder={() => openCreateFolderDialog(space)}
+            />
+          )}
         </div>
       </div>
 

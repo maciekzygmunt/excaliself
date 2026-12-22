@@ -8,7 +8,7 @@ import {
   shareRedirects,
   shares,
 } from "@/db/schema"
-import { accessibleTo } from "@/features/spaces/access"
+import { editableBy } from "@/features/spaces/access"
 import { expectCondition } from "@/features/spaces/expect-condition"
 import {
   createShareLink,
@@ -160,7 +160,7 @@ test("createShareLink checks access to a live drawing before inserting", async (
   expect(calls.map((call) => call.kind)).toEqual(["select", "insert"])
   const ownership = calls[0] as Extract<Call, { kind: "select" }>
   expect(ownership.table).toBe(drawings)
-  expectCondition(ownership.where, accessibleTo(drawings, "user-1"))
+  expectCondition(ownership.where, editableBy(drawings, "user-1"))
   expect(toSql(ownership.where)).toContain(`"drawings"."deletedAt" is null`)
 
   const insert = calls[1] as Extract<Call, { kind: "insert" }>
@@ -231,7 +231,7 @@ test("getShareLink scopes the read by the access rule", async () => {
 
   expect(share).toEqual(SHARE_ROW)
   const read = calls[0] as Extract<Call, { kind: "select" }>
-  expectCondition(read.where, accessibleTo(drawings, "user-1"))
+  expectCondition(read.where, editableBy(drawings, "user-1"))
 })
 
 test("getShareLink returns null for an unshared drawing", async () => {
@@ -337,7 +337,10 @@ const RESOLVED = {
   },
 }
 
-const teamMember = { id: "user-1", spaces: new Set(["team"]) }
+const teamMember = {
+  id: "user-1",
+  spaces: new Map([["team", "edit"]] as const),
+}
 const moved = { id: "d1", space: "acme", createdBy: "user-2", deletedAt: null }
 
 test("visit with an unknown token serves the bare dead arm and nothing else", async () => {
@@ -350,7 +353,10 @@ test("visit with an unknown token serves the bare dead arm and nothing else", as
 
 test("visit with a members link a move dropped sends a member of the new space to the drawing", async () => {
   const { db, calls } = fakeDb({ redirectRows: [moved] })
-  const acmeMember = { id: "user-3", spaces: new Set(["acme"]) }
+  const acmeMember = {
+    id: "user-3",
+    spaces: new Map([["acme", "edit"]] as const),
+  }
 
   await expect(
     resolveShareVisit(db, "moved-token", async () => acmeMember),
@@ -375,7 +381,10 @@ test("visit with a dropped members link to a trashed drawing is dead, also for i
   const { db } = fakeDb({
     redirectRows: [{ ...moved, deletedAt: new Date("2026-07-01") }],
   })
-  const acmeMember = { id: "user-3", spaces: new Set(["acme"]) }
+  const acmeMember = {
+    id: "user-3",
+    spaces: new Map([["acme", "edit"]] as const),
+  }
 
   await expect(
     resolveShareVisit(db, "moved-token", async () => acmeMember),

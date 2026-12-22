@@ -52,12 +52,17 @@ const { demoAdmin } = await import("@/db/demo-content")
 const { auth } = await import("@/lib/auth")
 const { registerWithInvite } = await import("./server")
 
-async function issueInvite(token: string, spaceIds: string[] | null = null) {
+async function issueInvite(
+  token: string,
+  spaceIds: string[] | null = null,
+  permission: "edit" | "view" = "edit",
+) {
   await db.insert(invites).values({
     id: token,
     token,
     invitedBy: demoAdmin.id,
     spaceIds,
+    permission,
     expiresAt: new Date(Date.now() + 60_000),
   })
 }
@@ -110,20 +115,26 @@ test("a failed registration leaves the invite usable", async () => {
 const spacesOf = async (email: string) => {
   const [user] = await db.select().from(users).where(eq(users.email, email))
   const rows = await db
-    .select({ spaceId: spaceMembers.spaceId })
+    .select()
     .from(spaceMembers)
     .where(eq(spaceMembers.userId, user.id))
-  return rows.map((row) => row.spaceId).sort()
+  return rows.map((row) => `${row.spaceId}: ${row.permission}`).sort()
 }
 
 test("an invite joins Team, or only the spaces it names that still exist", async () => {
   await db.insert(spaces).values({ id: "acme", name: "Acme" })
   await issueInvite("token-team")
   await issueInvite("token-acme", ["acme", "deleted-since"])
+  await issueInvite("token-team-view", null, "view")
+  await issueInvite("token-acme-view", ["acme"], "view")
 
   await register("token-team", "team@spaces.test")
   await register("token-acme", "client@spaces.test")
+  await register("token-team-view", "team-view@spaces.test")
+  await register("token-acme-view", "client-view@spaces.test")
 
-  expect(await spacesOf("team@spaces.test")).toEqual(["team"])
-  expect(await spacesOf("client@spaces.test")).toEqual(["acme"])
+  expect(await spacesOf("team@spaces.test")).toEqual(["team: edit"])
+  expect(await spacesOf("client@spaces.test")).toEqual(["acme: edit"])
+  expect(await spacesOf("team-view@spaces.test")).toEqual(["team: view"])
+  expect(await spacesOf("client-view@spaces.test")).toEqual(["acme: view"])
 })

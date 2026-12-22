@@ -148,6 +148,13 @@
       "when": 1796223950822,
       "tag": "0020_shared_spaces",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797948985409,
+      "tag": "0021_space_permissions",
+      "breakpoints": true
     }
   ]
 }

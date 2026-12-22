@@ -6,6 +6,9 @@ export const PRIVATE_SPACE = "private"
 /** The shared space every member joins unless an invite says otherwise. */
 export const TEAM_SPACE = "team"
 
+/** What a member may do in a shared space. "view" can still comment. */
+export type SpacePermission = "edit" | "view"
+
 export const isSharedSpace = (space: Space) => space !== PRIVATE_SPACE
 
 /** The icons an admin can give a shared space, in picker order. */

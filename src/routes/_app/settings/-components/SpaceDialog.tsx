@@ -21,10 +21,12 @@ import { deleteSpace, saveSpace } from "@/features/spaces/admin-server"
 import {
   SPACE_ICONS,
   type SpaceIcon,
+  type SpacePermission,
   TEAM_SPACE,
 } from "@/features/spaces/space-ids"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
+import { PermissionSelect } from "./PermissionSelect"
 
 const MAX_SPACE_NAME = 60
 
@@ -80,16 +82,20 @@ function SpaceForm({
   const [icon, setIcon] = useState<SpaceIcon>(
     space ? spaceIconKey(space) : "building",
   )
-  // Admins are always ticked and can't be toggled, so only what the admin
-  // changes in the list is sent.
+  // Each member's permission. Admins are always ticked, can edit, and can't be
+  // changed, so only what the admin changes in the list is sent.
   const [initial] = useState(
     () =>
-      new Set([
-        ...(space?.memberIds ?? []),
-        ...users.filter((user) => user.role === "admin").map((u) => u.id),
+      new Map<string, SpacePermission>([
+        ...(space?.members ?? []).map(
+          (member) => [member.userId, member.permission] as const,
+        ),
+        ...users
+          .filter((user) => user.role === "admin")
+          .map((user) => [user.id, "edit"] as const),
       ]),
   )
-  const [memberIds, setMemberIds] = useState(initial)
+  const [members, setMembers] = useState(initial)
   const [query, setQuery] = useState("")
 
   const save = useMutation({
@@ -103,8 +109,10 @@ function SpaceForm({
               ? null
               : name.trim(),
           icon,
-          add: [...memberIds].filter((id) => !initial.has(id)),
-          remove: [...initial].filter((id) => !memberIds.has(id)),
+          set: [...members]
+            .filter(([id, permission]) => initial.get(id) !== permission)
+            .map(([userId, permission]) => ({ userId, permission })),
+          remove: [...initial.keys()].filter((id) => !members.has(id)),
         },
       }),
     onSuccess: onDone,
@@ -122,10 +130,11 @@ function SpaceForm({
     e.preventDefault()
     if (name.trim()) save.mutate()
   }
-  const toggle = (userId: string, checked: boolean) =>
-    setMemberIds((ids) => {
-      const next = new Set(ids)
-      if (checked) next.add(userId)
+  /** Null takes them out of the space. */
+  const setMember = (userId: string, permission: SpacePermission | null) =>
+    setMembers((current) => {
+      const next = new Map(current)
+      if (permission) next.set(userId, permission)
       else next.delete(userId)
       return next
     })
@@ -197,7 +206,7 @@ function SpaceForm({
           <span>
             {m.settings_spaces_members()}
             <span className="ml-1.5 text-muted-foreground/60 tabular-nums">
-              {memberIds.size}
+              {members.size}
             </span>
           </span>
           <span className="font-normal text-muted-foreground/60">
@@ -220,20 +229,29 @@ function SpaceForm({
         <ul className="-mx-1 max-h-60 overflow-y-auto">
           {shown.map((user) => {
             const admin = user.role === "admin"
+            const permission = members.get(user.id)
             return (
-              <li key={user.id}>
+              <li
+                key={user.id}
+                className={cn(
+                  "flex items-center gap-2 rounded-md px-1",
+                  !admin && "hover:bg-accent",
+                )}
+              >
                 <label
                   className={cn(
-                    "flex items-center gap-3 rounded-md px-1 py-1.5",
-                    admin ? "cursor-default" : "cursor-pointer hover:bg-accent",
+                    "flex min-w-0 flex-1 items-center gap-3 py-1.5",
+                    admin ? "cursor-default" : "cursor-pointer",
                   )}
                 >
                   <input
                     type="checkbox"
                     className="size-3.5 accent-iris"
-                    checked={memberIds.has(user.id)}
+                    checked={permission !== undefined}
                     disabled={admin}
-                    onChange={(e) => toggle(user.id, e.target.checked)}
+                    onChange={(e) =>
+                      setMember(user.id, e.target.checked ? "edit" : null)
+                    }
                   />
                   <UserAvatar
                     initials={userInitials(user)}
@@ -254,6 +272,15 @@ function SpaceForm({
                     </span>
                   )}
                 </label>
+                {!admin && permission && (
+                  <PermissionSelect
+                    label={m.settings_spaces_permission_for({
+                      name: userDisplayName(user),
+                    })}
+                    value={permission}
+                    onChange={(next) => setMember(user.id, next)}
+                  />
+                )}
               </li>
             )
           })}

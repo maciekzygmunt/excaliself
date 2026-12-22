@@ -1,6 +1,7 @@
 import { and, eq, gt, isNull } from "drizzle-orm"
 import { db } from "@/db"
 import { invites } from "@/db/schema"
+import type { InviteGrant } from "./invite-spaces"
 
 export const usableInvite = (token: string) =>
   and(
@@ -18,19 +19,26 @@ export async function claimInvite(token: string) {
     .update(invites)
     .set({ usedAt: new Date() })
     .where(usableInvite(token))
-    .returning({ id: invites.id, spaceIds: invites.spaceIds })
+    .returning({
+      id: invites.id,
+      spaceIds: invites.spaceIds,
+      permission: invites.permission,
+    })
   return invite
 }
 
 /**
- * Records who used a claimed invite. Returns the spaces it names, or null for
- * Team. An invite deleted since the claim gives no spaces.
+ * Records who used a claimed invite, and returns what it gives them. An
+ * invite deleted since the claim gives no spaces.
  */
-export async function completeInvite(token: string, userId: string) {
+export async function completeInvite(
+  token: string,
+  userId: string,
+): Promise<InviteGrant> {
   const [invite] = await db
     .update(invites)
     .set({ usedBy: userId })
     .where(eq(invites.token, token))
-    .returning({ spaceIds: invites.spaceIds })
-  return invite ? invite.spaceIds : []
+    .returning({ spaceIds: invites.spaceIds, permission: invites.permission })
+  return invite ?? { spaceIds: [], permission: "edit" }
 }

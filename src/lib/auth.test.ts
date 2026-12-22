@@ -18,7 +18,9 @@ vi.mock("better-auth/adapters/drizzle", () => ({
 const drizzleDeletes = vi.hoisted(() => [] as unknown[])
 const drizzleInserts = vi.hoisted(() => [] as unknown[])
 // The invite rows an update returns: one when a token is claimed, else none.
-const invite = vi.hoisted(() => ({ rows: [] as { spaceIds: null }[] }))
+const invite = vi.hoisted(() => ({
+  rows: [] as { spaceIds: null; permission: "edit" }[],
+}))
 vi.mock("@/db", () => ({
   db: {
     update: () => ({
@@ -107,7 +109,9 @@ test("a new member joins Team", async () => {
     body: { email: "new@example.com", password: "password-123", name: "New" },
   })
 
-  expect(drizzleInserts).toEqual([{ spaceId: "team", userId: user.id }])
+  expect(drizzleInserts).toEqual([
+    { spaceId: "team", userId: user.id, permission: "edit" },
+  ])
 })
 
 test("a session deleted from the db is refused at once", async () => {
@@ -189,7 +193,7 @@ async function seat(roomId: string, owner: Device) {
     displayName: "Dave",
     image: null,
     canEdit: true,
-    spaces: new Set(["team"]),
+    spaces: new Map([["team", "edit"]] as const),
   })
   // Draws one element named after the socket.
   const edit = JSON.stringify({
@@ -478,9 +482,11 @@ test("only a live invite lets SSO past the domain rule", async () => {
 
   expect(await signInWithInvite("x@other.test")).toContain("signup_not_allowed")
 
-  invite.rows = [{ spaceIds: null }]
+  invite.rows = [{ spaceIds: null, permission: "edit" }]
   drizzleInserts.length = 0
   expect(await signInWithInvite("y@other.test")).toBe("/")
   const user = store.user.find((row) => row.email === "y@other.test")
-  expect(drizzleInserts).toEqual([{ spaceId: "team", userId: user?.id }])
+  expect(drizzleInserts).toEqual([
+    { spaceId: "team", userId: user?.id, permission: "edit" },
+  ])
 })

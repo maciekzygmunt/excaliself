@@ -5,7 +5,7 @@
 import { and, eq, inArray, isNotNull, not } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawings, folders } from "@/db/schema"
-import { accessibleTo } from "@/features/spaces/access"
+import { editableBy } from "@/features/spaces/access"
 
 /**
  * Hard-deletes one trash unit: every row swept into it (matched by
@@ -38,7 +38,7 @@ export async function destroyTrashUnit(
       .from(folders)
       .where(
         and(
-          accessibleTo(folders, userId),
+          editableBy(folders, userId),
           eq(folders.trashRootId, unitId),
           isNotNull(folders.deletedAt),
         ),
@@ -53,7 +53,7 @@ export async function destroyTrashUnit(
       .delete(drawings)
       .where(
         and(
-          accessibleTo(drawings, userId),
+          editableBy(drawings, userId),
           eq(drawings.trashRootId, unitId),
           isNotNull(drawings.deletedAt),
         ),
@@ -84,7 +84,7 @@ export async function destroyTrashUnit(
       .delete(folders)
       .where(
         and(
-          accessibleTo(folders, userId),
+          editableBy(folders, userId),
           eq(folders.trashRootId, unitId),
           isNotNull(folders.deletedAt),
         ),

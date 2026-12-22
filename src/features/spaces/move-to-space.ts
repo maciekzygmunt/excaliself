@@ -14,7 +14,7 @@ import {
 } from "@/db/schema"
 import { collectFolderSubtreeIds } from "@/features/folders/subtree"
 import { lockFolderTree, type Tx } from "@/features/folders/tree-lock"
-import { accessibleTo, requireSpaceMember } from "./access"
+import { editableBy, requireSpaceEditor } from "./access"
 
 export type MoveItem = { type: "drawing" | "folder"; id: string }
 
@@ -49,7 +49,7 @@ export async function moveToSpace(
         .where(
           and(
             eq(folders.id, targetFolderId),
-            accessibleTo(folders, userId),
+            editableBy(folders, userId),
             eq(folders.space, space),
             isNull(folders.deletedAt),
           ),
@@ -163,7 +163,7 @@ async function requireTargetSpace(
 ) {
   if (space === PRIVATE_SPACE || space === sourceSpace)
     throw new Error("Space not found")
-  await requireSpaceMember(tx, userId, space)
+  await requireSpaceEditor(tx, userId, space)
 }
 
 // Rows the caller can see that are still in `sourceSpace`: for Private, only
@@ -172,7 +172,7 @@ const inSource = (
   table: typeof drawings | typeof folders,
   userId: string,
   sourceSpace: string,
-) => and(accessibleTo(table, userId), eq(table.space, sourceSpace))
+) => and(editableBy(table, userId), eq(table.space, sourceSpace))
 
 // `members` links go and leave a redirect; `anyone` links stay.
 async function dropMembersLinks(tx: Tx, drawingIds: string[]) {

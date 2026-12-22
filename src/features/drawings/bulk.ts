@@ -8,13 +8,13 @@ import type { Db } from "@/db"
 import { drawings, stars } from "@/db/schema"
 import { assertFolderTarget } from "@/features/folders/ownership"
 import { lockFolderTree } from "@/features/folders/tree-lock"
-import { accessibleTo } from "@/features/spaces/access"
+import { editableBy, visibleTo } from "@/features/spaces/access"
 
-// Live drawings the caller can act on, among `ids`.
-const actionable = (userId: string, ids: string[]) =>
+// Live drawings the caller can change, among `ids`.
+const editable = (userId: string, ids: string[]) =>
   and(
     inArray(drawings.id, ids),
-    accessibleTo(drawings, userId),
+    editableBy(drawings, userId),
     isNull(drawings.deletedAt),
   )
 
@@ -22,7 +22,10 @@ function assertAll(found: unknown[], ids: string[]) {
   if (found.length !== new Set(ids).size) throw new Error("Drawing not found")
 }
 
-/** Stars or unstars drawings for the caller. Like one star, not an edit. */
+/**
+ * Stars or unstars drawings for the caller. Like one star, not an edit, so
+ * seeing them is enough.
+ */
 export async function starDrawings(
   db: Db,
   userId: string,
@@ -33,7 +36,13 @@ export async function starDrawings(
     const found = await tx
       .select({ id: drawings.id })
       .from(drawings)
-      .where(actionable(userId, ids))
+      .where(
+        and(
+          inArray(drawings.id, ids),
+          visibleTo(drawings, userId),
+          isNull(drawings.deletedAt),
+        ),
+      )
     assertAll(found, ids)
     if (starred) {
       await tx
@@ -68,7 +77,7 @@ export async function moveDrawingsToFolder(
       .set({ folderId, updatedAt: new Date() })
       .where(
         and(
-          actionable(userId, ids),
+          editable(userId, ids),
           targetSpace === undefined
             ? undefined
             : eq(drawings.space, targetSpace),
@@ -97,7 +106,7 @@ export async function trashDrawings(
         trashRootId: sql`${drawings.id}`,
         deletedBy: userId,
       })
-      .where(actionable(userId, ids))
+      .where(editable(userId, ids))
       .returning({ id: drawings.id })
     assertAll(trashed, ids)
   })

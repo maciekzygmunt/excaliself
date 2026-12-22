@@ -38,16 +38,16 @@ const { saveSpace } = await import("./admin-server")
 const membersOf = async (spaceId: string) =>
   (
     await db
-      .select({ userId: spaceMembers.userId })
+      .select()
       .from(spaceMembers)
       .where(eq(spaceMembers.spaceId, spaceId))
   )
-    .map((row) => row.userId)
+    .map((row) => `${row.userId}: ${row.permission}`)
     .sort()
 
-test("a save changes only the members ticked or unticked, and never an admin's row", async () => {
+test("a save changes only the members the admin touched, and never an admin's row", async () => {
   await db.insert(users).values(
-    ["bea", "cy", "dan"].map((id) => ({
+    ["bea", "cy", "dan", "eve"].map((id) => ({
       id,
       email: `${id}@example.com`,
       name: id,
@@ -58,6 +58,7 @@ test("a save changes only the members ticked or unticked, and never an admin's r
   await db.insert(spaceMembers).values([
     { spaceId: "acme", userId: "cy" },
     { spaceId: "acme", userId: "dan" },
+    { spaceId: "acme", userId: "eve" },
   ])
 
   await saveSpace({
@@ -65,14 +66,23 @@ test("a save changes only the members ticked or unticked, and never an admin's r
       id: "acme",
       name: "Acme",
       icon: "rocket",
-      add: ["bea", demoAdmin.id],
+      set: [
+        { userId: "bea", permission: "edit" },
+        { userId: "eve", permission: "view" },
+        { userId: demoAdmin.id, permission: "view" },
+      ],
       remove: ["dan"],
     },
   })
 
-  expect(await membersOf("acme")).toEqual(["bea", "cy"])
+  expect(await membersOf("acme")).toEqual([
+    "bea: edit",
+    "cy: edit",
+    "eve: view",
+  ])
   expect(rejoinUser.mock.calls.map(([, userId]) => userId).sort()).toEqual([
     "bea",
     "dan",
+    "eve",
   ])
 })

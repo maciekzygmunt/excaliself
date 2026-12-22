@@ -4,7 +4,7 @@ import { m } from "@/paraglide/messages"
 import type { SharedSpace } from "./shared-spaces"
 
 /** An unrenamed Team shows "Team" in the member's language. */
-export const sharedSpaceName = (space: SharedSpace) =>
+export const sharedSpaceName = (space: Pick<SharedSpace, "name">) =>
   space.name ?? m.spaces_team()
 
 /** A shared space's name from the cached current user, for toasts. */

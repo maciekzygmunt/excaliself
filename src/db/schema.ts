@@ -15,7 +15,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core"
-import type { SpaceIcon } from "@/features/spaces/space-ids"
+import type { SpaceIcon, SpacePermission } from "@/features/spaces/space-ids"
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -98,6 +98,11 @@ export const invites = pgTable("invites", {
   expiresAt: timestamp("expiresAt").notNull(),
   // The shared spaces the invitee joins. Null: Team, like any new member.
   spaceIds: jsonb("spaceIds").$type<string[]>(),
+  // What the invitee may do in the space they join.
+  permission: text("permission")
+    .$type<SpacePermission>()
+    .notNull()
+    .default("edit"),
   createdAt: timestamp("createdAt")
     .notNull()
     .$defaultFn(() => new Date()),
@@ -190,6 +195,7 @@ export const passwordResets = pgTable(
 export {
   PRIVATE_SPACE,
   type Space,
+  type SpacePermission,
   TEAM_SPACE,
 } from "@/features/spaces/space-ids"
 
@@ -214,7 +220,8 @@ export const spaces = pgTable(
   }),
 )
 
-// A row means "this member sees and edits everything in this space".
+// A row means "this member sees everything in this space", and edits it too
+// unless `permission` is "view".
 export const spaceMembers = pgTable(
   "space_members",
   {
@@ -224,6 +231,10 @@ export const spaceMembers = pgTable(
     userId: text("userId")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    permission: text("permission")
+      .$type<SpacePermission>()
+      .notNull()
+      .default("edit"),
   },
   (table) => ({
     pk: primaryKey({ columns: [table.spaceId, table.userId] }),

@@ -32,6 +32,7 @@ const invites = ["aaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbb"].map(
     usedBy: null,
     usedAt: null,
     spaceIds: index === 1 ? ["acme"] : null,
+    permission: index === 1 ? ("view" as const) : ("edit" as const),
     expiresAt: new Date("2099-01-01"),
     createdAt: new Date("2026-01-01"),
   }),
@@ -54,8 +55,8 @@ function renderSection() {
   const queryClient = new QueryClient()
   queryClient.setQueryData(pendingInvitesQueryOptions().queryKey, invites)
   queryClient.setQueryData(adminSpacesQueryOptions().queryKey, [
-    { id: "team", name: null, icon: null, memberIds: [], itemCount: 0 },
-    { id: "acme", name: "Acme", icon: null, memberIds: [], itemCount: 0 },
+    { id: "team", name: null, icon: null, members: [], itemCount: 0 },
+    { id: "acme", name: "Acme", icon: null, members: [], itemCount: 0 },
   ])
   render(
     <QueryClientProvider client={queryClient}>
@@ -134,8 +135,10 @@ test("copy is labeled as the resend affordance", () => {
   expect(screen.queryByRole("button", { name: /resend/i })).toBeNull()
 })
 
-test("an invite that names a space says which one the new member joins", () => {
+test("an invite that names a space says which one the new member joins, and if they can only view", () => {
   renderSection()
-  expect(within(row(invites[0].token)).queryByText(/Joins/)).toBeNull()
-  expect(within(row(invites[1].token)).getByText(/Joins Acme/)).toBeDefined()
+  expect(within(row(invites[0].token)).queryByText(/Joins|Can view/)).toBeNull()
+  expect(
+    within(row(invites[1].token)).getByText(/Joins Acme · Can view/),
+  ).toBeDefined()
 })

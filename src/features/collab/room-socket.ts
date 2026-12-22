@@ -45,6 +45,9 @@ export const lastPathSegment = (request: Request) =>
 /** Per socket; dies with its peer. */
 const budgets = new WeakMap<object, InboundBudget>()
 
+/** Per socket: the access check after it is seated. Its frames wait for it. */
+const rechecks = new WeakMap<object, Promise<RoomJoin>>()
+
 function roomContextOf(peer: { context: Record<string, unknown> }) {
   const { roomId, identity } = peer.context as Partial<{
     roomId: string
@@ -110,7 +113,9 @@ export const defineRoomSocket = (
         context.identity,
         env.LIVE_DRAWING_SEATS,
       )
-      const recheck = await resolve(peer.request)
+      const rechecking = resolve(peer.request)
+      rechecks.set(peer, rechecking)
+      const recheck = await rechecking
       if (recheck.status !== "ok" || recheck.roomId !== context.roomId) {
         await leaveRoom(rooms, context.roomId, peer)
         return peer.close(LINK_DEAD_CLOSE_CODE, LINK_DEAD_CLOSE_REASON)
@@ -121,7 +126,10 @@ export const defineRoomSocket = (
       if (
         canEdit !== context.identity.canEdit ||
         spaces.size !== context.identity.spaces.size ||
-        [...spaces].some((space) => !context.identity.spaces.has(space))
+        [...spaces].some(
+          ([space, permission]) =>
+            context.identity.spaces.get(space) !== permission,
+        )
       ) {
         await leaveRoom(rooms, context.roomId, peer)
         return peer.close(1000, "Rejoin")
@@ -151,6 +159,8 @@ export const defineRoomSocket = (
       budgets.set(peer, budget)
       if (!budget.spend(Buffer.byteLength(text), now)) return
 
+      // A seat with stale edit rights is gone by then, and its frames with it.
+      await rechecks.get(peer)
       const outcome = await receiveFromPeer(rooms, context.roomId, peer, text)
       // Seat swept while the socket stayed open: close so the client rejoins.
       if (outcome === "evicted") peer.close(1000, "Rejoin")

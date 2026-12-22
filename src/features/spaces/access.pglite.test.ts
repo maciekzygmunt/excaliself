@@ -30,17 +30,27 @@ const sees = async (userId: string) =>
 
 test("an admin is in every shared space, with no member row", async () => {
   expect(await memberSpaces(db, demoAdmin.id)).toEqual(
-    new Set(["team", "acme"]),
+    new Map([
+      ["team", "edit"],
+      ["acme", "edit"],
+    ]),
   )
   expect(await sees(demoAdmin.id)).toBe(true)
 }, 30_000)
 
 test("a member is only in their spaces until they become admin", async () => {
-  expect(await memberSpaces(db, member.id)).toEqual(new Set(["team"]))
+  expect(await memberSpaces(db, member.id)).toEqual(
+    new Map([["team", "edit"]] as const),
+  )
   expect(await sees(member.id)).toBe(false)
 
   await db.update(users).set({ role: "admin" }).where(eq(users.id, member.id))
 
-  expect(await memberSpaces(db, member.id)).toEqual(new Set(["team", "acme"]))
+  expect(await memberSpaces(db, member.id)).toEqual(
+    new Map([
+      ["team", "edit"],
+      ["acme", "edit"],
+    ]),
+  )
   expect(await sees(member.id)).toBe(true)
 }, 30_000)

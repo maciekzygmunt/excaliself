@@ -19,6 +19,11 @@ A new member joins [Team](/docs/team-space/). If the instance has other shared
 spaces, pick one next to **Generate link**: the new member then joins only that
 space, and not Team. Use this for a client who must not see Team drawings.
 
+Next to it, pick **Can edit** or **Can view** for that space. **Can view** suits
+people who should only look, such as students. You can change it later in
+**Settings**, then **Spaces**. See
+[Edit or view](/docs/team-space/#edit-or-view).
+
 ## Roles
 
 A member is either an admin or a member. Change the role in **Settings**, then

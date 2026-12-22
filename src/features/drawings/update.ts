@@ -6,7 +6,7 @@ import type { Db } from "@/db"
 import { drawings } from "@/db/schema"
 import { assertFolderTarget } from "@/features/folders/ownership"
 import { lockFolderTree } from "@/features/folders/tree-lock"
-import { accessibleTo } from "@/features/spaces/access"
+import { editableBy } from "@/features/spaces/access"
 
 /** `folderId: null` moves the drawing to the top of its space. */
 export async function updateDrawingFields(
@@ -30,7 +30,7 @@ export async function updateDrawingFields(
       .where(
         and(
           eq(drawings.id, id),
-          accessibleTo(drawings, userId),
+          editableBy(drawings, userId),
           isNull(drawings.deletedAt),
           targetSpace === undefined
             ? undefined

@@ -67,18 +67,16 @@ export const registerWithInvite = createServerFn({ method: "POST" })
         },
       })
     // A space invite's member joins only its spaces, never Team.
-    const { spaceIds } = invite
-    const result = await (spaceIds
-      ? inviteSpaces.run(spaceIds, signUp)
-      : signUp()
-    ).catch(async (error: unknown) => {
-      // No account was made (e.g. the email is taken): free the invite.
-      await db
-        .update(invites)
-        .set({ usedAt: null })
-        .where(eq(invites.id, invite.id))
-      throw translateAuthError(error, m.auth_invite_failed())
-    })
+    const result = await inviteSpaces
+      .run(invite, signUp)
+      .catch(async (error: unknown) => {
+        // No account was made (e.g. the email is taken): free the invite.
+        await db
+          .update(invites)
+          .set({ usedAt: null })
+          .where(eq(invites.id, invite.id))
+        throw translateAuthError(error, m.auth_invite_failed())
+      })
 
     if (!result.user || !result.token) {
       throw new Error(m.auth_invite_failed())
@@ -93,10 +91,13 @@ export const registerWithInvite = createServerFn({ method: "POST" })
 export const createInvite = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(
-    z.object({ spaceIds: z.array(z.string()).min(1).nullable() }).optional(),
+    z.object({
+      spaceIds: z.array(z.string()).min(1).nullable(),
+      permission: z.enum(["edit", "view"]),
+    }),
   )
   .handler(async ({ data, context }) => {
-    const spaceIds = data?.spaceIds ?? null
+    const { spaceIds, permission } = data
     if (spaceIds) {
       const found = await db
         .select({ id: spaces.id })
@@ -115,6 +116,7 @@ export const createInvite = createServerFn({ method: "POST" })
       invitedBy: context.session.user.id,
       expiresAt,
       spaceIds,
+      permission,
       createdAt: new Date(),
     })
 

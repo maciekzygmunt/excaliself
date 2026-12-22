@@ -14,22 +14,24 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { pendingInvitesQueryOptions } from "@/features/invites/queries"
 import { createInvite, deleteInvite } from "@/features/invites/server"
 import { adminSpacesQueryOptions } from "@/features/spaces/admin-queries"
-import { TEAM_SPACE } from "@/features/spaces/space-ids"
+import { type SpacePermission, TEAM_SPACE } from "@/features/spaces/space-ids"
 import { useCopy } from "@/hooks/use-copy"
 import { useDelayedVisible } from "@/hooks/use-delayed-visible"
 import { m } from "@/paraglide/messages"
 import { getLocale } from "@/paraglide/runtime"
+import { PermissionSelect } from "./PermissionSelect"
 
 // Anonymous single-use links with a fixed 7-day expiry that always create a
 // Member (issue #64). Each names the space the new member joins: Team by
-// default, or another shared space, such as a client's. Copy doubles as
-// resend — a pending link can be handed out again as long as it's unused.
+// default, or another shared space, such as a client's, and whether they can
+// edit there or only view. Copy doubles as resend — a pending link can be handed out again as long as it's unused.
 export function InvitesSection() {
   const queryClient = useQueryClient()
   const invitesKey = pendingInvitesQueryOptions().queryKey
   const { data: invites, isPending } = useQuery(pendingInvitesQueryOptions())
   const { data: spaces = [] } = useQuery(adminSpacesQueryOptions())
   const [joins, setJoins] = useState(TEAM_SPACE)
+  const [permission, setPermission] = useState<SpacePermission>("edit")
   const spaceLabels = Object.fromEntries(
     spaces.map((space) => [space.id, sharedSpaceName(space)]),
   )
@@ -44,7 +46,10 @@ export function InvitesSection() {
   } = useMutation({
     mutationFn: () =>
       createInvite({
-        data: { spaceIds: joins === TEAM_SPACE ? null : [joins] },
+        data: {
+          spaceIds: joins === TEAM_SPACE ? null : [joins],
+          permission,
+        },
       }),
     onSuccess: (data) => {
       copyInviteLink(data.token)
@@ -98,6 +103,11 @@ export function InvitesSection() {
               </SelectContent>
             </Select>
           )}
+          <PermissionSelect
+            label={m.settings_invites_permission()}
+            value={permission}
+            onChange={setPermission}
+          />
           <Button
             variant="outline"
             size="sm"
@@ -145,6 +155,8 @@ export function InvitesSection() {
                       .filter(Boolean)
                       .join(", "),
                   })}`}
+                {invite.permission === "view" &&
+                  ` · ${m.spaces_permission_view()}`}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1">

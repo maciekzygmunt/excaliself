@@ -87,11 +87,11 @@ const drawingCount = async () =>
 
 test("list_spaces shows Private and every shared space the caller is in, empty ones too", async () => {
   expect((await tool("list_spaces", {})).spaces).toEqual([
-    { id: "private", name: "Private", shared: false },
-    { id: "team", name: "Team", shared: true },
-    { id: "design", name: "Design", shared: true },
-    { id: "shared-1", name: "Shared", shared: true },
-    { id: "shared-2", name: "Shared", shared: true },
+    { id: "private", name: "Private", shared: false, permission: "edit" },
+    { id: "team", name: "Team", shared: true, permission: "edit" },
+    { id: "design", name: "Design", shared: true, permission: "edit" },
+    { id: "shared-1", name: "Shared", shared: true, permission: "edit" },
+    { id: "shared-2", name: "Shared", shared: true, permission: "edit" },
   ])
   // An admin is in every shared space without a member row.
   const admin = await tool("list_spaces", {}, demoAdmin)

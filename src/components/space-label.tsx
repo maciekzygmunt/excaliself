@@ -22,9 +22,25 @@ export function useSharedSpaces(): SharedSpace[] {
 
 export { sharedSpaceName }
 
-/** Where a row in `source` can move: any shared space but its own, never Private. */
+const canEditIn = (spaces: SharedSpace[], space: Space) =>
+  spaces.find((shared) => shared.id === space)?.permission !== "view"
+
+/** Whether the member can change what is in a space, not only view it. */
+export function useCanEditSpace(): (space: Space) => boolean {
+  const spaces = useSharedSpaces()
+  return useCallback((space: Space) => canEditIn(spaces, space), [spaces])
+}
+
+/**
+ * Where a row in `source` can move: any shared space the member can edit in
+ * but its own, never Private. Nowhere from a space they can only view.
+ */
 export const moveTargets = (spaces: SharedSpace[], source: Space) =>
-  spaces.filter((space) => space.id !== source)
+  canEditIn(spaces, source)
+    ? spaces.filter(
+        (space) => space.id !== source && space.permission === "edit",
+      )
+    : []
 
 /**
  * The menu label for a move out of `source`: the space's name when there is

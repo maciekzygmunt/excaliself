@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { File } from "lucide-react"
 import { LiveCountChip } from "@/components/live-badge"
-import { useMoveLabel } from "@/components/space-label"
+import { useCanEditSpace, useMoveLabel } from "@/components/space-label"
 import { Input } from "@/components/ui/input"
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
 import { useLiveDrawing } from "@/features/collab/queries"
@@ -49,6 +49,7 @@ export function DrawingItem({ drawing }: DrawingItemProps) {
   const live = useLiveDrawing(drawing.id)
   const { requestMoveToSpace, flushCanvas } = useMoveToSpaceDialog()
   const moveLabel = useMoveLabel(drawing.space)
+  const canEdit = useCanEditSpace()(drawing.space)
 
   const handleTrash = () => {
     // Instant, no confirm — the mutation shows the undo toast itself
@@ -82,7 +83,7 @@ export function DrawingItem({ drawing }: DrawingItemProps) {
   return (
     <SidebarMenuItem
       className={cn("group/tree-row", isDragging && "opacity-50")}
-      draggable
+      draggable={canEdit}
       onDragStart={onDragStart({
         type: "drawing",
         id: drawing.id,
@@ -120,15 +121,18 @@ export function DrawingItem({ drawing }: DrawingItemProps) {
             data: { id: drawing.id, starred: !drawing.starred },
           })
         }
-        onStartRename={() => rename.start(drawing.name)}
+        onStartRename={canEdit ? () => rename.start(drawing.name) : undefined}
         menuFinalFocus={rename.menuFinalFocus}
-        onTrash={handleTrash}
-        onDuplicate={() =>
-          duplicateMutation.mutate({
-            id: drawing.id,
-            // Only the open drawing has unsaved edits to carry over
-            beforeDuplicate: isActive ? flushCanvas : undefined,
-          })
+        onTrash={canEdit ? handleTrash : undefined}
+        onDuplicate={
+          canEdit
+            ? () =>
+                duplicateMutation.mutate({
+                  id: drawing.id,
+                  // Only the open drawing has unsaved edits to carry over
+                  beforeDuplicate: isActive ? flushCanvas : undefined,
+                })
+            : undefined
         }
         onExport={() => exportDrawing(drawing)}
         moveToSpace={

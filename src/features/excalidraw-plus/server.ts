@@ -10,7 +10,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { drawings } from "@/db/schema"
 import { env } from "@/env"
-import { accessibleTo } from "@/features/spaces/access"
+import { visibleTo } from "@/features/spaces/access"
 import { authMiddleware } from "@/middleware/auth"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import { m } from "@/paraglide/messages"
@@ -63,7 +63,7 @@ export const scanExcalidrawPlus = createServerFn({ method: "POST" })
           .where(
             and(
               inArray(drawings.excalidrawPlusId, [...scenes.keys()]),
-              accessibleTo(drawings, userId),
+              visibleTo(drawings, userId),
             ),
           )
         for (const row of rows) if (row.id) imported.add(row.id)

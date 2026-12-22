@@ -4,7 +4,8 @@ import { eq } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawings } from "@/db/schema"
 import {
-  canAccess,
+  canEdit,
+  canSee,
   isSharedSpace,
   memberSpaces,
 } from "@/features/spaces/access"
@@ -35,10 +36,10 @@ export async function resolveRoomForDrawing(
     })
     .from(drawings)
     .where(eq(drawings.id, drawingId))
-  const spaces = await memberSpaces(db, user.id)
+  const member = { id: user.id, spaces: await memberSpaces(db, user.id) }
   if (
     !drawing ||
-    !canAccess(drawing, { id: user.id, spaces }) ||
+    !canSee(drawing, member) ||
     !isSharedSpace(drawing.space) ||
     drawing.deletedAt !== null
   )
@@ -53,8 +54,8 @@ export async function resolveRoomForDrawing(
       sessionId: session.session.id,
       displayName: memberDisplayName(user),
       image: user.image ?? null,
-      canEdit: true,
-      spaces,
+      canEdit: canEdit(drawing, member),
+      spaces: member.spaces,
     },
   }
 }

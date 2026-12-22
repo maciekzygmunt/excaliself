@@ -247,7 +247,9 @@ test("while browsing Team, the dialog says so and creates in Team", async () => 
     role: "user",
     image: null,
     hasPassword: true,
-    sharedSpaces: [{ id: "team", name: null, icon: null }],
+    sharedSpaces: [
+      { id: "team", name: null, icon: null, permission: "edit" as const },
+    ],
     inTeam: true,
   })
   routerSearch.current = { space: "team" }

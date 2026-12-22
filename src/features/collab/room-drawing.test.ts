@@ -26,11 +26,11 @@ const teamDrawing: Row = {
 }
 
 /** Answers the id lookup with `row`, or with nothing, then the member's spaces. */
-const dbWith = (row: Row | null, spaces = ["team"]) => {
+const dbWith = (row: Row | null, spaces = ["team"], permission = "edit") => {
   const where = vi
     .fn()
     .mockResolvedValueOnce(row ? [row] : [])
-    .mockResolvedValueOnce(spaces.map((id) => ({ id })))
+    .mockResolvedValueOnce(spaces.map((id) => ({ id, permission })))
   const db = {
     select: () => ({ from: () => ({ where }) }),
   } as unknown as Parameters<typeof resolveRoomForDrawing>[0]
@@ -58,9 +58,17 @@ test("a member joins a Team drawing's room under their session name", async () =
       displayName: "Ada Lovelace",
       image: "https://idp.example/ada.png",
       canEdit: true,
-      spaces: new Set(["team"]),
+      spaces: new Map([["team", "edit"]] as const),
     },
   })
+})
+
+test("a view-only member joins read-only", async () => {
+  const { db } = dbWith(teamDrawing, ["team"], "view")
+
+  expect(
+    await resolveRoomForDrawing(db, "drawing-1", new Headers()),
+  ).toMatchObject({ status: "ok", identity: { canEdit: false } })
 })
 
 test("a shared drawing in a space the member is not in is refused", async () => {

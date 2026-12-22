@@ -19,7 +19,7 @@ import {
   type SceneContent,
 } from "@/features/drawings/scene-import"
 import { lockFolderTree, type Tx } from "@/features/folders/tree-lock"
-import { accessibleTo, isTeamMember } from "@/features/spaces/access"
+import { editableBy, isTeamMember, visibleTo } from "@/features/spaces/access"
 import { m } from "@/paraglide/messages"
 import { PRIVATE_COLLECTION } from "./api"
 
@@ -80,7 +80,7 @@ export async function importScene(
       .where(
         and(
           eq(drawings.excalidrawPlusId, scene.id),
-          accessibleTo(drawings, userId),
+          visibleTo(drawings, userId),
         ),
       )
       .limit(1)
@@ -122,7 +122,7 @@ async function collectionFolder(
       and(
         eq(folders.excalidrawPlusId, collection.id),
         eq(folders.space, space),
-        accessibleTo(folders, userId),
+        editableBy(folders, userId),
         isNull(folders.deletedAt),
       ),
     )

@@ -8,7 +8,7 @@ import { folders, PRIVATE_SPACE } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { endTrashedRooms } from "@/features/collab/room-registry"
 import { MAX_NAME_LENGTH } from "@/features/drawings/list-columns"
-import { accessibleTo } from "@/features/spaces/access"
+import { editableBy } from "@/features/spaces/access"
 import { restoreFolderUnit } from "@/features/trash/restore"
 import { trashFolderUnit } from "@/features/trash/trash"
 import { authMiddleware } from "@/middleware/auth"
@@ -74,7 +74,7 @@ export const updateFolder = createServerFn({ method: "POST" })
         .where(
           and(
             eq(folders.id, data.id),
-            accessibleTo(folders, userId),
+            editableBy(folders, userId),
             isNull(folders.deletedAt),
             targetSpace === undefined
               ? undefined

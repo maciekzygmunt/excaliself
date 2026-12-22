@@ -4,7 +4,12 @@ import type { Db } from "@/db"
 import { TEAM_SPACE } from "@/db/schema"
 import { resolveShareAccess } from "@/features/shares/access"
 import { resolveShareForRoom } from "@/features/shares/store"
-import { canAccess, memberSpaces } from "@/features/spaces/access"
+import {
+  canEdit,
+  canSee,
+  type MemberSpaces,
+  memberSpaces,
+} from "@/features/spaces/access"
 import { auth } from "@/lib/auth"
 import { memberDisplayName } from "./identity"
 import type { ParticipantIdentity } from "./room-session"
@@ -25,10 +30,12 @@ export async function resolveRoomForToken(
   ])
   if (!share) return { status: "refused" }
   const user = session?.user ?? null
-  const spaces = user ? await memberSpaces(db, user.id) : new Set<string>()
+  const spaces: MemberSpaces = user
+    ? await memberSpaces(db, user.id)
+    : new Map()
   // Private owners join through the token even when they're outside Team.
-  const hasDirectAccess =
-    user !== null && canAccess(share.drawing, { id: user.id, spaces })
+  const member = user && { id: user.id, spaces }
+  const hasDirectAccess = member !== null && canSee(share.drawing, member)
   const visitor =
     user === null ? "anonymous" : spaces.has(TEAM_SPACE) ? "team" : "other"
   const viewer = hasDirectAccess ? "direct" : visitor
@@ -44,7 +51,11 @@ export async function resolveRoomForToken(
       sessionId: session?.session.id ?? null,
       displayName: user ? memberDisplayName(user) : null,
       image: user?.image ?? null,
-      canEdit: hasDirectAccess || share.permission === "edit",
+      // An edit link lets a view-only member edit this drawing, like anyone
+      // else it admits.
+      canEdit:
+        share.permission === "edit" ||
+        (member !== null && canEdit(share.drawing, member)),
       spaces,
     },
   }

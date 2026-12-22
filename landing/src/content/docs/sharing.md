@@ -33,7 +33,11 @@ people have the drawing open, it applies to them at once.
 Members of a [shared space](/docs/team-space/), such as Team, already have
 access to its drawings. The Share dialog copies a link for them, and it can create a guest link for people outside
 the instance. A guest link needs no account. Use **People with the link** to let
-guests edit or only view. Members can always edit.
+guests edit or only view.
+
+Members who [can edit](/docs/team-space/#edit-or-view) the space can edit on
+either kind of link. Members who can only view the space do not see **Share**.
+A guest link set to **Can edit** lets them edit that drawing.
 
 Stopping or regenerating a guest link sends only the guests away. Members stay
 in the drawing.

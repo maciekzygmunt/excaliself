@@ -1,7 +1,7 @@
 // Live badge payload. A Map scan; the caller reads the member's spaces once.
 
 import {
-  canAccess,
+  canSee,
   isSharedSpace,
   type SpaceMember,
 } from "@/features/spaces/access"
@@ -40,7 +40,7 @@ export function liveFor(
   const drawings: LiveDrawing[] = []
   const inSpaces = new Map<string, Set<string>>()
   for (const [drawingId, room] of registry.rooms) {
-    if (!room.access || !canAccess(room.access, member)) continue
+    if (!room.access || !canSee(room.access, member)) continue
     const { space } = room.access
 
     // Keyed by userId, or by connection id for guests.

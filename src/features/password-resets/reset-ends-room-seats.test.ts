@@ -60,7 +60,7 @@ test("a reset link hangs up the room seats of the sessions it ends", async () =>
     displayName: "Admin",
     image: null,
     canEdit: true,
-    spaces: new Set(["team"]),
+    spaces: new Map([["team", "edit"]] as const),
   })
   await db.insert(sessions).values({
     id: "stolen-session",

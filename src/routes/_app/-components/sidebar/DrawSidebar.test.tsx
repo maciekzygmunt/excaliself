@@ -148,7 +148,9 @@ const user = (teamEnabled: boolean) => ({
   role: "user" as const,
   image: null,
   hasPassword: true,
-  sharedSpaces: teamEnabled ? [{ id: "team", name: null, icon: null }] : [],
+  sharedSpaces: teamEnabled
+    ? [{ id: "team", name: null, icon: null, permission: "edit" as const }]
+    : [],
   inTeam: teamEnabled,
 })
 
@@ -172,7 +174,12 @@ function renderSidebar(teamEnabled: boolean, withAcme = false) {
         ...account,
         sharedSpaces: [
           ...account.sharedSpaces,
-          { id: "acme", name: "Acme", icon: "rocket" as const },
+          {
+            id: "acme",
+            name: "Acme",
+            icon: "rocket" as const,
+            permission: "edit" as const,
+          },
         ],
       }
     : account

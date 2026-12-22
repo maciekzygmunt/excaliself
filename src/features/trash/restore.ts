@@ -7,7 +7,7 @@ import type { Db } from "@/db"
 import { drawings, folders, type Space } from "@/db/schema"
 import { findNearestLiveAncestorId } from "@/features/folders/subtree"
 import { lockFolderTree, type Tx } from "@/features/folders/tree-lock"
-import { accessibleTo } from "@/features/spaces/access"
+import { editableBy } from "@/features/spaces/access"
 
 // Clears every trash mark a row gets when it is trashed as or within a unit.
 const UNTRASHED = { deletedAt: null, trashRootId: null, deletedBy: null }
@@ -31,7 +31,7 @@ async function findLanding(
       space: folders.space,
     })
     .from(folders)
-    .where(accessibleTo(folders, userId))
+    .where(editableBy(folders, userId))
   const candidates = visibleFolders.filter((folder) => folder.space === space)
   return {
     landingId: findNearestLiveAncestorId(candidates, originalId),
@@ -80,7 +80,7 @@ async function restoreDrawingInTx(
     .where(
       and(
         eq(drawings.id, id),
-        accessibleTo(drawings, userId),
+        editableBy(drawings, userId),
         isNotNull(drawings.deletedAt),
       ),
     )
@@ -122,7 +122,7 @@ export async function restoreFolderUnit(
     const restored = await tx
       .update(folders)
       .set(UNTRASHED)
-      .where(and(eq(folders.trashRootId, id), accessibleTo(folders, userId)))
+      .where(and(eq(folders.trashRootId, id), editableBy(folders, userId)))
       .returning({
         id: folders.id,
         parentId: folders.parentId,
@@ -134,7 +134,7 @@ export async function restoreFolderUnit(
     await tx
       .update(drawings)
       .set(UNTRASHED)
-      .where(and(eq(drawings.trashRootId, id), accessibleTo(drawings, userId)))
+      .where(and(eq(drawings.trashRootId, id), editableBy(drawings, userId)))
 
     if (!root.parentId) return { originalParentGone: false }
 

@@ -4,7 +4,7 @@ import { Plus } from "lucide-react"
 import { DrawingGallery } from "@/components/drawing-gallery/DrawingGallery"
 import { TeamEmpty } from "@/components/drawing-gallery/GalleryEmpty"
 import { IllustratedEmptyState } from "@/components/illustrated-empty-state"
-import { useSpaceInfo } from "@/components/space-label"
+import { useCanEditSpace, useSpaceInfo } from "@/components/space-label"
 import { KEYCAP_CLASS } from "@/components/ui/button"
 import { FileDropZone } from "@/features/drawings/file-drop"
 import { useTrashDrawing } from "@/features/drawings/mutations"
@@ -29,10 +29,13 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
   const trashDrawing = useTrashDrawing()
   const { requestMoveToSpace } = useMoveToSpaceDialog()
   const spaceInfo = useSpaceInfo()
+  const canEdit = useCanEditSpace()(space ?? PRIVATE_SPACE)
 
   return (
     <FileDropZone
-      target={{ folderId: null, space: space ?? PRIVATE_SPACE }}
+      target={
+        canEdit ? { folderId: null, space: space ?? PRIVATE_SPACE } : null
+      }
       className="h-full overflow-y-auto"
     >
       <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8">
@@ -79,7 +82,7 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
             space && isSharedSpace(space) ? (
               <TeamEmpty
                 space={spaceInfo(space).label}
-                onCreate={openCreateDrawingDialog}
+                onCreate={canEdit ? openCreateDrawingDialog : null}
               />
             ) : (
               <IllustratedEmptyState

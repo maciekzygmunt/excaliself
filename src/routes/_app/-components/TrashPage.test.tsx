@@ -201,7 +201,9 @@ function renderTrashPage(
     role: "user" as const,
     image: null,
     hasPassword: true,
-    sharedSpaces: teamEnabled ? [{ id: "team", name: null, icon: null }] : [],
+    sharedSpaces: teamEnabled
+      ? [{ id: "team", name: null, icon: null, permission: "edit" as const }]
+      : [],
     inTeam: teamEnabled,
   }
   client.setQueryData(trashQueryOptions().queryKey, items)

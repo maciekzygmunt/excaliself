@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { File, Pencil, Trash2 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { RenameDialog } from "@/components/rename-dialog"
+import { useCanEditSpace } from "@/components/space-label"
 import { useTrashFolder } from "@/features/folders/mutations"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { m } from "@/paraglide/messages"
@@ -35,6 +36,7 @@ export function FolderPaletteContext({ folderId }: FolderPaletteContextProps) {
     select: (folders) => folders.find((f) => f.id === folderId),
   })
 
+  const canEditSpace = useCanEditSpace()
   const { openCreateDrawingDialog } = useCreateDialog()
   const trashFolder = useTrashFolder()
   // Latest-ref so the section memo doesn't rebuild every render just because
@@ -45,7 +47,8 @@ export function FolderPaletteContext({ folderId }: FolderPaletteContextProps) {
   })
 
   const section = useMemo<PaletteContextSection | null>(() => {
-    if (!folder) return null
+    // Every row changes the folder, so a view-only one contributes nothing.
+    if (!folder || !canEditSpace(folder.space)) return null
     return {
       title: m.palette_folder_section(),
       rows: [
@@ -84,7 +87,7 @@ export function FolderPaletteContext({ folderId }: FolderPaletteContextProps) {
         },
       ],
     }
-  }, [folder, openCreateDrawingDialog, navigate])
+  }, [folder, canEditSpace, openCreateDrawingDialog, navigate])
 
   usePaletteContextSection(section)
 

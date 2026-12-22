@@ -16,13 +16,13 @@ import {
   TeamEmpty,
 } from "@/components/drawing-gallery/GalleryEmpty"
 import { IllustratedEmptyState } from "@/components/illustrated-empty-state"
-import { useSpaceInfo } from "@/components/space-label"
+import { useCanEditSpace, useSpaceInfo } from "@/components/space-label"
 import { useTrashDrawing } from "@/features/drawings/mutations"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
 import type { Folder } from "@/features/folders/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { inBrowsedSpace, useBrowsedSpace } from "@/features/spaces/browse"
-import { isSharedSpace } from "@/features/spaces/space-ids"
+import { isSharedSpace, PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { useDocumentTitle } from "@/lib/document-title"
 import { m } from "@/paraglide/messages"
 import { useCreateDialog } from "./CreateDialog"
@@ -47,6 +47,7 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
   const trashDrawing = useTrashDrawing()
   const { requestMoveToSpace } = useMoveToSpaceDialog()
   const spaceInfo = useSpaceInfo()
+  const canEdit = useCanEditSpace()(space ?? PRIVATE_SPACE)
   useDocumentTitle(m.sidebar_all_drawings(), { chrome: true })
 
   const [query, setQuery] = useState("")
@@ -117,14 +118,16 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
                 query={query}
                 scope={liveScope}
                 folders={folders}
-                onCreateInFolder={(folder) =>
-                  openCreateDrawingDialog({ id: folder.id, name: folder.name })
+                onCreateInFolder={
+                  canEdit
+                    ? ({ id, name }) => openCreateDrawingDialog({ id, name })
+                    : null
                 }
               />
             ) : space && isSharedSpace(space) ? (
               <TeamEmpty
                 space={spaceInfo(space).label}
-                onCreate={openCreateDrawingDialog}
+                onCreate={canEdit ? openCreateDrawingDialog : null}
               />
             ) : (
               <IllustratedEmptyState
@@ -150,7 +153,7 @@ function FilteredEmpty({
   query: string
   scope: GalleryScope
   folders: Folder[]
-  onCreateInFolder: (folder: Folder) => void
+  onCreateInFolder: ((folder: Folder) => void) | null
 }) {
   const trimmed = query.trim()
   if (trimmed !== "") {

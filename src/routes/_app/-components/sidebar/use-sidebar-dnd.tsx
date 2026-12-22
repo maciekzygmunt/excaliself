@@ -6,6 +6,7 @@ import {
   useContext,
   useState,
 } from "react"
+import { useCanEditSpace } from "@/components/space-label"
 import { isFileDrag } from "@/features/drawings/file-drop"
 import { useImportDrawingFiles } from "@/features/drawings/import-files"
 import { type Drawing, drawingsQueryOptions } from "@/features/drawings/queries"
@@ -35,6 +36,7 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const { requestMoveToSpace } = useMoveToSpaceDialog()
   const importFiles = useImportDrawingFiles()
+  const canEditSpace = useCanEditSpace()
 
   const moveDrawing = useOptimisticListMutation<
     Drawing,
@@ -57,8 +59,11 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
   })
 
   const isAllowed = useCallback(
-    (item: DragItem, target: DropTarget) => canDrop(item, target, foldersById),
-    [foldersById],
+    (item: DragItem, target: DropTarget) =>
+      canEditSpace(item.space) &&
+      canEditSpace(target.space) &&
+      canDrop(item, target, foldersById),
+    [foldersById, canEditSpace],
   )
 
   const onDragStart = useCallback(
@@ -77,8 +82,9 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
 
   const onDragOver = useCallback(
     (target: DropTarget) => (e: DragEvent) => {
-      // Dropped files become new drawings, so any target takes them.
-      const fileDrop = !dragItem && isFileDrag(e)
+      // Dropped files become new drawings, so any space the member can edit
+      // takes them.
+      const fileDrop = !dragItem && isFileDrag(e) && canEditSpace(target.space)
       if (!fileDrop && (!dragItem || !isAllowed(dragItem, target))) return
       e.preventDefault()
       e.stopPropagation()
@@ -86,7 +92,7 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
       // dragover fires continuously; keep the old object so nothing re-renders.
       setDropTarget((prev) => (sameTarget(prev, target) ? prev : target))
     },
-    [dragItem, isAllowed],
+    [dragItem, isAllowed, canEditSpace],
   )
 
   const onDragLeave = useCallback(() => setDropTarget(null), [])

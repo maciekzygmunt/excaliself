@@ -4,9 +4,10 @@
 import { TEAM_SPACE } from "@/db/schema"
 import {
   type AccessRow,
-  canAccess,
+  canEdit,
+  canSee,
   isSharedSpace,
-  type SpaceMember,
+  type MemberSpaces,
 } from "@/features/spaces/access"
 import {
   SERVER_RESTART_CLOSE_CODE,
@@ -48,10 +49,13 @@ export type ParticipantIdentity = {
   displayName: string | null
   /** The member's `users.image`. Null for guests. */
   image: string | null
-  /** False on a view-only link: the Room drops this seat's scene edits. */
+  /**
+   * False on a view-only link, or for a view-only member of the drawing's
+   * space: the Room drops this seat's scene edits.
+   */
   canEdit: boolean
   /** The member's shared spaces at join time. Empty for guests. */
-  spaces: ReadonlySet<string>
+  spaces: MemberSpaces
 }
 
 export type SceneLoader = (roomId: string) => Promise<StoredScene>
@@ -73,7 +77,7 @@ export type Seat = {
   sessionId: string | null
   canEdit: boolean
   /** See ParticipantIdentity.spaces. */
-  spaces: ReadonlySet<string>
+  spaces: MemberSpaces
   /** Last frame time, for the ghost sweep. */
   lastSeenAt: number
 }
@@ -370,16 +374,16 @@ export async function joinRoom(
     // joiner's own roster publish tells the others.
     const silent = forgetSilentParticipants(existing, registry.now())
     for (const peer of silent) closeToRejoin(peer)
-    // Everyone else stops one short, so guests can't lock out a member who
-    // can access the drawing (for a Private one, its creator).
-    const hasAccess =
+    // Everyone else stops one short, so guests and view-only members can't
+    // lock out one who can edit the drawing (for a Private one, its creator).
+    const isEditor =
       identity.userId !== null &&
       existing.access !== null &&
-      canAccess(existing.access, {
+      canEdit(existing.access, {
         id: identity.userId,
         spaces: identity.spaces,
       })
-    const cap = hasAccess ? seats : seats - 1
+    const cap = isEditor ? seats : seats - 1
     if (existing.seats.size >= cap) {
       // No joiner publish follows, so tell the others here.
       if (silent.length > 0) await settleAfterForget(registry, existing)
@@ -574,7 +578,7 @@ function applySceneUpdate(
       payload: { elements: published },
     })
   const seat = room.seats.get(peer.id)
-  const seesStale = seat !== undefined && seatCanAccess(seat, room.access)
+  const seesStale = seat !== undefined && seatCanSee(seat, room.access)
   const corrected = seesStale
     ? corrections
     : corrections.filter((el) => isSyncableElement(el, now))
@@ -725,7 +729,7 @@ export function trashRoom(
   const reason = toCloseReason(trasher.name)
   return endRoom(registry, roomId, (seat, access) => {
     const { peer, userId } = seat
-    if (!seatCanAccess(seat, access)) return closeAsDead(peer)
+    if (!seatCanSee(seat, access)) return closeAsDead(peer)
     // The trasher's own tabs need no name.
     peer.close(
       DRAWING_TRASHED_CLOSE_CODE,
@@ -748,7 +752,14 @@ export async function endLinkRoom(
   await room.loaded
   const { access } = room
   if (access && isSharedSpace(access.space))
-    return evictSeats(registry, room, (seat) => !seatCanAccess(seat, access))
+    return evictSeats(
+      registry,
+      room,
+      (seat) =>
+        !seatCanSee(seat, access) ||
+        // A view-only member who could edit through the link.
+        (seat.canEdit && !seatCanEdit(seat, access)),
+    )
   return terminateRoom(registry, roomId)
 }
 
@@ -756,8 +767,9 @@ export async function endLinkRoom(
  * The drawing moved to a shared space. Its Room, if live, keeps guests and
  * the space's members; the cached access changes, so the Live badge, the
  * seat cap and later link changes treat it as shared. Members outside the
- * space, who came in by a members link, rejoin and are refused. Read-only
- * members rejoin too, so one who gains direct access can edit.
+ * space, who came in by a members link, rejoin and are refused. Members whose
+ * seat is read-only, or who can only view the new space, rejoin too, so every
+ * seat gets the new space's permission.
  */
 export async function moveRoomToSpace(
   registry: RoomRegistry,
@@ -774,7 +786,7 @@ export async function moveRoomToSpace(
     registry,
     room,
     (seat) =>
-      seat.userId !== null && (!seat.canEdit || !seatCanAccess(seat, access)),
+      seat.userId !== null && (!seat.canEdit || !seatCanEdit(seat, access)),
     closeToRejoin,
   )
 }
@@ -794,11 +806,16 @@ export async function roomElements(
 }
 
 /** Whether a seat's member can open the drawing; never true for a guest. */
-function seatCanAccess(seat: Seat, access: AccessRow | null): boolean {
-  if (seat.userId === null || !access) return false
-  const member: SpaceMember = { id: seat.userId, spaces: seat.spaces }
-  return canAccess(access, member)
-}
+const seatCanSee = (seat: Seat, access: AccessRow | null): boolean =>
+  seat.userId !== null &&
+  access !== null &&
+  canSee(access, { id: seat.userId, spaces: seat.spaces })
+
+/** Whether they can edit it without a Share link; never true for a guest. */
+const seatCanEdit = (seat: Seat, access: AccessRow | null): boolean =>
+  seat.userId !== null &&
+  access !== null &&
+  canEdit(access, { id: seat.userId, spaces: seat.spaces })
 
 /** Freeze, write, then hang up each seat with `hangUp`. */
 async function endRoom(
@@ -843,13 +860,13 @@ export async function evictNonMembers(
   await evictSeats(
     registry,
     room,
-    (seat) => !seat.spaces.has(TEAM_SPACE) && !seatCanAccess(seat, access),
+    (seat) => !seat.spaces.has(TEAM_SPACE) && !seatCanSee(seat, access),
   )
 }
 
 /**
  * A link's permission changed: its visitors rejoin, and the join reads the
- * new one. Members who can open the drawing keep their seats.
+ * new one. Members who can edit the drawing without it keep their seats.
  */
 export async function rejoinLinkVisitors(
   registry: RoomRegistry,
@@ -862,7 +879,7 @@ export async function rejoinLinkVisitors(
   await evictSeats(
     registry,
     room,
-    (seat) => !seatCanAccess(seat, access),
+    (seat) => !seatCanEdit(seat, access),
     closeToRejoin,
   )
 }
@@ -883,8 +900,8 @@ export async function evictUser(
 }
 
 /**
- * A member joined or left a shared space: closes all their seats. Each rejoin
- * reads their spaces again, so no seat keeps a stale copy or permission.
+ * A member joined or left a shared space, or their permission in one changed:
+ * closes all their seats. Each rejoin reads their spaces again, so no seat keeps a stale copy or permission.
  */
 export async function rejoinUser(
   registry: RoomRegistry,

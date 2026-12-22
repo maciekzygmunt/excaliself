@@ -126,7 +126,7 @@ test("SCENE_INIT leaves out month-old tombstones but keeps recent ones", async (
     displayName: "g",
     image: null,
     canEdit: true,
-    spaces: new Set<string>(),
+    spaces: new Map(),
   })
 
   const init = guest.sent.find((m) => m.type === "SCENE_INIT")
@@ -154,7 +154,7 @@ test("a tab with a pre-delete copy is corrected after a save and reload", async 
     displayName: null,
     image: null,
     canEdit: true,
-    spaces: new Set(["team"]),
+    spaces: new Map([["team", "edit"]] as const),
   })
 
   const stale = ["recent", "old"].map((id) => ({
@@ -197,7 +197,7 @@ test("a guest with a pre-delete copy gets only recent tombstones back", async ()
     displayName: "g",
     image: null,
     canEdit: true,
-    spaces: new Set<string>(),
+    spaces: new Map(),
   })
 
   const stale = ["recent", "old"].map((id) => ({
