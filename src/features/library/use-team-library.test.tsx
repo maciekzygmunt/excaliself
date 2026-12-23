@@ -5,7 +5,8 @@ import type {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
-import { afterEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { LIBRARY_VERSION_HEADER } from "./limits"
 import { useTeamLibrary } from "./use-team-library"
 
 const item = (id: string): LibraryItem => ({
@@ -33,14 +34,26 @@ vi.mock("@excalidraw/excalidraw", async () => {
   }
 })
 
-let answerLoad: (items: LibraryItem[]) => void = () => {}
-vi.mock("./server", () => ({
-  getLibrary: () =>
-    new Promise((resolve) => {
-      answerLoad = (items) => resolve(Response.json(items))
-    }),
+const server = vi.hoisted(() => ({
+  getLibrary: vi.fn(),
   changeLibrary: vi.fn(),
 }))
+vi.mock("./server", () => server)
+
+const answer = (items: LibraryItem[], version = 1) =>
+  Response.json(items, {
+    headers: { [LIBRARY_VERSION_HEADER]: String(version) },
+  })
+
+let answerLoad: (items: LibraryItem[]) => void = () => {}
+beforeEach(() => {
+  server.getLibrary.mockReset().mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answerLoad = (items) => resolve(answer(items))
+      }),
+  )
+})
 
 afterEach(cleanup)
 
@@ -105,4 +118,30 @@ test("leaving Team clears the library shown in an open editor", async () => {
 
   expect(updateLibrary).toHaveBeenLastCalledWith({ libraryItems: [] })
   expect(queryClient.getQueryData(["library"])).toBeUndefined()
+})
+
+test("a save's answer becomes the cached library, with no second download", async () => {
+  const updateLibrary = vi.fn()
+  const excalidrawAPI = { updateLibrary } as unknown as ExcalidrawImperativeAPI
+  const queryClient = new QueryClient()
+  const { result } = renderHook(() => useTeamLibrary(excalidrawAPI, true), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  })
+  await act(async () => answerLoad([item("team")]))
+  await waitFor(() => expect(updateLibrary).toHaveBeenCalled())
+  server.changeLibrary.mockResolvedValue(answer([item("b"), item("team")], 2))
+
+  await act(async () => {
+    if (result.current) result.current([item("b"), item("team")])
+  })
+
+  await waitFor(() =>
+    expect(queryClient.getQueryData(["library"])).toEqual({
+      items: [item("b"), item("team")],
+      version: 2,
+    }),
+  )
+  expect(server.getLibrary).toHaveBeenCalledOnce()
 })

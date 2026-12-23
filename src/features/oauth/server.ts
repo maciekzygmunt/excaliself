@@ -39,12 +39,13 @@ export const getAuthorizeRequest = createServerFn({ method: "GET" })
     const result = await check(data)
     if (result.kind !== "ok") return result
     const { id, name, email } = context.session.user
+    const { sharedSpaces } = await sharedSpacesOf(db, id)
     return {
       kind: "consent" as const,
       clientName: result.clientName,
       redirectHost: new URL(result.redirectUri).host,
       member: { name, email },
-      sharedSpaces: await sharedSpacesOf(db, id),
+      sharedSpaces,
     }
   })
 

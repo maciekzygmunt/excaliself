@@ -7,7 +7,7 @@
 import { and, eq, notInArray, type SQL, sql } from "drizzle-orm"
 import type { Db } from "@/db"
 import {
-  type drawings,
+  drawings,
   type folders,
   PRIVATE_SPACE,
   type Space,
@@ -173,4 +173,20 @@ export async function isTeamMember(
     .leftJoin(spaceMembers, memberRowOf(userId))
     .where(and(eq(spaces.id, TEAM_SPACE), memberOf(userId)))
   return rows.length > 0
+}
+
+/** Every member who can see a drawing: `visibleTo`, from the drawing's side. */
+export async function viewersOf(
+  db: Pick<Db, "select">,
+  drawingId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: users.id })
+    .from(drawings)
+    .innerJoin(
+      users,
+      sql`case when ${drawings.space} = ${PRIVATE_SPACE} then ${users.id} = ${drawings.createdBy} else ${users.role} = 'admin' or exists (select 1 from ${spaceMembers} where ${spaceMembers.spaceId} = ${drawings.space} and ${spaceMembers.userId} = ${users.id}) end`,
+    )
+    .where(eq(drawings.id, drawingId))
+  return rows.map((row) => row.id)
 }

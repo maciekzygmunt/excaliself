@@ -9,11 +9,13 @@ import { userDisplayName } from "@/features/account/display-name"
 import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
 import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
 import { roomElements } from "@/features/collab/room-session"
+import { listUpdates } from "@/features/list-updates/hub"
+import { notifyItems, notifySpaces } from "@/features/list-updates/notify"
+import { LISTS_CHANGED, TRASH_CHANGED } from "@/features/list-updates/protocol"
 import { visibleTo } from "@/features/spaces/access"
 import { restoreDrawingUnit } from "@/features/trash/restore"
 import { trashDrawingUnit } from "@/features/trash/trash"
 import { authMiddleware } from "@/middleware/auth"
-import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import { starDrawings } from "./bulk"
 import { insertDrawing } from "./create"
 import { copyDrawing } from "./duplicate"
@@ -76,7 +78,7 @@ export const getDrawingWithFiles = createServerFn({ method: "GET" })
   })
 
 export const createDrawing = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(
     z.object({
       name: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
@@ -86,32 +88,37 @@ export const createDrawing = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const { id } = await insertDrawing(db, context.session.user.id, {
+    const userId = context.session.user.id
+    const { id, space } = await insertDrawing(db, userId, {
       name: data.name ?? "Untitled",
       folderId: data.folderId ?? null,
       space: data.space,
       elements: [],
     })
+    notifySpaces(userId, [space], LISTS_CHANGED)
     return id
   })
 
 /** The "Duplicate" menu action: a copy next to the drawing, named "… (copy)". */
 export const duplicateDrawing = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(z.string())
-  .handler(async ({ data: id, context }) =>
-    copyDrawing(
+  .handler(async ({ data: id, context }) => {
+    const userId = context.session.user.id
+    const copy = await copyDrawing(
       db,
-      context.session.user.id,
+      userId,
       id,
       // A live Room holds newer edits than the stored scene
       await roomElements(rooms, id),
-    ),
-  )
+    )
+    await notifyItems(db, drawings, userId, [copy.id], LISTS_CHANGED)
+    return copy
+  })
 
 /** One .excalidraw file dropped on the sidebar, as a new drawing. */
 export const importDrawingFile = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(
     z.object({
       name: z.string().max(MAX_NAME_LENGTH),
@@ -122,12 +129,15 @@ export const importDrawingFile = createServerFn({ method: "POST" })
       content: sceneContentSchema,
     }),
   )
-  .handler(({ data, context }) =>
-    importDrawing(db, context.session.user.id, data),
-  )
+  .handler(async ({ data, context }) => {
+    const userId = context.session.user.id
+    const imported = await importDrawing(db, userId, data)
+    notifySpaces(userId, [imported.space], LISTS_CHANGED)
+    return imported
+  })
 
 export const updateDrawing = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(
     z.object({
       id: z.string(),
@@ -137,21 +147,25 @@ export const updateDrawing = createServerFn({ method: "POST" })
       }),
     }),
   )
-  .handler(({ data: { id, updateData }, context }) =>
-    updateDrawingFields(db, context.session.user.id, id, updateData),
-  )
+  .handler(async ({ data: { id, updateData }, context }) => {
+    const userId = context.session.user.id
+    await updateDrawingFields(db, userId, id, updateData)
+    await notifyItems(db, drawings, userId, [id], LISTS_CHANGED)
+  })
 
 export const setDrawingStarred = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(
     z.object({
       id: z.string(),
       starred: z.boolean(),
     }),
   )
-  .handler(({ data: { id, starred }, context }) =>
-    starDrawings(db, context.session.user.id, [id], starred),
-  )
+  .handler(async ({ data: { id, starred }, context }) => {
+    const userId = context.session.user.id
+    await starDrawings(db, userId, [id], starred)
+    listUpdates.notify(LISTS_CHANGED, { to: [userId] })
+  })
 
 export const saveDrawingScene = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -172,7 +186,7 @@ export const saveDrawingScene = createServerFn({ method: "POST" })
   )
 
 export const trashDrawing = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(z.string())
   .handler(async ({ data: id, context }) => {
     const userId = context.session.user.id
@@ -183,12 +197,16 @@ export const trashDrawing = createServerFn({ method: "POST" })
       userId,
       name: userDisplayName(context.session.user),
     })
+    await notifyItems(db, drawings, userId, [id], LISTS_CHANGED, TRASH_CHANGED)
   })
 
 /** Restores a trashed drawing; see restoreDrawingUnit for the landing rules. */
 export const restoreDrawing = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(z.string())
-  .handler(async ({ data: id, context }) =>
-    restoreDrawingUnit(db, context.session.user.id, id),
-  )
+  .handler(async ({ data: id, context }) => {
+    const userId = context.session.user.id
+    const restored = await restoreDrawingUnit(db, userId, id)
+    await notifyItems(db, drawings, userId, [id], LISTS_CHANGED, TRASH_CHANGED)
+    return restored
+  })

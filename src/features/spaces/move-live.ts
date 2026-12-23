@@ -6,6 +6,8 @@ import type { Db } from "@/db"
 import { PRIVATE_SPACE } from "@/db/schema"
 import { rooms } from "@/features/collab/room-registry"
 import { moveRoomToSpace } from "@/features/collab/room-session"
+import { listUpdates } from "@/features/list-updates/hub"
+import { LIVE_CHANGED } from "@/features/list-updates/protocol"
 import type { Actor } from "./access"
 import {
   type MoveItem,
@@ -13,8 +15,12 @@ import {
   moveToSpace,
 } from "./move-to-space"
 
-const moveRooms = (drawingIds: string[], space: string) =>
-  Promise.all(drawingIds.map((id) => moveRoomToSpace(rooms, id, space)))
+async function moveRooms(drawingIds: string[], space: string) {
+  const anyLive = drawingIds.some((id) => rooms.rooms.has(id))
+  await Promise.all(drawingIds.map((id) => moveRoomToSpace(rooms, id, space)))
+  // Their badges and the spaces' counts moved too.
+  if (anyLive) listUpdates.notify(LIVE_CHANGED)
+}
 
 /** {@link moveToSpace}, then the Rooms. Returns the moved drawing ids. */
 export async function moveItemToSpace(

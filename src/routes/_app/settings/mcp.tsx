@@ -1,3 +1,4 @@
+import { queryOptions } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
@@ -19,9 +20,18 @@ const getMcpOrigin = createServerFn({ method: "GET" }).handler(async () => {
   })
 })
 
+// Fixed for as long as the page is open.
+const mcpOriginQueryOptions = () =>
+  queryOptions({
+    queryKey: ["mcp-origin"] as const,
+    queryFn: () => getMcpOrigin(),
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+
 // Open to every member: each one connects their own AI assistant.
 export const Route = createFileRoute("/_app/settings/mcp")({
-  loader: () => getMcpOrigin(),
+  loader: ({ context }) =>
+    context.queryClient.ensureQueryData(mcpOriginQueryOptions()),
   component: McpPage,
 })
 

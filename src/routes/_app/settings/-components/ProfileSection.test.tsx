@@ -36,6 +36,7 @@ const user: CurrentUser = {
   name: "",
   role: "user",
   image: null,
+  createdAt: new Date(0),
   hasPassword: true,
   sharedSpaces: [],
   inTeam: false,

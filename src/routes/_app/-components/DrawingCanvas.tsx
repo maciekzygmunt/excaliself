@@ -178,13 +178,15 @@ export function DrawingCanvas({
   // shared space (another tab, another device) flips without waiting for its
   // next save to be refused. Nothing moves back to Private, so either source
   // saying shared wins; the list, updated by every move, comes first.
-  const { data: listedSpace } = useQuery({
+  const { data: listed } = useQuery({
     ...drawingsQueryOptions(),
-    select: (drawings) => drawings.find((d) => d.id === drawingId)?.space,
+    select: (drawings) => drawings.find((d) => d.id === drawingId),
   })
+  // Renames patch the list too. Trashed drawings are only in the detail.
+  const drawingName = listed?.name ?? drawing?.name
   // A shared space's drawing is always a Room, joined by id; a Private one
   // only while its Share link exists. Either way the Room is the only writer.
-  const sharedSpaceId = [listedSpace, drawing?.space].find(
+  const sharedSpaceId = [listed?.space, drawing?.space].find(
     (space) => space !== undefined && isSharedSpace(space),
   )
   const inSharedSpace = sharedSpaceId !== undefined
@@ -490,14 +492,14 @@ export function DrawingCanvas({
 
   const handleNameSubmit = (newName: string) => {
     const trimmed = newName.trim()
-    if (!trimmed || trimmed === drawing?.name) return
+    if (!trimmed || trimmed === drawingName) return
     renameMutation.mutate({
       data: { id: drawingId, updateData: { name: trimmed } },
     })
   }
 
   const embeds = useEmbeds(excalidrawAPI, !canEdit)
-  if (!drawing || !initialData) return null
+  if (!drawing || drawingName === undefined || !initialData) return null
 
   return (
     // `isolate`: Excalidraw's phone bars have a z-index above the app's
@@ -532,8 +534,8 @@ export function DrawingCanvas({
           <TopLeftControls
             // `key` resets the uncontrolled input when the cached drawing name
             // changes from outside (e.g., rename triggered in the sidebar).
-            key={drawing.name}
-            initialName={drawing.name}
+            key={drawingName}
+            initialName={drawingName}
             readOnly={!canEdit}
             onToggleSidebar={toggleSidebar}
             onSubmit={handleNameSubmit}
@@ -618,7 +620,7 @@ export function DrawingCanvas({
               onSelect={() =>
                 requestMoveToSpace(
                   { type: "drawing", id: drawingId, space },
-                  drawing.name,
+                  drawingName,
                 )
               }
             >

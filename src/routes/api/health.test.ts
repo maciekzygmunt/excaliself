@@ -11,6 +11,7 @@ test("returns 200 with a JSON body when the database answers", async () => {
 
   expect(response.status).toBe(200)
   expect(response.headers.get("content-type")).toContain("application/json")
+  expect(response.headers.get("cache-control")).toBe("no-store")
   await expect(response.json()).resolves.toEqual({ status: "ok" })
 })
 
@@ -21,4 +22,15 @@ test("returns 503 when the database round-trip fails", async () => {
 
   expect(response.status).toBe(503)
   await expect(response.json()).resolves.toEqual({ status: "unavailable" })
+})
+
+test("returns 503 when the database does not answer in time", async () => {
+  vi.useFakeTimers()
+  execute.mockReturnValueOnce(new Promise(() => {}))
+
+  const response = healthHandler()
+  await vi.advanceTimersByTimeAsync(3_000)
+
+  expect((await response).status).toBe(503)
+  vi.useRealTimers()
 })

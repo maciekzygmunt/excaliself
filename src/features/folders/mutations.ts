@@ -1,6 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { type Drawing, drawingsQueryOptions } from "@/features/drawings/queries"
+import {
+  type Drawing,
+  drawingsQueryOptions,
+  refetchDrawings,
+} from "@/features/drawings/queries"
 import {
   patchById,
   useOptimisticListMutation,
@@ -47,7 +51,7 @@ export function useTrashFolder() {
   const drawingsKey = drawingsQueryOptions().queryKey
   const invalidateBoth = () => {
     queryClient.invalidateQueries({ queryKey: foldersKey })
-    queryClient.invalidateQueries({ queryKey: drawingsKey })
+    void refetchDrawings(queryClient)
     // Key literal, not trashQueryOptions(): importing the trash feature here
     // would drag its server module into every consumer of these mutations.
     queryClient.invalidateQueries({ queryKey: ["trash"] })

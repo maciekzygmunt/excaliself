@@ -18,6 +18,8 @@ import { evictSessions, evictUser } from "@/features/collab/room-session"
 import { lockFolderTree } from "@/features/folders/tree-lock"
 import { claimInvite, completeInvite } from "@/features/invites/claim"
 import { inviteSpaces } from "@/features/invites/invite-spaces"
+import { listUpdates } from "@/features/list-updates/hub"
+import { SPACES_CHANGED } from "@/features/list-updates/protocol"
 
 type DynamicBaseURL = Exclude<NonNullable<BetterAuthOptions["baseURL"]>, string>
 
@@ -149,6 +151,7 @@ export const auth = betterAuth({
             .delete(schema.oauthGrants)
             .where(eq(schema.oauthGrants.userId, account.userId))
           // Open sockets checked the session only when they joined.
+          listUpdates.hangUp(({ userId }) => userId === account.userId)
           await evictUser(rooms, account.userId)
         },
       },
@@ -158,6 +161,8 @@ export const auth = betterAuth({
         // A new member joins Team (setup, plain invites, SSO), or only the
         // spaces their invite names that still exist.
         after: async (user) => {
+          // A second member makes Team show for the first.
+          listUpdates.notify(SPACES_CHANGED)
           if (ssoOnly) await promoteFirstUser(user.id)
           const token = await ssoInviteToken()
           const invite = token
@@ -214,7 +219,10 @@ export const auth = betterAuth({
       delete: {
         // Every session Better Auth deletes: sign-out, revoke, password
         // change. Open sockets checked the session only when they joined.
-        after: (session) => evictSessions(rooms, new Set([session.id])),
+        after: async (session) => {
+          listUpdates.hangUp(({ sessionId }) => sessionId === session.id)
+          await evictSessions(rooms, new Set([session.id]))
+        },
       },
     },
   },

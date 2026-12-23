@@ -10,10 +10,11 @@ import { z } from "zod"
 import { db } from "@/db"
 import { drawings } from "@/db/schema"
 import { env } from "@/env"
+import { notifySpaces } from "@/features/list-updates/notify"
+import { LISTS_CHANGED } from "@/features/list-updates/protocol"
 import { visibleTo } from "@/features/spaces/access"
 import { mapPool } from "@/lib/map-pool"
 import { authMiddleware } from "@/middleware/auth"
-import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import { m } from "@/paraglide/messages"
 import {
   ExcalidrawPlusError,
@@ -90,7 +91,7 @@ export const scanExcalidrawPlus = createServerFn({ method: "POST" })
   )
 
 export const importExcalidrawPlusScene = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(
     z.object({
       apiKey,
@@ -122,10 +123,14 @@ export const importExcalidrawPlusScene = createServerFn({ method: "POST" })
           throw error
         })
       if (!content) return { status: "key-rejected" as const }
-      return importScene(db, context.session.user.id, {
+      const userId = context.session.user.id
+      const result = await importScene(db, userId, {
         scene: data.scene,
         content,
       })
+      if (result.status === "imported")
+        notifySpaces(userId, [result.space], LISTS_CHANGED)
+      return result
     }),
   )
 

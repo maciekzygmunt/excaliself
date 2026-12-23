@@ -7,7 +7,12 @@ import {
   useOptimisticListMutation,
 } from "@/hooks/use-optimistic-list-mutation"
 import { m } from "@/paraglide/messages"
-import { type Drawing, drawingsQueryOptions } from "./queries"
+import {
+  type Drawing,
+  drawingsQueryOptions,
+  refetchDrawings,
+  refetchTrashChanges,
+} from "./queries"
 import {
   createDrawing,
   duplicateDrawing,
@@ -117,7 +122,7 @@ export function useTrashDrawing() {
     mutationFn: restoreDrawing,
     onError: () => toast.error(m.drawings_restore_failed()),
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey })
+      void refetchDrawings(queryClient)
       invalidateTrash()
     },
   })
@@ -133,7 +138,13 @@ export function useTrashDrawing() {
 
   return (drawing: Drawing) => {
     const trashed = trashMutation.mutateAsync({ data: drawing.id })
-    trashed.then(invalidateTrash, () => {})
+    trashed.then(
+      () => {
+        invalidateTrash()
+        void refetchTrashChanges(queryClient)
+      },
+      () => {},
+    )
     const toastId = toast(m.trash_moved(), {
       action: {
         label: m.trash_undo(),

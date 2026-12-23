@@ -56,7 +56,7 @@ const d2 = makeDrawing("d2", new Date("2026-01-01"))
 
 function setup() {
   const queryClient = new QueryClient()
-  queryClient.setQueryData<Drawing[]>(["drawings"], [d1, d2])
+  queryClient.setQueryData<Drawing[]>(["drawings", "list"], [d1, d2])
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
@@ -78,7 +78,9 @@ test("trashing removes the drawing from the cache instantly and shows an undo to
   await flush()
 
   // Cache pruned before the server ever answers — tier-1 instant
-  expect(queryClient.getQueryData<Drawing[]>(["drawings"])).toEqual([d2])
+  expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([
+    d2,
+  ])
   expect(toastMock).toHaveBeenCalledWith(
     "Moved to trash",
     expect.objectContaining({
@@ -108,13 +110,16 @@ test("undo re-adds the drawing in recency order and calls restore", async () => 
     expect.anything(),
   )
   // Back exactly where it was: d1 is newer than d2, so it leads again
-  expect(queryClient.getQueryData<Drawing[]>(["drawings"])).toEqual([d1, d2])
+  expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([
+    d1,
+    d2,
+  ])
 })
 
 test("a failed rename rolls the cache back and shows an error toast", async () => {
   serverMocks.updateDrawing.mockRejectedValue(new Error("boom"))
   const queryClient = new QueryClient()
-  queryClient.setQueryData<Drawing[]>(["drawings"], [d1, d2])
+  queryClient.setQueryData<Drawing[]>(["drawings", "list"], [d1, d2])
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
@@ -127,14 +132,17 @@ test("a failed rename rolls the cache back and shows an error toast", async () =
   )
   await flush()
 
-  expect(queryClient.getQueryData<Drawing[]>(["drawings"])).toEqual([d1, d2])
+  expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([
+    d1,
+    d2,
+  ])
   expect(toastMock.error).toHaveBeenCalledWith("Failed to rename")
 })
 
 test("moving to a folder patches the cache before the server answers", async () => {
   serverMocks.updateDrawing.mockReturnValue(new Promise(() => {}))
   const queryClient = new QueryClient()
-  queryClient.setQueryData<Drawing[]>(["drawings"], [d1, d2])
+  queryClient.setQueryData<Drawing[]>(["drawings", "list"], [d1, d2])
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
@@ -149,7 +157,7 @@ test("moving to a folder patches the cache before the server answers", async () 
 
   expect(
     queryClient
-      .getQueryData<Drawing[]>(["drawings"])
+      .getQueryData<Drawing[]>(["drawings", "list"])
       ?.find((d) => d.id === "d1")?.folderId,
   ).toBe("f1")
   expect(toastMock.error).not.toHaveBeenCalled()
@@ -158,7 +166,7 @@ test("moving to a folder patches the cache before the server answers", async () 
 test("a failed move rolls the cache back and shows an error toast", async () => {
   serverMocks.updateDrawing.mockRejectedValue(new Error("boom"))
   const queryClient = new QueryClient()
-  queryClient.setQueryData<Drawing[]>(["drawings"], [d1, d2])
+  queryClient.setQueryData<Drawing[]>(["drawings", "list"], [d1, d2])
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
@@ -171,7 +179,10 @@ test("a failed move rolls the cache back and shows an error toast", async () => 
   )
   await flush()
 
-  expect(queryClient.getQueryData<Drawing[]>(["drawings"])).toEqual([d1, d2])
+  expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([
+    d1,
+    d2,
+  ])
   expect(toastMock.error).toHaveBeenCalledWith("Failed to move")
 })
 
@@ -182,7 +193,10 @@ test("a failed trash rolls the cache back, drops the undo toast and shows an err
   act(() => trash(d1))
   await flush()
 
-  expect(queryClient.getQueryData<Drawing[]>(["drawings"])).toEqual([d1, d2])
+  expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([
+    d1,
+    d2,
+  ])
   expect(toastMock.dismiss).toHaveBeenCalledWith("toast-1")
   expect(toastMock.error).toHaveBeenCalledWith("Couldn't move to trash")
 })

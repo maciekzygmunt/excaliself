@@ -3,14 +3,15 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { db } from "@/db"
-import { PRIVATE_SPACE } from "@/db/schema"
+import { folders, PRIVATE_SPACE } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { endTrashedRooms } from "@/features/collab/room-registry"
 import { MAX_NAME_LENGTH } from "@/features/drawings/list-columns"
+import { notifyItems, notifySpaces } from "@/features/list-updates/notify"
+import { LISTS_CHANGED, TRASH_CHANGED } from "@/features/list-updates/protocol"
 import { restoreFolderUnit } from "@/features/trash/restore"
 import { trashFolderUnit } from "@/features/trash/trash"
 import { authMiddleware } from "@/middleware/auth"
-import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import { insertFolder } from "./create"
 import { listFolders } from "./list"
 import { updateFolderFields } from "./update"
@@ -22,7 +23,7 @@ export const getFolders = createServerFn({ method: "GET" })
   })
 
 export const createFolder = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(
     z.object({
       name: z.string().min(1).max(MAX_NAME_LENGTH),
@@ -31,16 +32,19 @@ export const createFolder = createServerFn({ method: "POST" })
       space: z.string().default(PRIVATE_SPACE),
     }),
   )
-  .handler(({ data, context }) =>
-    insertFolder(db, context.session.user.id, {
+  .handler(async ({ data, context }) => {
+    const userId = context.session.user.id
+    const folder = await insertFolder(db, userId, {
       name: data.name,
       parentId: data.parentId ?? null,
       space: data.space,
-    }),
-  )
+    })
+    notifySpaces(userId, [folder.space], LISTS_CHANGED)
+    return folder
+  })
 
 export const updateFolder = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(
     z.object({
       id: z.string(),
@@ -48,13 +52,15 @@ export const updateFolder = createServerFn({ method: "POST" })
       parentId: z.string().nullable().optional(),
     }),
   )
-  .handler(({ data: { id, ...fields }, context }) =>
-    updateFolderFields(db, context.session.user.id, id, fields),
-  )
+  .handler(async ({ data: { id, ...fields }, context }) => {
+    const userId = context.session.user.id
+    await updateFolderFields(db, userId, id, fields)
+    await notifyItems(db, folders, userId, [id], LISTS_CHANGED)
+  })
 
 /** Trashes a folder and its subtree as one unit; see trashFolderUnit. */
 export const trashFolder = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(z.string())
   .handler(async ({ data: id, context }) => {
     const userId = context.session.user.id
@@ -64,12 +70,16 @@ export const trashFolder = createServerFn({ method: "POST" })
       userId,
       name: userDisplayName(context.session.user),
     })
+    await notifyItems(db, folders, userId, [id], LISTS_CHANGED, TRASH_CHANGED)
   })
 
 /** Restores a folder trash unit; see restoreFolderUnit for the landing rules. */
 export const restoreFolder = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(z.string())
-  .handler(async ({ data: id, context }) =>
-    restoreFolderUnit(db, context.session.user.id, id),
-  )
+  .handler(async ({ data: id, context }) => {
+    const userId = context.session.user.id
+    const restored = await restoreFolderUnit(db, userId, id)
+    await notifyItems(db, folders, userId, [id], LISTS_CHANGED, TRASH_CHANGED)
+    return restored
+  })

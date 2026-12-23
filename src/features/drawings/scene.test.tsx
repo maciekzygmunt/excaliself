@@ -98,7 +98,7 @@ test("a refused save leaves the cache alone and refetches the share and drawing"
 
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ["shares", "d1"] })
   expect(invalidate).toHaveBeenCalledWith({
-    queryKey: ["drawings", "d1"],
+    queryKey: ["drawings", "detail", "d1"],
     exact: true,
   })
   expect(

@@ -1,11 +1,15 @@
 import { expect, test, vi } from "vitest"
 import { INBOUND_FRAME_BURST } from "@/features/collab/inbound-budget"
+import { listUpdates } from "@/features/list-updates/hub"
 import { FAILED_TOKEN_LOOKUPS_PER_MINUTE } from "@/features/shares/token-rate-limit"
 import type { RoomJoin } from "./room-token"
 
 // Hand back the hooks themselves, so a test can call `upgrade` directly.
 vi.mock("nitro", () => ({ defineWebSocketHandler: (hooks: unknown) => hooks }))
-vi.mock("./room-registry", () => ({ rooms: {} }))
+const { registry } = vi.hoisted(() => ({
+  registry: { rooms: new Map<string, unknown>() },
+}))
+vi.mock("./room-registry", () => ({ rooms: registry }))
 vi.mock("@/env", () => ({ env: {} }))
 const { receiveFromPeer, joinRoom, leaveRoom } = vi.hoisted(() => ({
   receiveFromPeer: vi.fn(async () => "ok"),
@@ -134,7 +138,7 @@ test.each([
 
     await entry.open(peer)
 
-    expect(leaveRoom).toHaveBeenCalledWith({}, "drawing-1", peer)
+    expect(leaveRoom).toHaveBeenCalledWith(registry, "drawing-1", peer)
     expect(peer.close).toHaveBeenCalledWith(1000, "Rejoin")
   },
 )
@@ -172,4 +176,58 @@ test("a frame sent before the recheck waits, so a stale seat edits nothing", asy
   expect(leaveRoom.mock.invocationCallOrder[0]).toBeLessThan(
     receiveFromPeer.mock.invocationCallOrder[0],
   )
+})
+
+test("a Private room's badge is only its creator's news, even once it ended", async () => {
+  const notify = vi.spyOn(listUpdates, "notify").mockImplementation(() => {})
+  registry.rooms.set("drawing-1", {
+    access: { space: "private", createdBy: "ada" },
+  })
+  const entry = defineRoomSocket(async () => admitted, {
+    limitFailures: false,
+  }) as unknown as Record<"open" | "close", (peer: unknown) => Promise<void>>
+  const peer = {
+    request: from("203.0.113.42"),
+    context: { roomId: "drawing-1", identity: admitted.identity },
+    close: vi.fn(),
+  }
+
+  await entry.open(peer)
+  registry.rooms.clear()
+  await entry.close(peer)
+
+  expect(notify.mock.calls).toEqual([
+    ["live", { to: ["ada"] }],
+    ["live", { to: ["ada"] }],
+  ])
+})
+
+test("a guest's new name refreshes the badges that show it", async () => {
+  const notify = vi.spyOn(listUpdates, "notify").mockImplementation(() => {})
+  const seat = { participant: { name: "Guest" } }
+  registry.rooms.set("drawing-1", {
+    access: { space: "team", createdBy: "ada" },
+    seats: new Map([["c1", seat]]),
+  })
+  const entry = defineRoomSocket(async () => admitted, {
+    limitFailures: false,
+  }) as unknown as Message & { open(peer: unknown): Promise<void> }
+  const peer = {
+    id: "c1",
+    request: from("203.0.113.43"),
+    context: { roomId: "drawing-1", identity: admitted.identity },
+    close: vi.fn(),
+  }
+  await entry.open(peer)
+  notify.mockClear()
+
+  const send = () => entry.message(peer, { rawData: "{}", text: () => "{}" })
+  await send()
+  expect(notify).not.toHaveBeenCalled()
+  receiveFromPeer.mockImplementationOnce(async () => {
+    seat.participant = { name: "Quiet Otter" }
+    return "ok"
+  })
+  await send()
+  expect(notify).toHaveBeenCalledWith("live", {})
 })

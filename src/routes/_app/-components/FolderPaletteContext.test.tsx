@@ -99,7 +99,7 @@ function setup(folders: Folder[], drawings: Drawing[] = []) {
     },
   })
   queryClient.setQueryData<Folder[]>(["folders"], folders)
-  queryClient.setQueryData<Drawing[]>(["drawings"], drawings)
+  queryClient.setQueryData<Drawing[]>(["drawings", "list"], drawings)
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <CommandPaletteProvider>{children}</CommandPaletteProvider>
@@ -224,7 +224,7 @@ test("Move folder to trash prunes the subtree, shows the undo toast and lands on
   // The whole subtree goes as one unit: both folders and the nested drawing
   expect(queryClient.getQueryData<Folder[]>(["folders"])).toEqual([])
   expect(
-    queryClient.getQueryData<Drawing[]>(["drawings"])?.map((d) => d.id),
+    queryClient.getQueryData<Drawing[]>(["drawings", "list"])?.map((d) => d.id),
   ).toEqual(["d2"])
   expect(toastMock).toHaveBeenCalledWith(
     "Moved to trash",

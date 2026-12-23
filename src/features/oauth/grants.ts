@@ -5,16 +5,7 @@
 // access token. Kept free of HTTP so tests drive it with a real database.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import {
-  and,
-  desc,
-  eq,
-  gt,
-  isNotNull,
-  isNull,
-  lt,
-  notExists,
-} from "drizzle-orm"
+import { and, desc, eq, gt, isNotNull } from "drizzle-orm"
 import type { Db } from "@/db"
 import { oauthClients, oauthGrants, users } from "@/db/schema"
 import { hashToken } from "@/features/access-tokens/tokens"
@@ -23,9 +14,6 @@ const ACCESS_PREFIX = "exo_"
 const REFRESH_PREFIX = "exr_"
 const CODE_TTL_MS = 5 * 60_000
 export const ACCESS_TOKEN_TTL_S = 60 * 60
-// Claude.ai registers a new client on every fresh connection. One no
-// member ever approved is dropped after this long.
-const UNUSED_CLIENT_TTL_MS = 24 * 60 * 60_000
 const LAST_USED_GRANULARITY_MS = 60_000
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"])
@@ -93,31 +81,14 @@ export function redirectUriMatches(registered: string[], value: string) {
   })
 }
 
-/** Registers a client (RFC 7591) and drops old ones nobody approved. */
+/** Registers a client (RFC 7591). */
 export async function registerClient(
   db: Db,
   input: { name: string; redirectUris: string[] },
 ) {
-  const now = new Date()
-  await db
-    .delete(oauthClients)
-    .where(
-      and(
-        lt(
-          oauthClients.createdAt,
-          new Date(now.getTime() - UNUSED_CLIENT_TTL_MS),
-        ),
-        notExists(
-          db
-            .select({ id: oauthGrants.id })
-            .from(oauthGrants)
-            .where(eq(oauthGrants.clientId, oauthClients.id)),
-        ),
-      ),
-    )
   const [client] = await db
     .insert(oauthClients)
-    .values({ id: randomUUID(), ...input, createdAt: now })
+    .values({ id: randomUUID(), ...input })
     .returning()
   return client
 }
@@ -145,15 +116,6 @@ export async function createGrant(
   },
 ) {
   const now = new Date()
-  // Codes nobody traded in are dead weight.
-  await db
-    .delete(oauthGrants)
-    .where(
-      and(
-        isNull(oauthGrants.refreshTokenHash),
-        lt(oauthGrants.codeExpiresAt, now),
-      ),
-    )
   const code = secret()
   await db.insert(oauthGrants).values({
     id: randomUUID(),

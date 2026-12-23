@@ -94,6 +94,7 @@ const viewer = {
   name: "",
   role: "admin" as const,
   image: null,
+  createdAt: new Date(0),
   hasPassword: true,
   sharedSpaces: [],
   inTeam: false,
