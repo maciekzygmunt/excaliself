@@ -25,7 +25,9 @@ export function AuthPage({ title, subtitle, children }: Props) {
               <h1 className="text-lg font-medium tracking-[-0.01em] text-foreground">
                 {title}
               </h1>
-              <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+              <p className="mt-1 text-sm text-pretty wrap-anywhere text-muted-foreground">
+                {subtitle}
+              </p>
             </div>
           </div>
           {children}

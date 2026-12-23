@@ -1,7 +1,8 @@
-import { Lock, type LucideIcon } from "lucide-react"
+import { Check, Lock, type LucideIcon } from "lucide-react"
 import { useId } from "react"
 import type { SharedSpace } from "@/features/spaces/shared-spaces"
 import { PRIVATE_SPACE } from "@/features/spaces/space-ids"
+import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 import { getLocale } from "@/paraglide/runtime"
 import { spaceIcon } from "./space-icon"
@@ -30,63 +31,71 @@ export function ClientSpacesChoice({
     })),
   ]
   return (
-    <fieldset className="grid gap-1 text-sm">
-      <legend className="mb-1 text-xs text-muted-foreground">
+    <fieldset className="min-w-0 text-sm">
+      <legend className="mb-2 text-xs text-muted-foreground">
         {m.client_spaces_legend()}
       </legend>
-      <label className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
-        <input
-          type="radio"
-          name={group}
-          className="mt-0.5 accent-iris"
-          checked={value === null}
-          onChange={() => onChange(null)}
-        />
-        <span>
-          {m.client_spaces_all()}
-          <span className="block text-xs text-muted-foreground">
-            {m.client_spaces_all_hint()}
-          </span>
-        </span>
-      </label>
-      <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
-        <input
-          type="radio"
-          name={group}
-          className="accent-iris"
-          checked={value !== null}
-          onChange={() => onChange([])}
-        />
-        {m.client_spaces_some()}
-      </label>
-      {value && (
-        <div className="ml-5 grid max-h-48 overflow-y-auto">
-          {options.map(({ id, label, Icon }) => (
-            <label
-              key={id}
-              className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent"
-            >
-              <input
-                type="checkbox"
-                className="size-3.5 shrink-0 accent-iris"
-                checked={value.includes(id)}
-                onChange={(event) =>
-                  onChange(
-                    event.target.checked
-                      ? [...value, id]
-                      : value.filter((other) => other !== id),
-                  )
-                }
-              />
-              <Icon
-                aria-hidden
-                className="size-4 shrink-0 text-muted-foreground"
-                strokeWidth={2.25}
-              />
-              <span className="truncate">{label}</span>
-            </label>
-          ))}
+      <div className="grid grid-cols-2 rounded-md bg-well p-0.5 shadow-well">
+        {[
+          { all: true, label: m.client_spaces_all() },
+          { all: false, label: m.client_spaces_some() },
+        ].map(({ all, label }) => (
+          <label
+            key={label}
+            className="relative flex cursor-pointer items-center justify-center rounded-[5px] border border-transparent px-2 py-1.5 text-center text-[13px] text-muted-foreground transition-colors hover:text-foreground has-checked:border-keycap-border has-checked:bg-gradient-to-b has-checked:from-keycap-from has-checked:to-keycap-to has-checked:font-medium has-checked:text-foreground has-checked:shadow-keycap has-focus-visible:ring-2 has-focus-visible:ring-ring/30"
+          >
+            <input
+              type="radio"
+              name={group}
+              className="sr-only"
+              checked={all === (value === null)}
+              onChange={() => onChange(all ? null : [])}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      {value ? (
+        // The margin and padding keep focus rings inside the scroll area. The
+        // height ends partway through a row, to show there is more.
+        <div className="-mx-1 mt-1 flex max-h-45 flex-wrap gap-2 overflow-y-auto p-1">
+          {options.map(({ id, label, Icon }) => {
+            const picked = value.includes(id)
+            const PickIcon = picked ? Check : Icon
+            return (
+              <label
+                key={id}
+                className="relative flex h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-border px-2.5 text-[13px] text-foreground transition-colors hover:bg-accent has-checked:border-iris has-checked:bg-iris-muted has-checked:text-iris-strong has-focus-visible:ring-2 has-focus-visible:ring-ring/30"
+              >
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={picked}
+                  onChange={() =>
+                    onChange(
+                      picked
+                        ? value.filter((other) => other !== id)
+                        : [...value, id],
+                    )
+                  }
+                />
+                <PickIcon
+                  aria-hidden
+                  className={cn(
+                    "size-3.5 shrink-0",
+                    !picked && "text-muted-foreground",
+                  )}
+                />
+                <span className="truncate">{label}</span>
+              </label>
+            )
+          })}
         </div>
+      ) : (
+        // As tall as one row of Spaces, so the page doesn't jump.
+        <p className="mt-1 flex min-h-10 items-center text-xs text-muted-foreground">
+          {m.client_spaces_all_hint()}
+        </p>
       )}
     </fieldset>
   )
