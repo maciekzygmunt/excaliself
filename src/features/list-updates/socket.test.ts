@@ -6,6 +6,7 @@ import {
 } from "@/lib/socket/shutdown"
 import { listUpdates, QUIET_MS, REPLAY_MS } from "./hub"
 import {
+  commentsChanged,
   LISTS_CHANGED,
   PING,
   PONG,
@@ -38,7 +39,7 @@ const fakePeer = (context: object = {}) => ({
 
 /** Runs the handshake the way crossws does: upgrade's context lands on the peer. */
 async function connect(
-  session: { user: { id: string } } | null,
+  session: { user: { id: string }; session: { id: string } } | null,
   headers: HeadersInit = {},
   search = "",
 ) {
@@ -50,6 +51,8 @@ async function connect(
   hooks.open(peer)
   return peer
 }
+
+const ada = { user: { id: "ada" }, session: { id: "s1" } }
 
 const settle = () => vi.advanceTimersByTime(QUIET_MS)
 
@@ -72,15 +75,15 @@ test("a socket with no session is closed for good and hears nothing", async () =
 })
 
 test("a member's socket from a sibling subdomain is closed as signed out", async () => {
-  const peer = await connect(
-    { user: { id: "ada" } },
-    { origin: "https://evil.example", "sec-fetch-site": "same-site" },
-  )
+  const peer = await connect(ada, {
+    origin: "https://evil.example",
+    "sec-fetch-site": "same-site",
+  })
   expect(peer.close).toHaveBeenCalledWith(SIGNED_OUT_CLOSE_CODE, "Signed out")
 })
 
 test("a member's socket hears their changes until it closes", async () => {
-  const peer = await connect({ user: { id: "ada" } }, {}, "?tab=tab-1")
+  const peer = await connect(ada, {}, "?tab=tab-1")
 
   listUpdates.notify(LISTS_CHANGED, { to: ["ada"] })
   listUpdates.notify(TRASH_CHANGED, { to: ["bob"] })
@@ -94,15 +97,22 @@ test("a member's socket hears their changes until it closes", async () => {
   expect(peer.send).toHaveBeenCalledOnce()
 })
 
+test("a tab without a tab id, from before the update, gets bare kinds", async () => {
+  const peer = await connect(ada)
+  listUpdates.notify(commentsChanged("d1"))
+  settle()
+  expect(peer.send.mock.calls).toEqual([["comments"]])
+})
+
 test("a ping gets a pong", async () => {
-  const peer = await connect({ user: { id: "ada" } })
+  const peer = await connect(ada)
   hooks.message(peer, { text: () => PING })
   expect(peer.send).toHaveBeenCalledWith(PONG)
   hooks.close(peer)
 })
 
 test("a stopping server hangs up every member's socket", async () => {
-  const peer = await connect({ user: { id: "ada" } })
+  const peer = await connect(ada)
   listUpdates.closeAll()
   expect(peer.close).toHaveBeenCalledWith(
     SERVER_RESTART_CLOSE_CODE,

@@ -7,6 +7,7 @@ import type { ListUpdate } from "./protocol"
 
 type Listener = {
   userId: string
+  sessionId: string
   tabId: string | null
   notify: (update: ListUpdate) => void
   close: () => void
@@ -96,6 +97,18 @@ export function createListUpdateHub() {
         flush,
         Math.min(QUIET_MS, burstStartedAt + MAX_WAIT_MS - now),
       )
+    },
+
+    /**
+     * Hangs up tabs whose session ended. They redial, and the upgrade checks
+     * the session again.
+     */
+    hangUp(ended: (listener: Listener) => boolean) {
+      for (const listener of listeners) {
+        if (!ended(listener)) continue
+        listeners.delete(listener)
+        listener.close()
+      }
     },
 
     /** Hangs up every tab, so open sockets don't hold a stopping server alive. */

@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { SignInOptions } from "@/features/auth/server"
 
-const navigate = vi.fn()
 let search: { redirect?: string; error?: string } = {}
 let signInOptions: SignInOptions
 
@@ -18,7 +17,6 @@ vi.mock("@tanstack/react-router", () => ({
     options,
     useLoaderData: () => signInOptions,
   }),
-  useNavigate: () => navigate,
   useSearch: () => search,
 }))
 
@@ -46,7 +44,11 @@ vi.mock("@/features/auth/server", () => ({
 afterEach(cleanup)
 
 beforeEach(() => {
-  navigate.mockClear()
+  // jsdom does not implement navigation.
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: { href: "" },
+  })
   signInEmail.mockClear()
   signInSocial.mockReset()
   search = {}
@@ -97,7 +99,7 @@ test("signing in without a redirect param lands on /draw", async () => {
   signInEmail.mockResolvedValueOnce({ error: null })
   await renderLogin()
   await signIn()
-  expect(navigate).toHaveBeenCalledWith({ href: "/draw" })
+  expect(window.location.href).toBe("/draw")
 })
 
 test("signing in with a ?redirect param lands on that path", async () => {
@@ -105,7 +107,7 @@ test("signing in with a ?redirect param lands on that path", async () => {
   signInEmail.mockResolvedValueOnce({ error: null })
   await renderLogin()
   await signIn()
-  expect(navigate).toHaveBeenCalledWith({ href: "/draw/abc123?tab=export" })
+  expect(window.location.href).toBe("/draw/abc123?tab=export")
 })
 
 test("a cross-origin ?redirect is ignored in favor of /draw", async () => {
@@ -113,7 +115,7 @@ test("a cross-origin ?redirect is ignored in favor of /draw", async () => {
   signInEmail.mockResolvedValueOnce({ error: null })
   await renderLogin()
   await signIn()
-  expect(navigate).toHaveBeenCalledWith({ href: "/draw" })
+  expect(window.location.href).toBe("/draw")
 })
 
 test("a PR preview offers one-click sign-in links", async () => {

@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router"
+import { createFileRoute, useSearch } from "@tanstack/react-router"
 import { AuthPage } from "@/components/auth-page"
 import { SignInForm } from "@/components/sign-in-form"
 import { SsoButtons } from "@/components/sso-buttons"
@@ -35,7 +35,6 @@ const SSO_ONLY_ERRORS: typeof SSO_ERRORS = {
 }
 
 function LoginPage() {
-  const navigate = useNavigate()
   const { redirect, error } = useSearch({ from: "/login" })
   const { previewMode, ssoProviders, ssoOnly, ssoAllowedDomains } =
     Route.useLoaderData()
@@ -75,7 +74,10 @@ function LoginPage() {
         </div>
       ) : (
         <SignInForm
-          onSignedIn={() => navigate({ href: resolveRedirect(redirect) })}
+          // A document load, so nothing cached for another account survives.
+          onSignedIn={() => {
+            window.location.href = resolveRedirect(redirect)
+          }}
         >
           <div className="space-y-1 pt-2 text-center text-xs text-muted-foreground">
             {howToJoin}

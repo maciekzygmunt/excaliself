@@ -223,6 +223,7 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
     await hardDeleteUser(db, userId)
     // Hang up on their shared drawings' Rooms (the flush finds no row and
     // writes nothing), and on their seats in every other Room.
+    listUpdates.hangUp((listener) => listener.userId === userId)
     await Promise.all([endRooms(shared), evictUser(rooms, userId)])
     // The last other member leaving can hide Team.
     listUpdates.notify(SPACES_CHANGED)

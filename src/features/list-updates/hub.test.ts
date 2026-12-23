@@ -12,7 +12,13 @@ function setup() {
   const join = (userId: string, tabId: string | null = null) => {
     const notify = vi.fn()
     const close = vi.fn()
-    const leave = hub.add({ userId, tabId, notify, close })
+    const leave = hub.add({
+      userId,
+      sessionId: `${userId}-session`,
+      tabId,
+      notify,
+      close,
+    })
     return { notify, close, leave }
   }
   return { hub, join }
@@ -111,4 +117,17 @@ test("a tab that joins after closeAll is hung up at once", () => {
   const { hub, join } = setup()
   hub.closeAll()
   expect(join("ada").close).toHaveBeenCalledOnce()
+})
+
+test("a tab whose session ended is hung up and hears nothing more", () => {
+  const { hub, join } = setup()
+  const ada = join("ada")
+  const bob = join("bob")
+  hub.notify(LISTS_CHANGED)
+  hub.hangUp(({ sessionId }) => sessionId === "ada-session")
+  settle()
+  expect(ada.close).toHaveBeenCalledOnce()
+  expect(ada.notify).not.toHaveBeenCalled()
+  expect(bob.close).not.toHaveBeenCalled()
+  expect(bob.notify).toHaveBeenCalledOnce()
 })

@@ -11,7 +11,7 @@ import {
 } from "@/db/schema"
 import { viewersOf } from "@/features/spaces/access"
 import { listUpdates } from "./hub"
-import { commentsChanged, type ListUpdate } from "./protocol"
+import { COMMENTS_CHANGED, commentsChanged, type ListUpdate } from "./protocol"
 
 /** After a write `userId` made in `spaces`, when the caller knows them. */
 export function notifySpaces(
@@ -57,9 +57,11 @@ export async function notifyComments(
   drawingId: string,
   exceptTab?: string,
 ) {
-  const to = await viewersOf(db, drawingId).catch((error) => {
-    console.error("[lists] could not announce a comment", error)
-    return []
-  })
-  listUpdates.notify(commentsChanged(drawingId), { to, exceptTab })
+  try {
+    const to = await viewersOf(db, drawingId)
+    listUpdates.notify(commentsChanged(drawingId), { to, exceptTab })
+  } catch (error) {
+    console.error("[lists] could not find who sees a comment", error)
+    listUpdates.notify(COMMENTS_CHANGED, { exceptTab })
+  }
 }

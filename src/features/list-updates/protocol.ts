@@ -12,6 +12,8 @@ export const LIVE_CHANGED = "live"
 export const libraryChanged = (version: number) => `library:${version}` as const
 /** A member's proposed edits to one drawing. */
 export const editsChanged = (drawingId: string) => `edits:${drawingId}` as const
+/** Some drawing's comment threads, when the server can't tell who sees it. */
+export const COMMENTS_CHANGED = "comments"
 /** One drawing's comment threads. */
 export const commentsChanged = (drawingId: string) =>
   `comments:${drawingId}` as const
@@ -21,6 +23,7 @@ export type ListUpdate =
   | typeof TRASH_CHANGED
   | typeof SPACES_CHANGED
   | typeof LIVE_CHANGED
+  | typeof COMMENTS_CHANGED
   | ReturnType<
       typeof libraryChanged | typeof editsChanged | typeof commentsChanged
     >

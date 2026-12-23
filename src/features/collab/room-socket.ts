@@ -180,7 +180,12 @@ export const defineRoomSocket = (
 
       // A seat with stale edit rights is gone by then, and its frames with it.
       await rechecks.get(peer)
+      const room = seatedIn.get(peer)
+      const nameNow = () => room?.seats.get(peer.id)?.participant.name
+      const nameBefore = nameNow()
       const outcome = await receiveFromPeer(rooms, context.roomId, peer, text)
+      // A guest named themselves, which their badge shows.
+      if (room && nameNow() !== nameBefore) announceLive(room)
       // Seat swept while the socket stayed open: close so the client rejoins.
       if (outcome === "evicted") peer.close(1000, "Rejoin")
     },

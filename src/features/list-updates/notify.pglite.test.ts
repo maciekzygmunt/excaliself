@@ -6,7 +6,12 @@ import { createPreviewDb } from "@/db/preview"
 import { drawings, spaceMembers, spaces, users } from "@/db/schema"
 import { listUpdates } from "./hub"
 import { notifyComments, notifyItems } from "./notify"
-import { commentsChanged, LISTS_CHANGED, TRASH_CHANGED } from "./protocol"
+import {
+  COMMENTS_CHANGED,
+  commentsChanged,
+  LISTS_CHANGED,
+  TRASH_CHANGED,
+} from "./protocol"
 
 let db: Db
 beforeAll(async () => {
@@ -57,5 +62,18 @@ test("a comment is announced only to those who can see its drawing", async () =>
     [commentsChanged("adas"), ["ada"], "tab-1"],
     // Its members, viewers too, and the admin. Not Cy.
     [commentsChanged("acmes"), ["ada", "bo", demoAdmin.id].sort(), undefined],
+  ])
+})
+
+test("a failed viewer lookup still announces the comment, without its drawing", async () => {
+  vi.spyOn(console, "error").mockImplementationOnce(() => {})
+  const broken = {
+    select: () => {
+      throw new Error("down")
+    },
+  } as unknown as Db
+  await notifyComments(broken, "adas", "tab-1")
+  expect(notify.mock.calls).toEqual([
+    [COMMENTS_CHANGED, { exceptTab: "tab-1" }],
   ])
 })

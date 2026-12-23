@@ -69,6 +69,9 @@ function createRefetchQueue(
   }
 }
 
+/** Clients whose shell was open before: what it loaded may be old by now. */
+const usedBefore = new WeakSet<QueryClient>()
+
 export function useListUpdates() {
   const queryClient = useQueryClient()
 
@@ -87,6 +90,11 @@ export function useListUpdates() {
 
     const refetch = (queryKey: QueryKey) =>
       void queryClient.invalidateQueries({ queryKey })
+    // A refetch joins a first download already under way, so stop that one.
+    const restart = async (queryKey: QueryKey) => {
+      await queryClient.cancelQueries({ queryKey })
+      refetch(queryKey)
+    }
     const refetchLive = () => refetch(LIVE_KEY)
     // Badges show only in the member's spaces.
     const refetchSpaces = () => {
@@ -150,7 +158,9 @@ export function useListUpdates() {
       else if (kind === LIVE_CHANGED) refetchLive()
       else if (kind === "edits") refetch([...EDITS_KEY, detail])
       else if (kind === "comments")
-        comments.add(() => refetch([...COMMENTS_KEY, detail]))
+        comments.add(() =>
+          refetch(detail ? [...COMMENTS_KEY, detail] : COMMENTS_KEY),
+        )
       else if (kind === "library") libraryChangedTo(Number(detail))
     }
 
@@ -159,14 +169,15 @@ export function useListUpdates() {
       for (const kind of [LISTS_CHANGED, TRASH_CHANGED, SPACES_CHANGED])
         receive(kind)
       refetchLive()
-      refetch(LIBRARY_KEY)
       refetch(EDITS_KEY)
-      refetch(COMMENTS_KEY)
+      library.add(() => restart(LIBRARY_KEY))
+      comments.add(() => restart(COMMENTS_KEY))
     }
 
     // The page has just loaded its lists. The server repeats what changed
     // since, so the first open refetches nothing.
-    let missedChanges = false
+    let missedChanges = usedBefore.has(queryClient)
+    usedBefore.add(queryClient)
 
     const connect = () => {
       const current = new WebSocket(listUpdatesUrl(window.location))

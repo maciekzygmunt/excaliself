@@ -6,6 +6,7 @@ import {
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import type { Library } from "@/features/library/queries"
 import {
   POLL_INTERVAL_MS,
   PUSHED_POLL_INTERVAL_MS,
@@ -28,6 +29,7 @@ import { useListUpdates } from "./use-list-updates"
 // The query modules import server functions; the hook only needs their keys.
 vi.mock("@/features/drawings/server", () => ({}))
 vi.mock("@/features/folders/server", () => ({}))
+vi.mock("@/features/library/server", () => ({}))
 
 let sockets: FakeSocket[] = []
 
@@ -300,6 +302,37 @@ test("the first open refetches nothing; a reconnect catches up on it all", async
     ["comments"],
   ])
     expect(invalidatedKeys()).toContainEqual(key)
+})
+
+test("a shell opened again in the same page catches up on it all", async () => {
+  const { queryClient, unmount, invalidatedKeys } = renderListUpdates()
+  act(() => sockets[0].open())
+  unmount()
+
+  renderHook(() => useListUpdates(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  })
+  await act(async () => sockets[1].open())
+  expect(invalidatedKeys()).toContainEqual(["library"])
+  expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
+})
+
+test("a reconnect restarts a first download, which may predate the outage", async () => {
+  const { queryClient } = renderListUpdates()
+  act(() => sockets[0].open())
+  const queryFn = vi.fn(() => new Promise<Library>(() => {}))
+  const stop = new QueryObserver<Library>(queryClient, {
+    queryKey: ["library"],
+    queryFn,
+  }).subscribe(() => {})
+  act(() => sockets[0].close(1006))
+  waitOutBackoff()
+  await act(async () => sockets[1].open())
+  await vi.advanceTimersByTimeAsync(0)
+  expect(queryFn).toHaveBeenCalledTimes(2)
+  stop()
 })
 
 test("pushed data polls slowly while the socket is up, and fast while it is down", async () => {

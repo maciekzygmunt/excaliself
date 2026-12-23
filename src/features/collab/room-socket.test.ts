@@ -201,3 +201,33 @@ test("a Private room's badge is only its creator's news, even once it ended", as
     ["live", { to: ["ada"] }],
   ])
 })
+
+test("a guest's new name refreshes the badges that show it", async () => {
+  const notify = vi.spyOn(listUpdates, "notify").mockImplementation(() => {})
+  const seat = { participant: { name: "Guest" } }
+  registry.rooms.set("drawing-1", {
+    access: { space: "team", createdBy: "ada" },
+    seats: new Map([["c1", seat]]),
+  })
+  const entry = defineRoomSocket(async () => admitted, {
+    limitFailures: false,
+  }) as unknown as Message & { open(peer: unknown): Promise<void> }
+  const peer = {
+    id: "c1",
+    request: from("203.0.113.43"),
+    context: { roomId: "drawing-1", identity: admitted.identity },
+    close: vi.fn(),
+  }
+  await entry.open(peer)
+  notify.mockClear()
+
+  const send = () => entry.message(peer, { rawData: "{}", text: () => "{}" })
+  await send()
+  expect(notify).not.toHaveBeenCalled()
+  receiveFromPeer.mockImplementationOnce(async () => {
+    seat.participant = { name: "Quiet Otter" }
+    return "ok"
+  })
+  await send()
+  expect(notify).toHaveBeenCalledWith("live", {})
+})
