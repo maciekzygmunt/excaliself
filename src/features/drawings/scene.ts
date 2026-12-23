@@ -289,13 +289,15 @@ export function useKnownStoredIds(
 }
 
 /**
- * `known` loses the images the server turns out to lack. `onOverCap` gets ones
- * it refused: the drawing's image cap is full.
+ * After a save, `known` is what the server holds. `onOverCap` gets images it
+ * refused, as the drawing's image cap is full; `onEvicted`, removed ones it
+ * dropped to make room.
  */
 export function useSaveScenePayload(
   id: string,
   known: Set<string>,
   onOverCap: (fileIds: string[]) => void,
+  onEvicted: (files: BinaryFileData[]) => void,
 ) {
   const queryClient = useQueryClient()
   return useCallback(
@@ -318,15 +320,21 @@ export function useSaveScenePayload(
         payload.files.filter((file) => !stored.has(file.fileId)),
       )
       const overCap = new Set<string>()
+      const evicted: PersistedFile[] = []
       if (result.status === "saved") {
         for (const fileId of result.overCapFileIds) overCap.add(fileId)
+        evicted.push(...result.evictedFiles)
         // The server lost some (another tab removed them): send those too.
         const missing = new Set(result.missingFileIds)
         const resend = payload.files.filter((file) => missing.has(file.fileId))
         if (resend.length > 0) result = await send(resend)
-        if (result.status === "saved")
+        if (result.status === "saved") {
           for (const fileId of result.overCapFileIds) overCap.add(fileId)
+          evicted.push(...result.evictedFiles)
+        }
       }
+      // Before anything else: an undo finds these bytes nowhere else.
+      if (evicted.length > 0) onEvicted(Object.values(toBinaryFiles(evicted)))
       // Shared or moved to Team elsewhere: refetching the share and the
       // drawing flips this canvas to a Room, and joining it reconciles the
       // local scene.
@@ -354,21 +362,27 @@ export function useSaveScenePayload(
       // server's: it names the drawing's preview, so any other would fetch
       // that twice.
       const { updatedAt } = result
+      const storedFileIds = [
+        ...payload.fileIds.filter(
+          (fileId) => !overCap.has(fileId) && !unsent.has(fileId),
+        ),
+        ...payload.keepFileIds.filter(
+          (fileId) =>
+            stored.has(fileId) &&
+            !evicted.some((file) => file.fileId === fileId),
+        ),
+      ]
+      known.clear()
+      for (const fileId of storedFileIds) known.add(fileId)
       queryClient.setQueryData(drawingQueryOptions(id).queryKey, (prev) => {
         if (!prev) return prev
         return {
           ...prev,
           data: payload.data,
           updatedAt,
-          storedFileIds: [
-            ...payload.fileIds.filter(
-              (fileId) => !overCap.has(fileId) && !unsent.has(fileId),
-            ),
-            ...payload.keepFileIds.filter((fileId) => stored.has(fileId)),
-          ],
+          storedFileIds,
         }
       })
-      for (const fileId of [...unsent, ...overCap]) known.delete(fileId)
       queryClient.setQueryData(drawingsQueryOptions().queryKey, (drawings) =>
         drawings?.map((drawing) =>
           drawing.id === id
@@ -383,6 +397,6 @@ export function useSaveScenePayload(
       // Unsaved until they load: the next change then sends them.
       return unsent.size > 0 ? "skipped" : "saved"
     },
-    [id, known, queryClient, onOverCap],
+    [id, known, queryClient, onOverCap, onEvicted],
   )
 }

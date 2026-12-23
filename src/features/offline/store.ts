@@ -349,6 +349,24 @@ export function writeDeviceDraft(
   })
 }
 
+/** Adds images the server already holds. Not an edit, so the status stays. */
+export function addDeviceImages(
+  owner: string,
+  id: string,
+  images: readonly PersistedFile[],
+) {
+  return transact("readwrite", async ({ drawings, files }) => {
+    if (!(await done(drawings.get([owner, id])))) return
+    const storedIds = await storedFileIds(files, owner, id)
+    putFiles(
+      files,
+      owner,
+      id,
+      images.filter((image) => !storedIds.has(image.fileId)),
+    )
+  })
+}
+
 /**
  * The server stored `saved` at `revision`, written by `writer`. Clean if the
  * copy holds just that. A later draft of the same writer builds on it; one

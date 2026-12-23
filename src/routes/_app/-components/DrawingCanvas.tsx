@@ -2,6 +2,7 @@ import { Excalidraw, MainMenu } from "@excalidraw/excalidraw"
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types"
 import type {
   AppState,
+  BinaryFileData,
   BinaryFiles,
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types"
@@ -15,7 +16,6 @@ import {
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -131,7 +131,6 @@ export function DrawingCanvas({
     initialData,
   )
   const storedFileIds = drawing?.storedFileIds ?? NO_FILE_IDS
-  const storedFileIdSet = useMemo(() => new Set(storedFileIds), [storedFileIds])
   const knownStoredIds = useKnownStoredIds(initialData?.elements, storedFileIds)
   const renameMutation = useRenameDrawing()
   const [excalidrawAPI, setExcalidrawAPI] =
@@ -153,10 +152,15 @@ export function DrawingCanvas({
     },
     [excalidrawAPI],
   )
+  const handleImagesEvicted = useCallback(
+    (files: BinaryFileData[]) => excalidrawAPI?.addFiles(files),
+    [excalidrawAPI],
+  )
   const saveScenePayload = useSaveScenePayload(
     drawingId,
     knownStoredIds,
     handleImagesOverCap,
+    handleImagesEvicted,
   )
 
   const [shareOpen, setShareOpen] = useState(false)
@@ -476,7 +480,7 @@ export function DrawingCanvas({
         for (const fileId of selectOversizedImages(
           elements,
           files,
-          storedFileIdSet,
+          knownStoredIds,
         )) {
           markImageStatus(excalidrawAPI, fileId, "error")
           toastImageTooLarge()
@@ -497,7 +501,7 @@ export function DrawingCanvas({
       roomChange,
       isLive,
       excalidrawAPI,
-      storedFileIdSet,
+      knownStoredIds,
     ],
   )
 

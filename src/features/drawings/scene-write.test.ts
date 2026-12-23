@@ -83,7 +83,16 @@ function fakeDb(options: {
     delete: (table: unknown) => ({
       where: (where: SQL) => {
         calls.push({ kind: "delete", table, where })
-        return Promise.resolve()
+        return Object.assign(Promise.resolve(), {
+          returning: () =>
+            Promise.resolve([
+              {
+                fileId: "removed",
+                mimeType: "image/png",
+                bytes: Buffer.from("ABCD"),
+              },
+            ]),
+        })
       },
     }),
   }
@@ -117,6 +126,7 @@ test("a solo save writes the scene, its search text, and bumps updatedAt", async
     status: "saved",
     missingFileIds: [],
     overCapFileIds: [],
+    evictedFiles: [],
     updatedAt: expect.any(Date),
   })
   const update = calls.find((call) => call.kind === "update")
@@ -254,6 +264,7 @@ test("a used image with no stored bytes is reported missing", async () => {
     status: "saved",
     missingFileIds: ["lost", "bad"],
     overCapFileIds: [],
+    evictedFiles: [],
     updatedAt: expect.any(Date),
   })
   expect(calls.some((call) => call.kind === "insert")).toBe(false)
@@ -300,6 +311,7 @@ test("images past the drawing's image cap are not stored, and reported", async (
     status: "saved",
     missingFileIds: [],
     overCapFileIds: ["over"],
+    evictedFiles: [],
     updatedAt: expect.any(Date),
   })
   const inserted = calls.find((call) => call.kind === "insert")
@@ -325,7 +337,11 @@ test("a removed image kept for undo makes way for a new one at the image cap", a
     MAX_IMAGE_BYTES,
   )
 
-  expect(result).toMatchObject({ overCapFileIds: [] })
+  // With its bytes, as the client may not have them yet.
+  expect(result).toMatchObject({
+    overCapFileIds: [],
+    evictedFiles: [file("removed")],
+  })
   const removed = calls.find((call) => call.kind === "delete")
   expect(toParams(removed?.where as SQL)).toEqual(["d1", "removed"])
 })

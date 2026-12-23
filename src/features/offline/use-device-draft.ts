@@ -5,7 +5,7 @@ import {
   type SceneData,
 } from "@/features/drawings/scene"
 import { useDebounceCallback } from "@/hooks/use-debounce-callback"
-import { writeDeviceDraft } from "./store"
+import { addDeviceImages, writeDeviceDraft } from "./store"
 
 /**
  * Writes an editor's changes to its device copy once they pause. The first
@@ -29,6 +29,9 @@ export function useDeviceDraft(
   const writer = useRef("")
   const [state, setState] = useState<"opened" | "written" | "failed">("opened")
 
+  /** Images of the scene as opened that were offered to the copy. */
+  const offered = useRef(new Set<string>())
+
   // A change made before the copy is ready, written once it is.
   const missed = useRef<SceneData | null>(null)
   const write = useDebounceCallback((scene: SceneData) => {
@@ -38,7 +41,21 @@ export function useDeviceDraft(
     }
     const payload = buildScenePayload(scene, storedRef.current)
     const sig = getScenePayloadSignature(payload)
-    if (sig === writtenSig.current) return
+    if (sig === writtenSig.current) {
+      // No edit, but an image that just loaded may be new to the copy.
+      const loaded = payload.files.filter(
+        (file) => !offered.current.has(file.fileId),
+      )
+      if (loaded.length === 0) return
+      for (const file of loaded) offered.current.add(file.fileId)
+      writes.current = writes.current.then(async (ok) => {
+        await addDeviceImages(owner, id, loaded).catch(() => {
+          for (const file of loaded) offered.current.delete(file.fileId)
+        })
+        return ok
+      })
+      return
+    }
     writtenSig.current = sig
     // The session at queue time: a new one may start before this lands.
     const session = { writer: writer.current, base: base.current }

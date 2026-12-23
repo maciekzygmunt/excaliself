@@ -11,7 +11,8 @@ import {
   type RoomFileUpload,
 } from "@/features/collab/room-files"
 import { editableBy, isSharedSpace } from "@/features/spaces/access"
-import { bodyToBytes } from "./file-bytes"
+import { bodyToBytes, bytesToDataUrl } from "./file-bytes"
+import type { PersistedFile } from "./scene"
 import { sceneRevision, storedSceneRevision } from "./scene-revision"
 import { parseSceneElements, sceneText } from "./search"
 
@@ -25,6 +26,8 @@ export type SceneWriteResult =
       missingFileIds: string[]
       /** Not stored: over `MAX_DRAWING_IMAGE_BYTES`. The client flags them `error`. */
       overCapFileIds: string[]
+      /** `keepFileIds` images no longer stored: new ones needed their room. */
+      evictedFiles: PersistedFile[]
       /** The drawing's new edit time. */
       updatedAt: Date
     }
@@ -138,31 +141,39 @@ export async function writeDrawingScene(
       ? [...existingFileIds].filter((fileId) => !referenced.has(fileId))
       : []
     const kept = unused.filter((fileId) => input.keepFileIds?.includes(fileId))
-    const removeFiles = async (fileIds: string[]) => {
-      if (fileIds.length === 0) return
-      await tx
-        .delete(drawingFiles)
-        .where(
-          and(
-            eq(drawingFiles.drawingId, id),
-            inArray(drawingFiles.fileId, fileIds),
-          ),
-        )
-    }
+    const fileIdsToRemove = unused.filter((fileId) => !kept.includes(fileId))
+    const rowsOf = (fileIds: string[]) =>
+      and(eq(drawingFiles.drawingId, id), inArray(drawingFiles.fileId, fileIds))
     const newFiles = files.filter(
       ({ file }) => !existingFileIds.has(file.fileId),
     )
 
-    await removeFiles(unused.filter((fileId) => !kept.includes(fileId)))
+    if (fileIdsToRemove.length > 0)
+      await tx.delete(drawingFiles).where(rowsOf(fileIdsToRemove))
 
     // Measured after the delete, so removing images frees room for new ones.
     const measureBudget = async () =>
       MAX_DRAWING_IMAGE_BYTES - (await storedImageBytes(tx, id))
     let budget = newFiles.length > 0 ? await measureBudget() : 0
     const needed = newFiles.reduce((sum, file) => sum + file.byteLength, 0)
-    // An image in use comes before the undo of one that's gone.
+    // Images in use come before removed ones. Their bytes go to the client,
+    // as an undo may still want them.
+    let evictedFiles: PersistedFile[] = []
     if (needed > budget && kept.length > 0) {
-      await removeFiles(kept)
+      const evicted = await tx
+        .delete(drawingFiles)
+        .where(rowsOf(kept))
+        .returning({
+          fileId: drawingFiles.fileId,
+          mimeType: drawingFiles.mimeType,
+          bytes: drawingFiles.bytes,
+          createdAt: drawingFiles.createdAt,
+        })
+      evictedFiles = evicted.map(({ bytes, ...file }) => ({
+        ...file,
+        // PGlite answers with a plain Uint8Array.
+        dataUrl: bytesToDataUrl(file.mimeType, Buffer.from(bytes)),
+      }))
       budget = await measureBudget()
     }
     const rowsToInsert = []
@@ -199,6 +210,7 @@ export async function writeDrawingScene(
       status: "saved" as const,
       missingFileIds,
       overCapFileIds,
+      evictedFiles,
       updatedAt: now,
     }
   })

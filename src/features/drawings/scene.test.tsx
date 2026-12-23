@@ -58,6 +58,7 @@ function renderSaver(
   drawing: object = DRAWING,
   onOverCap: (fileIds: string[]) => void = () => {},
   known = new Set<string>(),
+  onEvicted: (files: unknown[]) => void = () => {},
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -68,7 +69,7 @@ function renderSaver(
     current: null as ((payload: typeof PAYLOAD) => Promise<unknown>) | null,
   }
   function Harness() {
-    saveRef.current = useSaveScenePayload("d1", known, onOverCap)
+    saveRef.current = useSaveScenePayload("d1", known, onOverCap, onEvicted)
     return null
   }
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -83,6 +84,7 @@ test("a committed save is mirrored into the drawing cache", async () => {
     status: "saved",
     missingFileIds: [],
     overCapFileIds: [],
+    evictedFiles: [],
     updatedAt: savedAt,
   })
   const { queryClient, saveRef } = renderSaver()
@@ -149,6 +151,7 @@ test("image bytes go up once: stored images are not sent again", async () => {
     status: "saved",
     missingFileIds: [],
     overCapFileIds: [],
+    evictedFiles: [],
     updatedAt: savedAt,
   })
   const { saveRef } = renderSaver({ ...DRAWING, storedFileIds: ["old"] })
@@ -168,12 +171,14 @@ test("images the server reports missing are sent again", async () => {
       status: "saved",
       missingFileIds: ["old"],
       overCapFileIds: [],
+      evictedFiles: [],
       updatedAt: savedAt,
     })
     .mockResolvedValueOnce({
       status: "saved",
       missingFileIds: [],
       overCapFileIds: [],
+      evictedFiles: [],
       updatedAt: savedAt,
     })
   const { saveRef } = renderSaver({ ...DRAWING, storedFileIds: ["old"] })
@@ -253,6 +258,7 @@ test("images refused at the image cap are reported and kept out of the cache", a
       status: "saved",
       missingFileIds: [],
       overCapFileIds: ["big"],
+      evictedFiles: [],
       updatedAt: savedAt,
     })
   const onOverCap = vi.fn()
@@ -308,6 +314,7 @@ test("a save made while a stored image loads keeps it known as stored", async ()
     status: "saved",
     missingFileIds: [],
     overCapFileIds: [],
+    evictedFiles: [],
     updatedAt: new Date(),
   })
   const { queryClient, saveRef } = renderSaver({
@@ -332,6 +339,7 @@ test("an image another tab removed while it loads here is sent once it has", asy
       status: "saved",
       missingFileIds: ["slow", "broken-before"],
       overCapFileIds: [],
+      evictedFiles: [],
       updatedAt: new Date(),
     })
   const known = new Set(["slow"])
@@ -352,6 +360,40 @@ test("an image another tab removed while it loads here is sent once it has", asy
     queryClient.getQueryData(drawingQueryOptions("d1").queryKey)?.storedFileIds,
   ).toEqual([])
   expect(known).toEqual(new Set())
+})
+
+test("a removed image the server dropped for room goes to the canvas", async () => {
+  vi.mocked(saveDrawingScene)
+    .mockReset()
+    .mockResolvedValue({
+      status: "saved",
+      missingFileIds: [],
+      overCapFileIds: [],
+      evictedFiles: [
+        { fileId: "removed", mimeType: "image/png", dataUrl: "data:,x" },
+      ],
+      updatedAt: savedAt,
+    })
+  const known = new Set(["removed"])
+  const onEvicted = vi.fn()
+  const { queryClient, saveRef } = renderSaver(
+    { ...DRAWING, storedFileIds: ["removed"] },
+    undefined,
+    known,
+    onEvicted,
+  )
+
+  await act(async () => {
+    await saveRef.current?.({ ...withImages("new"), keepFileIds: ["removed"] })
+  })
+
+  expect(onEvicted).toHaveBeenCalledWith([
+    expect.objectContaining({ id: "removed", dataURL: "data:,x" }),
+  ])
+  expect(
+    queryClient.getQueryData(drawingQueryOptions("d1").queryKey)?.storedFileIds,
+  ).toEqual(["new"])
+  expect(known).toEqual(new Set(["new"]))
 })
 
 test("a refetch that drops or adds an image leaves an untouched scene's signature alone", () => {
