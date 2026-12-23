@@ -21,7 +21,7 @@ async function connectPostgres(): Promise<Db> {
     connectionTimeoutMillis: 5_000,
   }
 
-  // Not from the pool: its statement timeout would stop a long migration.
+  // Not from the pool: a statement timeout would stop a long migration.
   const migrator = new Client(connection)
   // Shows a migration's RAISE WARNING (e.g. images 0009 deletes) in the app log.
   migrator.on("notice", (notice) => {
@@ -29,6 +29,8 @@ async function connectPostgres(): Promise<Db> {
   })
   try {
     await migrator.connect()
+    // The role or DATABASE_URL can set one too.
+    await migrator.query("SET statement_timeout = 0")
     await migrate(drizzle(migrator), { migrationsFolder: "./drizzle" })
     await migrator.end()
     console.log("Database migrations applied")
