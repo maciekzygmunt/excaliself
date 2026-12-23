@@ -94,6 +94,8 @@ beforeAll(async () => {
       ...at,
     })
   }
+  // In place for the limited calls too, so only the limit can refuse them.
+  await call(db, null, "import_library", { library })
 }, 30_000)
 
 async function rpc(
@@ -192,7 +194,10 @@ const refusals: Record<
   ],
   list_library_items: () => [{}],
   import_library: () => [{ library }],
-  preview_drawing_edit: (space) => [{ id: `${space}-doc`, add: elements }],
+  preview_drawing_edit: (space) => [
+    { id: `${space}-doc`, add: elements },
+    { id: "work-doc", libraryItems: libraryPlacement },
+  ],
   edit_drawing: (space) => [
     { id: `${space}-doc`, summary: "Change", add: elements },
   ],
@@ -280,9 +285,6 @@ test.each(
     await expect(
       db.transaction(async (tx) => {
         const on = tx as unknown as Db
-        // Something to list and place.
-        if (tool !== "import_library")
-          await call(on, null, "import_library", { library })
         if (tool === "get_drawing_edit") await discardEdit(`${space}-doc`)
         const [allowed] = await Promise.all([
           call(on, null, tool, args),
