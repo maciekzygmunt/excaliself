@@ -4,13 +4,8 @@
 import { randomUUID } from "node:crypto"
 import type { Db } from "@/db"
 import { drawings, type Space } from "@/db/schema"
-import { assertFolderTarget } from "@/features/folders/ownership"
-import { lockFolderTree } from "@/features/folders/tree-lock"
-import {
-  type Actor,
-  actorId,
-  requireSpaceEditor,
-} from "@/features/spaces/access"
+import { lockPlacement } from "@/features/folders/ownership"
+import { type Actor, actorId } from "@/features/spaces/access"
 import { sceneText } from "./search"
 
 /**
@@ -31,11 +26,7 @@ export async function insertDrawing(
   const id = randomUUID()
   const now = new Date()
   return db.transaction(async (tx) => {
-    await lockFolderTree(tx, "place")
-    const space = input.folderId
-      ? await assertFolderTarget(tx, actor, input.folderId)
-      : input.space
-    await requireSpaceEditor(tx, actor, space)
+    const space = await lockPlacement(tx, actor, input.folderId, input.space)
     await tx.insert(drawings).values({
       id,
       name: input.name,

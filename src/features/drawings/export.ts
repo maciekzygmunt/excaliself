@@ -1,5 +1,6 @@
 import { createClientOnlyFn } from "@tanstack/react-start"
 import { toast } from "sonner"
+import { mapPool } from "@/lib/map-pool"
 import { m } from "@/paraglide/messages"
 import { getDrawingWithFiles } from "./server"
 
@@ -62,29 +63,30 @@ const FETCH_CONCURRENCY = 4
  * more as a zip of them. Throws if any drawing fails.
  */
 export async function exportDrawings(drawings: { id: string }[]) {
-  const files: File[] = []
-  for (let i = 0; i < drawings.length; i += FETCH_CONCURRENCY)
-    files.push(
-      ...(await Promise.all(
-        drawings
-          .slice(i, i + FETCH_CONCURRENCY)
-          .map(({ id }) => fetchDrawingFile(id)),
-      )),
-    )
+  const files = await mapPool(drawings, FETCH_CONCURRENCY, ({ id }) =>
+    fetchDrawingFile(id),
+  )
   if (files.length === 1) {
     downloadFile(files[0])
     return
   }
-  const [{ zipSync }, contents] = await Promise.all([
+  const [{ zip }, contents] = await Promise.all([
     loadZip(),
     Promise.all(files.map(async (f) => new Uint8Array(await f.arrayBuffer()))),
   ])
   const names = distinctFileNames(files.map((f) => f.name))
-  const zip = zipSync(
-    Object.fromEntries(names.map((name, i) => [name, contents[i]])),
+  const entries = Object.fromEntries(
+    names.map((name, i) => [name, contents[i]]),
+  )
+  // Compresses in workers, so the page stays responsive. The fastest level:
+  // most of a big export is images, which hardly shrink.
+  const bytes = await new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) =>
+    zip(entries, { level: 1 }, (error, data) =>
+      error ? reject(error) : resolve(data),
+    ),
   )
   const date = new Date().toISOString().slice(0, 10)
   downloadFile(
-    new File([zip], `excaliself-${date}.zip`, { type: "application/zip" }),
+    new File([bytes], `excaliself-${date}.zip`, { type: "application/zip" }),
   )
 }

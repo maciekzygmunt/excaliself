@@ -1,10 +1,10 @@
 "use server"
 
 import { createServerFn } from "@tanstack/react-start"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { drawingFiles, drawings, PRIVATE_SPACE, stars } from "@/db/schema"
+import { drawingFiles, drawings, PRIVATE_SPACE } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
 import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
@@ -14,6 +14,7 @@ import { restoreDrawingUnit } from "@/features/trash/restore"
 import { trashDrawingUnit } from "@/features/trash/trash"
 import { authMiddleware } from "@/middleware/auth"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
+import { starDrawings } from "./bulk"
 import { insertDrawing } from "./create"
 import { copyDrawing } from "./duplicate"
 import { bytesToDataUrl } from "./file-bytes"
@@ -148,33 +149,9 @@ export const setDrawingStarred = createServerFn({ method: "POST" })
       starred: z.boolean(),
     }),
   )
-  .handler(async ({ data: { id, starred }, context }) => {
-    const userId = context.session.user.id
-    // A star is the caller's own row, so the drawing's updatedAt stays put:
-    // starring is not an edit and must not reshuffle recency-ordered lists.
-    const [drawing] = await db
-      .select({ id: drawings.id })
-      .from(drawings)
-      .where(
-        and(
-          eq(drawings.id, id),
-          visibleTo(drawings, userId),
-          isNull(drawings.deletedAt),
-        ),
-      )
-    if (!drawing) throw new Error("Drawing not found")
-
-    if (starred) {
-      await db
-        .insert(stars)
-        .values({ userId, drawingId: id })
-        .onConflictDoNothing()
-    } else {
-      await db
-        .delete(stars)
-        .where(and(eq(stars.userId, userId), eq(stars.drawingId, id)))
-    }
-  })
+  .handler(({ data: { id, starred }, context }) =>
+    starDrawings(db, context.session.user.id, [id], starred),
+  )
 
 export const saveDrawingScene = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

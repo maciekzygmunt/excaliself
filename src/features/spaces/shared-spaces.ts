@@ -3,8 +3,8 @@
 
 import { asc } from "drizzle-orm"
 import type { Db } from "@/db"
-import { spaces, TEAM_SPACE } from "@/db/schema"
-import { memberOf, permissionOf } from "./access"
+import { spaceMembers, spaces, TEAM_SPACE } from "@/db/schema"
+import { memberOf, memberRowOf, permissionOf } from "./access"
 import type { SpaceIcon, SpacePermission } from "./space-ids"
 import { isTeamEnabled } from "./team-enabled"
 
@@ -34,6 +34,7 @@ export async function sharedSpacesOf(
         permission: permissionOf(userId),
       })
       .from(spaces)
+      .leftJoin(spaceMembers, memberRowOf(userId))
       .where(memberOf(userId))
       .orderBy(asc(spaces.name)),
     isTeamEnabled(db),

@@ -72,7 +72,7 @@ export async function importScene(
   const prepared = prepareScene(input.content)
 
   return db.transaction(async (tx) => {
-    await lockFolderTree(tx, "place")
+    await lockFolderTree(tx, "place", userId, [space])
 
     const [existing] = await tx
       .select({ id: drawings.id })

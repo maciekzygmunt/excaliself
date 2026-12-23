@@ -3,7 +3,7 @@
 // Kept out of server.ts, which imports the live db, so tests can drive it with
 // a fake db. move-live.ts adds the Rooms.
 
-import { and, eq, inArray, isNull } from "drizzle-orm"
+import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import type { Db } from "@/db"
 import {
   drawings,
@@ -40,7 +40,12 @@ export async function moveToSpace(
   sourceSpace: string = PRIVATE_SPACE,
 ): Promise<string[]> {
   return db.transaction(async (tx) => {
-    await lockFolderTree(tx, item.type === "folder" ? "change" : "place")
+    await lockFolderTree(
+      tx,
+      item.type === "folder" ? "change" : "place",
+      actor,
+      [sourceSpace, space],
+    )
     await requireTargetSpace(tx, actor, space, sourceSpace)
     if (targetFolderId) {
       const [target] = await tx
@@ -57,11 +62,13 @@ export async function moveToSpace(
       if (!target) throw new Error("Folder not found")
     }
 
-    let drawingIds: string[]
+    let moved: { id: string }[]
     if (item.type === "drawing") {
-      const [drawing] = await tx
-        .select({ id: drawings.id })
-        .from(drawings)
+      // Drawing moves share the tree locks; a second move waits for this row
+      // and then finds it no longer in the source space.
+      moved = await tx
+        .update(drawings)
+        .set({ space, folderId: targetFolderId })
         .where(
           and(
             eq(drawings.id, item.id),
@@ -69,16 +76,8 @@ export async function moveToSpace(
             isNull(drawings.deletedAt),
           ),
         )
-        // Drawing moves share the tree lock; a second move waits here and
-        // then finds the row no longer in the source space.
-        .for("update")
-      if (!drawing) throw new Error("Drawing not found")
-      drawingIds = [drawing.id]
-
-      await tx
-        .update(drawings)
-        .set({ space, folderId: targetFolderId })
-        .where(eq(drawings.id, drawing.id))
+        .returning({ id: drawings.id })
+      if (moved.length === 0) throw new Error("Drawing not found")
     } else {
       // Trashed rows too: they still sit in the subtree.
       const sourceFolders = await tx
@@ -93,32 +92,26 @@ export async function moveToSpace(
       if (!root || root.deletedAt) throw new Error("Folder not found")
       const folderIds = [...collectFolderSubtreeIds(sourceFolders, item.id)]
 
-      const subtreeDrawings = await tx
-        .select({ id: drawings.id })
-        .from(drawings)
+      await tx
+        .update(folders)
+        .set({
+          space,
+          parentId: sql`case when ${eq(folders.id, item.id)} then ${targetFolderId}::text else ${folders.parentId} end`,
+        })
+        .where(inArray(folders.id, folderIds))
+      moved = await tx
+        .update(drawings)
+        .set({ space })
         .where(
           and(
             inArray(drawings.folderId, folderIds),
             inSource(drawings, actor, sourceSpace),
           ),
         )
-      drawingIds = subtreeDrawings.map((drawing) => drawing.id)
-
-      await tx
-        .update(folders)
-        .set({ space })
-        .where(inArray(folders.id, folderIds))
-      await tx
-        .update(folders)
-        .set({ parentId: targetFolderId })
-        .where(eq(folders.id, item.id))
-      if (drawingIds.length > 0)
-        await tx
-          .update(drawings)
-          .set({ space })
-          .where(inArray(drawings.id, drawingIds))
+        .returning({ id: drawings.id })
     }
 
+    const drawingIds = moved.map((drawing) => drawing.id)
     await dropMembersLinks(tx, drawingIds)
     return drawingIds
   })
@@ -136,7 +129,7 @@ export async function moveDrawingsToSpace(
   sourceSpace: string = PRIVATE_SPACE,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    await lockFolderTree(tx, "place")
+    await lockFolderTree(tx, "place", actor, [sourceSpace, space])
     await requireTargetSpace(tx, actor, space, sourceSpace)
     const moved = await tx
       .update(drawings)

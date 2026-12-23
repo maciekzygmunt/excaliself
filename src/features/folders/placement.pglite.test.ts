@@ -8,6 +8,7 @@ import { createPreviewDb } from "@/db/preview"
 import { drawings, folders, spaceMembers, users } from "@/db/schema"
 import { updateDrawingFields } from "@/features/drawings/update"
 import { insertFolder } from "./create"
+import { updateFolderFields } from "./update"
 
 const member = { id: "member-b", email: "b@example.com", name: "B" }
 
@@ -84,4 +85,41 @@ test("a drawing moves into its own Space's folder and back to the top", async ()
 
   await updateDrawingFields(db, member.id, "mine", { folderId: null })
   expect(await folderOf("mine")).toBeNull()
+}, 30_000)
+
+test("a folder can't move into itself or below itself, or into another space", async () => {
+  const [a, b, c] = ["a", "b", "c"]
+  await db.insert(folders).values(
+    [
+      { id: a, parentId: null },
+      { id: b, parentId: a },
+      { id: c, parentId: b },
+    ].map((row) => ({
+      ...row,
+      name: row.id,
+      space: "private",
+      createdBy: member.id,
+    })),
+  )
+  const parentOf = async (id: string) =>
+    (
+      await db
+        .select({ parentId: folders.parentId })
+        .from(folders)
+        .where(eq(folders.id, id))
+    )[0]?.parentId
+
+  for (const target of [a, c, "team-folder", "admin-private"])
+    await expect(
+      updateFolderFields(db, member.id, a, { parentId: target }),
+    ).rejects.toThrow("Folder not found")
+  expect(await parentOf(a)).toBeNull()
+
+  await updateFolderFields(db, member.id, c, { parentId: a, name: "C" })
+  expect(await parentOf(c)).toBe(a)
+  await updateFolderFields(db, member.id, c, { parentId: null })
+  expect(await parentOf(c)).toBeNull()
+  await expect(
+    updateFolderFields(db, member.id, "admin-private", { name: "Mine" }),
+  ).rejects.toThrow("Folder not found")
 }, 30_000)

@@ -10,7 +10,7 @@
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import { McpServer } from "@modelcontextprotocol/server"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { z } from "zod"
 import type { Db } from "@/db"
 import { drawings, PRIVATE_SPACE, TEAM_SPACE } from "@/db/schema"
@@ -56,6 +56,7 @@ import {
 import {
   isSharedSpace,
   memberSpaces,
+  visibleLiveTo,
   visibleTo,
 } from "@/features/spaces/access"
 import { moveItemToSpace } from "@/features/spaces/move-live"
@@ -283,13 +284,7 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         updatedAt: drawings.updatedAt,
       })
       .from(drawings)
-      .where(
-        and(
-          eq(drawings.id, id),
-          visibleTo(drawings, member),
-          isNull(drawings.deletedAt),
-        ),
-      )
+      .where(and(eq(drawings.id, id), visibleLiveTo(drawings, member)))
     // Same answer for a missing drawing and one the member can't see.
     if (!drawing) {
       throw new Error(
@@ -1673,9 +1668,7 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
     async ({ id, includeResolved }) => {
       const drawing = await findDrawing(id)
       const elements = await currentElements(id, drawing.data)
-      const threads = (await listThreads(db, member, id)).filter(
-        (thread) => includeResolved || thread.resolvedAt === null,
-      )
+      const threads = await listThreads(db, member, id, includeResolved)
       return json({
         total: threads.length,
         threads: threads.map((thread) => ({

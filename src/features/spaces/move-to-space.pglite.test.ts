@@ -10,6 +10,7 @@ import {
   drawingFiles,
   drawings,
   folders,
+  shareRedirects,
   shares,
   spaceMembers,
   spaces,
@@ -268,4 +269,86 @@ test("a bulk move between shared spaces is all or nothing, from one source space
     "b-1": "acme",
     "b-2": "acme",
   })
+}, 30_000)
+
+test("a folder lands under the target, its subfolders under it, and members links become redirects", async () => {
+  await db.insert(folders).values([
+    { id: "target", name: "t", space: "acme", createdBy: both.id },
+    { id: "mv", name: "mv", space: "private", createdBy: both.id },
+    {
+      id: "mv-child",
+      name: "c",
+      space: "private",
+      createdBy: both.id,
+      parentId: "mv",
+    },
+  ])
+  await db.insert(drawings).values(
+    ["mv-members", "mv-anyone"].map((id) => ({
+      id,
+      name: id,
+      space: "private",
+      createdBy: both.id,
+      folderId: "mv-child",
+    })),
+  )
+  await db.insert(shares).values(
+    (["members", "anyone"] as const).map((audience) => ({
+      id: `mv-${audience}`,
+      token: `mv-${audience}`,
+      drawingId: `mv-${audience}`,
+      audience,
+    })),
+  )
+
+  await moveToSpace(db, both.id, { type: "folder", id: "mv" }, "acme", "target")
+
+  expect(
+    await db
+      .select({ id: folders.id, parentId: folders.parentId })
+      .from(folders)
+      .where(inArray(folders.id, ["mv", "mv-child"]))
+      .orderBy(folders.id),
+  ).toEqual([
+    { id: "mv", parentId: "target" },
+    { id: "mv-child", parentId: "mv" },
+  ])
+  const moved = ["mv-members", "mv-anyone"]
+  expect(
+    await db
+      .select({ token: shares.token })
+      .from(shares)
+      .where(inArray(shares.drawingId, moved)),
+  ).toEqual([{ token: "mv-anyone" }])
+  expect(
+    await db
+      .select()
+      .from(shareRedirects)
+      .where(inArray(shareRedirects.drawingId, moved)),
+  ).toEqual([{ token: "mv-members", drawingId: "mv-members" }])
+}, 30_000)
+
+test("trashed items, and targets that are trashed or in another space, are refused", async () => {
+  const trash = { deletedAt: new Date(), trashRootId: "x" }
+  await db.insert(folders).values([
+    { id: "r-trashed", name: "f", space: "team", ...trash },
+    { id: "r-gone", name: "f", space: "acme", ...trash },
+    { id: "r-team", name: "f", space: "team" },
+  ])
+  await db
+    .insert(drawings)
+    .values([...team("r-live"), { ...team("r-dead")[0], ...trash }])
+  const move = (
+    type: "drawing" | "folder",
+    id: string,
+    target: string | null = null,
+  ) => moveToSpace(db, both.id, { type, id }, "acme", target, "team")
+
+  await expect(move("folder", "r-trashed")).rejects.toThrow("Folder not found")
+  await expect(move("drawing", "r-dead")).rejects.toThrow("Drawing not found")
+  for (const target of ["r-gone", "r-team"])
+    await expect(move("drawing", "r-live", target)).rejects.toThrow(
+      "Folder not found",
+    )
+  expect(await spaceOf(drawings, ["r-live"])).toEqual({ "r-live": "team" })
 }, 30_000)

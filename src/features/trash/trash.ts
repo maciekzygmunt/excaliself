@@ -6,7 +6,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawings, folders } from "@/db/schema"
 import { collectFolderSubtreeIds } from "@/features/folders/subtree"
-import { lockFolderTree } from "@/features/folders/tree-lock"
+import { lockFolderTreeOf } from "@/features/folders/tree-lock"
 import { type Actor, actorId, editableBy } from "@/features/spaces/access"
 
 /** Soft-deletes one drawing. The row keeps its folderId, so restore is in place. */
@@ -45,11 +45,18 @@ export async function trashFolderUnit(
 ): Promise<string[]> {
   const now = new Date()
   const swept = await db.transaction(async (tx) => {
-    await lockFolderTree(tx, "change")
+    const [space] = await lockFolderTreeOf(tx, "change", actor, folders, [id])
+    if (space === undefined) throw new Error("Folder not found")
     const liveFolders = await tx
       .select({ id: folders.id, parentId: folders.parentId })
       .from(folders)
-      .where(and(editableBy(folders, actor), isNull(folders.deletedAt)))
+      .where(
+        and(
+          eq(folders.space, space),
+          editableBy(folders, actor),
+          isNull(folders.deletedAt),
+        ),
+      )
     if (!liveFolders.some((folder) => folder.id === id))
       throw new Error("Folder not found")
 

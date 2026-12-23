@@ -40,10 +40,9 @@ export function collectFolderSubtreeIds(
  * trashed parent chain, so this is the only legal landing spot.
  */
 export function findNearestLiveAncestorId(
-  folders: TrashableFolderRef[],
+  byId: ReadonlyMap<string, TrashableFolderRef>,
   startId: string,
 ): string | null {
-  const byId = new Map(folders.map((folder) => [folder.id, folder]))
   const seen = new Set<string>()
   let currentId: string | null = startId
   while (currentId && !seen.has(currentId)) {
@@ -54,22 +53,6 @@ export function findNearestLiveAncestorId(
     currentId = folder.parentId
   }
   return null
-}
-
-/**
- * Whether `targetId` is a legal landing folder for the owner's live folders:
- * it must exist in `liveFolders`, and when moving a folder (`movingId`) it
- * must not be that folder or one of its descendants — a cycle would make the
- * subtree unreachable from root and loop every ancestor walk.
- */
-export function isValidFolderTarget(
-  liveFolders: FolderRef[],
-  targetId: string,
-  movingId?: string,
-): boolean {
-  if (!liveFolders.some((folder) => folder.id === targetId)) return false
-  if (movingId === undefined) return true
-  return !collectFolderSubtreeIds(liveFolders, movingId).has(targetId)
 }
 
 /** Each folder's path from its Space root, "Parent / Child", by id. */

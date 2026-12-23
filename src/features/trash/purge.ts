@@ -4,7 +4,7 @@
 // external cron — and repeated on an interval, so purge-overdue items left
 // over from downtime are caught on the next boot.
 
-import { and, inArray, lte } from "drizzle-orm"
+import { and, inArray, lte, or } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawings, folders } from "@/db/schema"
 import { purgeCutoff } from "./retention"
@@ -57,16 +57,19 @@ export function splitExpiredFolders(
  * trashed subtree, a folder restored or re-trashed later) are re-parented to
  * root before the deletes so no cascade ever purges something still live.
  *
+ * Most passes find nothing, so one lock-free query checks that first.
+ *
  * Concurrency: under READ COMMITTED a restore can commit between our reads
  * and our writes, clearing deletedAt — and an ID-only delete would then
- * cascade over the freshly restored rows. Guards, in order: the folder rows
- * are locked FOR UPDATE for the whole pass (a concurrent folder restore
- * blocks, then sees the purged rows as gone — the same outcome as restoring
- * a moment after the purge); the drawings delete re-evaluates deletedAt at
- * delete time, so a drawing restored before the delete reaches it is
- * skipped; and every drawing still inside an expired folder after that
- * delete — including one restored mid-pass — is re-parented to root before
- * the folder cascade fires.
+ * cascade over the freshly restored rows. Guards, in order: the expired
+ * folders and their direct children are locked FOR UPDATE for the whole pass
+ * (a concurrent folder restore blocks, then sees the purged rows as gone —
+ * the same outcome as restoring a moment after the purge); the drawings
+ * delete re-evaluates deletedAt at delete time, so a drawing restored before
+ * the delete reaches it is skipped; and every drawing still inside an expired
+ * folder after that delete — including one restored mid-pass — is re-parented
+ * to root before the folder cascade fires. Other folders stay unlocked, so
+ * the pass never holds up work on live ones.
  */
 export async function purgeExpiredTrash(
   db: Db,
@@ -74,11 +77,23 @@ export async function purgeExpiredTrash(
 ): Promise<PurgeCounts> {
   const cutoff = purgeCutoff(now)
 
+  const expired = await db
+    .select({ id: drawings.id })
+    .from(drawings)
+    .where(lte(drawings.deletedAt, cutoff))
+    .unionAll(
+      db
+        .select({ id: folders.id })
+        .from(folders)
+        .where(lte(folders.deletedAt, cutoff)),
+    )
+    .limit(1)
+  if (expired.length === 0) return { purgedDrawings: 0, purgedFolders: 0 }
+
   return db.transaction(async (tx) => {
-    // FOR UPDATE freezes every folder's deletedAt/parentId for the pass, so
-    // the sets computed below stay true through the deletes; it also blocks
-    // inserts of new children under a folder that is about to be purged
-    // (the FK check needs a share lock this transaction already holds).
+    // FOR UPDATE freezes these folders' deletedAt/parentId for the pass, so
+    // the sets computed below stay true through the deletes. No folder can
+    // become a child of an expired one meanwhile: nothing is placed in trash.
     const folderRows = await tx
       .select({
         id: folders.id,
@@ -86,6 +101,18 @@ export async function purgeExpiredTrash(
         deletedAt: folders.deletedAt,
       })
       .from(folders)
+      .where(
+        or(
+          lte(folders.deletedAt, cutoff),
+          inArray(
+            folders.parentId,
+            tx
+              .select({ id: folders.id })
+              .from(folders)
+              .where(lte(folders.deletedAt, cutoff)),
+          ),
+        ),
+      )
       .for("update")
     const { expiredIds, reparentIds } = splitExpiredFolders(folderRows, cutoff)
 

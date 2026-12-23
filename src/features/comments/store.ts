@@ -14,7 +14,12 @@ import {
   users,
 } from "@/db/schema"
 import { userDisplayName, userInitials } from "@/features/account/display-name"
-import { type Actor, actorId, visibleTo } from "@/features/spaces/access"
+import {
+  type Actor,
+  actorId,
+  visibleLiveTo,
+  visibleTo,
+} from "@/features/spaces/access"
 import { MAX_COMMENT_LENGTH } from "./limits"
 
 /** Where a pin sits; see `commentThreads` in the schema. */
@@ -81,73 +86,51 @@ async function findDrawing(
     .where(
       and(
         eq(drawings.id, drawingId),
-        visibleTo(drawings, actor),
-        forWrite ? isNull(drawings.deletedAt) : undefined,
+        (forWrite ? visibleLiveTo : visibleTo)(drawings, actor),
       ),
     )
   if (!drawing) throw new CommentRefused("no-drawing")
 }
 
 /** A thread on an untrashed drawing `actor` can see. */
-async function findWritableThread(db: Db, actor: Actor, threadId: string) {
-  const [thread] = await db
-    .select({
-      id: commentThreads.id,
-      drawingId: commentThreads.drawingId,
-      resolvedAt: commentThreads.resolvedAt,
-    })
-    .from(commentThreads)
-    .innerJoin(drawings, eq(drawings.id, commentThreads.drawingId))
-    .where(
-      and(
-        eq(commentThreads.id, threadId),
-        visibleTo(drawings, actor),
-        isNull(drawings.deletedAt),
-      ),
-    )
-  if (!thread) throw new CommentRefused("no-comment")
-  return thread
-}
-
-/**
- * Holds the thread row until the transaction ends, so a reply and a resolve,
- * or two deletes, can't interleave on one thread.
- */
-const lockThread = (tx: Pick<Db, "select">, threadId: string) =>
-  tx
+const writableThread = (
+  db: Pick<Db, "select">,
+  actor: Actor,
+  threadId: string,
+) =>
+  db
     .select({ resolvedAt: commentThreads.resolvedAt })
     .from(commentThreads)
-    .where(eq(commentThreads.id, threadId))
-    .for("update")
+    .innerJoin(drawings, eq(drawings.id, commentThreads.drawingId))
+    .where(and(eq(commentThreads.id, threadId), visibleLiveTo(drawings, actor)))
 
-/** A comment `userId` wrote, on an untrashed drawing they can see. */
-async function findOwnComment(db: Db, userId: string, commentId: string) {
-  const [comment] = await db
-    .select({ id: comments.id, threadId: comments.threadId })
+/** A comment `actor` wrote, on an untrashed drawing they can see. */
+const ownComment = (db: Pick<Db, "select">, actor: Actor, commentId: string) =>
+  db
+    .select({ threadId: commentThreads.id })
     .from(comments)
     .innerJoin(commentThreads, eq(commentThreads.id, comments.threadId))
     .innerJoin(drawings, eq(drawings.id, commentThreads.drawingId))
     .where(
       and(
         eq(comments.id, commentId),
-        eq(comments.authorId, userId),
-        visibleTo(drawings, userId),
-        isNull(drawings.deletedAt),
+        eq(comments.authorId, actorId(actor)),
+        visibleLiveTo(drawings, actor),
       ),
     )
-  if (!comment) throw new CommentRefused("no-comment")
-  return comment
-}
 
 /**
  * Every thread on a drawing, oldest first, each with its comments oldest
  * first. Trashed drawings too: their comments stay readable.
  */
-export async function listThreads(db: Db, actor: Actor, drawingId: string) {
-  await findDrawing(db, actor, drawingId, false)
-  const userId = actorId(actor)
+export async function listThreads(
+  db: Db,
+  actor: Actor,
+  drawingId: string,
+  includeResolved = true,
+) {
   const resolver = alias(users, "resolver")
-  const threads = await db
+  const threadsQuery = db
     .select({
       thread: commentThreads,
       resolver: {
@@ -163,11 +146,21 @@ export async function listThreads(db: Db, actor: Actor, drawingId: string) {
       commentReads,
       and(
         eq(commentReads.threadId, commentThreads.id),
-        eq(commentReads.userId, userId),
+        eq(commentReads.userId, actorId(actor)),
       ),
     )
-    .where(eq(commentThreads.drawingId, drawingId))
+    .where(
+      and(
+        eq(commentThreads.drawingId, drawingId),
+        includeResolved ? undefined : isNull(commentThreads.resolvedAt),
+      ),
+    )
     .orderBy(asc(commentThreads.createdAt))
+  // Rejects, whatever the threads are, if the caller can't see the drawing.
+  const [threads] = await Promise.all([
+    threadsQuery,
+    findDrawing(db, actor, drawingId, false),
+  ])
   if (threads.length === 0) return []
 
   const rows = await db
@@ -182,8 +175,15 @@ export async function listThreads(db: Db, actor: Actor, drawingId: string) {
     )
     .orderBy(asc(comments.createdAt))
 
+  const byThread = new Map<string, typeof rows>()
+  for (const row of rows) {
+    const own = byThread.get(row.comment.threadId)
+    if (own) own.push(row)
+    else byThread.set(row.comment.threadId, [row])
+  }
+
   return threads.map(({ thread, resolver, readAt }) => {
-    const own = rows.filter(({ comment }) => comment.threadId === thread.id)
+    const own = byThread.get(thread.id) ?? []
     return {
       id: thread.id,
       x: thread.x,
@@ -199,13 +199,13 @@ export async function listThreads(db: Db, actor: Actor, drawingId: string) {
       // else or by their AI client.
       unread: own.some(
         ({ comment }) =>
-          (comment.authorId !== userId || comment.via !== null) &&
+          (comment.authorId !== actorId(actor) || comment.via !== null) &&
           (!readAt || comment.createdAt > readAt),
       ),
       comments: own.map(({ comment, author }) => ({
         id: comment.id,
         author: person(author),
-        mine: comment.authorId === userId,
+        mine: comment.authorId === actorId(actor),
         via: comment.via,
         body: comment.body,
         createdAt: comment.createdAt,
@@ -225,7 +225,6 @@ export async function createThread(
 ): Promise<string> {
   const body = commentBody(input.body)
   await findDrawing(db, actor, input.drawingId, true)
-  const userId = actorId(actor)
   const { anchor } = input
   const id = randomUUID()
   const now = new Date()
@@ -233,7 +232,7 @@ export async function createThread(
     await tx.insert(commentThreads).values({
       id,
       drawingId: input.drawingId,
-      createdBy: userId,
+      createdBy: actorId(actor),
       x: anchor.x,
       y: anchor.y,
       ...(anchor.elementId !== undefined && {
@@ -247,7 +246,7 @@ export async function createThread(
     await tx.insert(comments).values({
       id: randomUUID(),
       threadId: id,
-      authorId: userId,
+      authorId: actorId(actor),
       via: input.via ?? null,
       body,
       createdAt: now,
@@ -263,15 +262,18 @@ export async function addReply(
   input: { threadId: string; body: string; via?: string },
 ): Promise<void> {
   const body = commentBody(input.body)
-  const thread = await findWritableThread(db, actor, input.threadId)
+  const { threadId } = input
   const now = new Date()
   await db.transaction(async (tx) => {
-    const [locked] = await lockThread(tx, thread.id)
-    if (!locked) throw new CommentRefused("no-comment")
-    if (locked.resolvedAt) throw new CommentRefused("resolved")
+    // Holds the thread, so a resolve can't land between the check and the reply.
+    const [thread] = await writableThread(tx, actor, threadId).for("update", {
+      of: commentThreads,
+    })
+    if (!thread) throw new CommentRefused("no-comment")
+    if (thread.resolvedAt) throw new CommentRefused("resolved")
     await tx.insert(comments).values({
       id: randomUUID(),
-      threadId: thread.id,
+      threadId,
       authorId: actorId(actor),
       via: input.via ?? null,
       body,
@@ -280,7 +282,7 @@ export async function addReply(
     await tx
       .update(commentThreads)
       .set({ lastActivityAt: now })
-      .where(eq(commentThreads.id, thread.id))
+      .where(eq(commentThreads.id, threadId))
   })
 }
 
@@ -291,7 +293,8 @@ export async function setResolved(
   threadId: string,
   resolved: boolean,
 ): Promise<void> {
-  await findWritableThread(db, actor, threadId)
+  const [thread] = await writableThread(db, actor, threadId)
+  if (!thread) throw new CommentRefused("no-comment")
   await db
     .update(commentThreads)
     .set(
@@ -311,12 +314,13 @@ export async function setResolved(
 /** Changes the text of the caller's own comment. */
 export async function editComment(
   db: Db,
-  userId: string,
+  actor: Actor,
   commentId: string,
   body: string,
 ): Promise<void> {
   const text = commentBody(body)
-  await findOwnComment(db, userId, commentId)
+  const [comment] = await ownComment(db, actor, commentId)
+  if (!comment) throw new CommentRefused("no-comment")
   await db
     .update(comments)
     .set({ body: text, editedAt: new Date() })
@@ -326,13 +330,17 @@ export async function editComment(
 /** Deletes the caller's own comment, and its thread when it was the last. */
 export async function deleteComment(
   db: Db,
-  userId: string,
+  actor: Actor,
   commentId: string,
 ): Promise<void> {
-  const { threadId } = await findOwnComment(db, userId, commentId)
   await db.transaction(async (tx) => {
-    // Two last comments deleted at once must not leave an empty thread.
-    await lockThread(tx, threadId)
+    // Holds the thread: two last comments deleted at once must not leave an
+    // empty one.
+    const [comment] = await ownComment(tx, actor, commentId).for("update", {
+      of: commentThreads,
+    })
+    if (!comment) throw new CommentRefused("no-comment")
+    const { threadId } = comment
     await tx.delete(comments).where(eq(comments.id, commentId))
     await tx
       .delete(commentThreads)
@@ -348,19 +356,19 @@ export async function deleteComment(
 /** Records that the caller has read a thread up to now. */
 export async function markRead(
   db: Db,
-  userId: string,
+  actor: Actor,
   threadId: string,
 ): Promise<void> {
   const [thread] = await db
     .select({ id: commentThreads.id })
     .from(commentThreads)
     .innerJoin(drawings, eq(drawings.id, commentThreads.drawingId))
-    .where(and(eq(commentThreads.id, threadId), visibleTo(drawings, userId)))
+    .where(and(eq(commentThreads.id, threadId), visibleTo(drawings, actor)))
   if (!thread) throw new CommentRefused("no-comment")
   const readAt = new Date()
   await db
     .insert(commentReads)
-    .values({ userId, threadId, readAt })
+    .values({ userId: actorId(actor), threadId, readAt })
     .onConflictDoUpdate({
       target: [commentReads.userId, commentReads.threadId],
       set: { readAt },

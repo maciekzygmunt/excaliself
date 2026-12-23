@@ -14,7 +14,9 @@ let permission = "edit"
 const db = {
   select: () => ({
     from: () => ({
-      where: async () => spaces.map((id) => ({ id, permission })),
+      leftJoin: () => ({
+        where: async () => spaces.map((id) => ({ id, permission })),
+      }),
     }),
   }),
 } as unknown as Parameters<typeof resolveRoomForToken>[0]

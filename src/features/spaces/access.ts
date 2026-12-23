@@ -4,7 +4,7 @@
 // every shared space. Every server module that reads or writes drawings or
 // folders goes through here; none checks createdBy or space itself.
 
-import { and, eq, inArray, type SQL, sql } from "drizzle-orm"
+import { and, eq, notInArray, type SQL, sql } from "drizzle-orm"
 import type { Db } from "@/db"
 import {
   type drawings,
@@ -37,54 +37,58 @@ const limitOf = (actor: Actor) =>
 export const canUsePrivate = (actor: Actor) =>
   limitOf(actor)?.includes(PRIVATE_SPACE) ?? true
 
-/** `rule`, only for the Spaces in `column` that `actor` is limited to. */
-function withinLimit(
-  actor: Actor,
-  column: typeof spaces.id | SpacedTable["space"],
-  rule: SQL,
-): SQL {
-  const limit = limitOf(actor)
-  return limit ? sql`(${rule} and ${inArray(column, limit)})` : rule
-}
-
 const isAdmin = (userId: string) =>
   sql`exists (select 1 from ${users} where ${users.id} = ${userId} and ${users.role} = 'admin')`
 
-/** Where condition on `spaces`: the shared spaces `actor` is a member of. */
-export function memberOf(actor: Actor): SQL {
-  const userId = actorId(actor)
-  const rule = sql`(${spaces.id} in (select ${spaceMembers.spaceId} from ${spaceMembers} where ${spaceMembers.userId} = ${userId}) or ${isAdmin(userId)})`
-  return withinLimit(actor, spaces.id, rule)
+/** Joins a member's own row onto a `spaces` select. */
+export const memberRowOf = (actor: Actor) =>
+  and(
+    eq(spaceMembers.spaceId, spaces.id),
+    eq(spaceMembers.userId, actorId(actor)),
+  )
+
+/**
+ * Column of a `spaces` select: what `actor` may do there, null when they are
+ * not in it or not allowed to use it. Needs
+ * `.leftJoin(spaceMembers, memberRowOf(actor))`.
+ */
+export function permissionOf(actor: Actor) {
+  const limit = limitOf(actor)
+  const outside = limit && sql`when ${notInArray(spaces.id, limit)} then null `
+  return sql<SpacePermission>`case ${outside ?? sql``}when ${isAdmin(actorId(actor))} then 'edit' else ${spaceMembers.permission} end`
 }
 
-/** Where condition on `spaces`: the shared spaces `actor` can edit in. */
-function editorOf(actor: Actor): SQL {
-  const userId = actorId(actor)
-  const rule = sql`(${spaces.id} in (select ${spaceMembers.spaceId} from ${spaceMembers} where ${spaceMembers.userId} = ${userId} and ${spaceMembers.permission} = 'edit') or ${isAdmin(userId)})`
-  return withinLimit(actor, spaces.id, rule)
-}
+/** Where condition for the same select: the shared spaces `actor` is in. */
+export const memberOf = (actor: Actor): SQL =>
+  sql`${permissionOf(actor)} is not null`
 
-/** Column of a `spaces` select filtered by `memberOf`: what `actor` may do. */
-export const permissionOf = (actor: Actor) =>
-  sql<SpacePermission>`case when ${editorOf(actor)} then 'edit' else 'view' end`
+// The ids of the shared spaces where `condition` holds for the member.
+const spacesWhere = (actor: Actor, condition: SQL) =>
+  sql`(select ${spaces.id} from ${spaces} left join ${spaceMembers} on ${memberRowOf(actor)} where ${condition})`
 
 /**
  * Where condition: rows of `table` that `actor` can see. For reads. A shared
- * space's trash is only for members who can edit there.
+ * space's trash is only for members who can edit there. To leave the trash
+ * out, use the cheaper {@link visibleLiveTo}.
  */
 export function visibleTo(table: SpacedTable, actor: Actor): SQL {
-  return sql`(${editableBy(table, actor)} or (${table.deletedAt} is null and ${table.space} in (select ${spaces.id} from ${spaces} where ${memberOf(actor)})))`
+  return sql`(${editableBy(table, actor)} or ${visibleLiveTo(table, actor)})`
+}
+
+/** Where condition: untrashed rows of `table` that `actor` can see. */
+export function visibleLiveTo(table: SpacedTable, actor: Actor): SQL {
+  return sql`(${table.deletedAt} is null and (${inPrivateSpaceOf(table, actor)} or ${table.space} in ${spacesWhere(actor, memberOf(actor))}))`
 }
 
 /** Where condition: rows of `table` that `actor` can change. For writes. */
 export function editableBy(table: SpacedTable, actor: Actor): SQL {
-  return sql`(${inPrivateSpaceOf(table, actor)} or ${table.space} in (select ${spaces.id} from ${spaces} where ${editorOf(actor)}))`
+  return sql`(${inPrivateSpaceOf(table, actor)} or ${table.space} in ${spacesWhere(actor, sql`${permissionOf(actor)} = 'edit'`)})`
 }
 
 /** Where condition: `actor`'s own Private rows, the ones only they can see. */
 export function inPrivateSpaceOf(table: SpacedTable, actor: Actor): SQL {
-  const rule = sql`(${eq(table.createdBy, actorId(actor))} and ${eq(table.space, PRIVATE_SPACE)})`
-  return withinLimit(actor, table.space, rule)
+  if (!canUsePrivate(actor)) return sql`false`
+  return sql`(${eq(table.createdBy, actorId(actor))} and ${eq(table.space, PRIVATE_SPACE)})`
 }
 
 /** The columns the access rule reads. */
@@ -120,6 +124,7 @@ export async function memberSpaces(
   const rows = await db
     .select({ id: spaces.id, permission: permissionOf(actor) })
     .from(spaces)
+    .leftJoin(spaceMembers, memberRowOf(actor))
     .where(memberOf(actor))
   return new Map(rows.map((row) => [row.id, row.permission]))
 }
@@ -147,6 +152,7 @@ export async function requireSpaceEditor(
   const [row] = await db
     .select({ permission: permissionOf(actor) })
     .from(spaces)
+    .leftJoin(spaceMembers, memberRowOf(actor))
     .where(and(eq(spaces.id, space), memberOf(actor)))
   if (!row) throw new Error("Space not found")
   if (row.permission !== "edit")
@@ -157,5 +163,14 @@ export async function requireSpaceEditor(
  * Team members are the instance's own people. Only they get the team library
  * and "members" share links; a member who is only in other spaces gets neither.
  */
-export const isTeamMember = async (db: Pick<Db, "select">, userId: string) =>
-  (await memberSpaces(db, userId)).has(TEAM_SPACE)
+export async function isTeamMember(
+  db: Pick<Db, "select">,
+  userId: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ id: spaces.id })
+    .from(spaces)
+    .leftJoin(spaceMembers, memberRowOf(userId))
+    .where(and(eq(spaces.id, TEAM_SPACE), memberOf(userId)))
+  return rows.length > 0
+}

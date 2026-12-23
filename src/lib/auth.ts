@@ -178,7 +178,7 @@ export const auth = betterAuth({
           }
           // deleteSpace holds this lock alone, so no space goes mid-join.
           await db.transaction(async (tx) => {
-            await lockFolderTree(tx, "place")
+            await lockFolderTree(tx, "place", user.id, named)
             const live = await tx
               .select({ id: schema.spaces.id })
               .from(schema.spaces)

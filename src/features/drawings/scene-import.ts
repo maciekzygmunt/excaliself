@@ -9,13 +9,9 @@ import {
   MAX_DRAWING_IMAGE_BYTES,
   parseFileUpload,
 } from "@/features/collab/room-files"
-import { assertFolderTarget } from "@/features/folders/ownership"
-import { lockFolderTree, type Tx } from "@/features/folders/tree-lock"
-import {
-  type Actor,
-  actorId,
-  requireSpaceEditor,
-} from "@/features/spaces/access"
+import { lockPlacement } from "@/features/folders/ownership"
+import type { Tx } from "@/features/folders/tree-lock"
+import { type Actor, actorId } from "@/features/spaces/access"
 import { dataUrlToBytes } from "./file-bytes"
 import { referencedFileIds } from "./scene-write"
 import { sceneText } from "./search"
@@ -50,7 +46,8 @@ export function prepareScene(content: SceneContent): PreparedScene {
   const failed = new Set(content.filesFailedToEmbed)
   let budget = MAX_DRAWING_IMAGE_BYTES
   const files: PreparedScene["files"] = []
-  for (const fileId of referencedFileIds(content.elements)) {
+  const live = referencedFileIds(content.elements)
+  for (const fileId of live) {
     if (failed.has(fileId)) continue
     const entry = content.files[fileId] as { dataURL?: unknown } | undefined
     // The drawing's whole budget is the only cap: imports may carry bigger
@@ -75,7 +72,6 @@ export function prepareScene(content: SceneContent): PreparedScene {
       ? { ...element, status: "error" }
       : element,
   )
-  const live = referencedFileIds(content.elements)
 
   return {
     data: JSON.stringify({
@@ -143,12 +139,8 @@ export async function importDrawing(
 ): Promise<{ id: string; space: Space; skippedImages: number }> {
   const prepared = prepareScene(input.content)
   return db.transaction(async (tx) => {
-    await lockFolderTree(tx, "place")
     // Inside a folder the drawing takes the folder's space.
-    const space = input.folderId
-      ? await assertFolderTarget(tx, actor, input.folderId)
-      : input.space
-    await requireSpaceEditor(tx, actor, space)
+    const space = await lockPlacement(tx, actor, input.folderId, input.space)
     const now = new Date()
     const importedAt = new Date(Math.min(input.lastModified, now.getTime()))
     const id = await insertPreparedDrawing(tx, prepared, {

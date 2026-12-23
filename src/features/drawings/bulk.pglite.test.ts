@@ -118,6 +118,16 @@ test("star and unstar touch only the caller's stars", async () => {
   expect(await starred()).toEqual(["s-1", "s-2"])
   await starDrawings(db, member.id, ["s-2"], false)
   expect(await starred()).toEqual(["s-1"])
+
+  // All or nothing, on a drawing the caller can't see
+  await db.insert(drawings).values(privateOf(demoAdmin.id, "s-admins"))
+  await expect(
+    starDrawings(db, member.id, ["s-2", "s-admins"], true),
+  ).rejects.toThrow("Drawing not found")
+  await expect(
+    starDrawings(db, member.id, ["s-1", "s-admins"], false),
+  ).rejects.toThrow("Drawing not found")
+  expect(await starred()).toEqual(["s-1"])
 }, 30_000)
 
 test("a move to Team takes only Private drawings, to Team root, and redirects members links", async () => {

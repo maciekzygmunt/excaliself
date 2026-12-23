@@ -1,22 +1,19 @@
 "use server"
 
 import { createServerFn } from "@tanstack/react-start"
-import { and, eq, isNull } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { folders, PRIVATE_SPACE } from "@/db/schema"
+import { PRIVATE_SPACE } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { endTrashedRooms } from "@/features/collab/room-registry"
 import { MAX_NAME_LENGTH } from "@/features/drawings/list-columns"
-import { editableBy } from "@/features/spaces/access"
 import { restoreFolderUnit } from "@/features/trash/restore"
 import { trashFolderUnit } from "@/features/trash/trash"
 import { authMiddleware } from "@/middleware/auth"
 import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import { insertFolder } from "./create"
 import { listFolders } from "./list"
-import { assertFolderTarget } from "./ownership"
-import { lockFolderTree } from "./tree-lock"
+import { updateFolderFields } from "./update"
 
 export const getFolders = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -51,40 +48,9 @@ export const updateFolder = createServerFn({ method: "POST" })
       parentId: z.string().nullable().optional(),
     }),
   )
-  .handler(async ({ data, context }) => {
-    const userId = context.session.user.id
-
-    const updateFields: { name?: string; parentId?: string | null } = {}
-    if (data.name !== undefined) updateFields.name = data.name
-    if (data.parentId !== undefined) updateFields.parentId = data.parentId
-
-    await db.transaction(async (tx) => {
-      if (data.parentId !== undefined) await lockFolderTree(tx, "change")
-      const targetSpace = data.parentId
-        ? await assertFolderTarget(tx, userId, data.parentId, data.id)
-        : undefined
-
-      // Access is enforced in the statement itself; zero rows means "not
-      // found" so others can't tell a private folder exists. Trashed folders
-      // are treated the same — no edits while in the trash — and so is a move
-      // into a folder of the other space.
-      const updated = await tx
-        .update(folders)
-        .set({ ...updateFields, updatedAt: new Date() })
-        .where(
-          and(
-            eq(folders.id, data.id),
-            editableBy(folders, userId),
-            isNull(folders.deletedAt),
-            targetSpace === undefined
-              ? undefined
-              : eq(folders.space, targetSpace),
-          ),
-        )
-        .returning({ id: folders.id })
-      if (updated.length === 0) throw new Error("Folder not found")
-    })
-  })
+  .handler(({ data: { id, ...fields }, context }) =>
+    updateFolderFields(db, context.session.user.id, id, fields),
+  )
 
 /** Trashes a folder and its subtree as one unit; see trashFolderUnit. */
 export const trashFolder = createServerFn({ method: "POST" })

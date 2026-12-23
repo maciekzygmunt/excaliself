@@ -7,8 +7,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawings, stars } from "@/db/schema"
 import { assertFolderTarget } from "@/features/folders/ownership"
-import { lockFolderTree } from "@/features/folders/tree-lock"
-import { editableBy, visibleTo } from "@/features/spaces/access"
+import { editableBy, visibleLiveTo } from "@/features/spaces/access"
 
 // Live drawings the caller can change, among `ids`.
 const editable = (userId: string, ids: string[]) =>
@@ -24,7 +23,9 @@ function assertAll(found: unknown[], ids: string[]) {
 
 /**
  * Stars or unstars drawings for the caller. Like one star, not an edit, so
- * seeing them is enough.
+ * seeing them is enough, and updatedAt stays put: starring must not reshuffle
+ * recency-ordered lists. One statement, which writes only when the caller sees
+ * every drawing.
  */
 export async function starDrawings(
   db: Db,
@@ -32,29 +33,41 @@ export async function starDrawings(
   ids: string[],
   starred: boolean,
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    const found = await tx
+  const seen = db.$with("seen").as(
+    db
       .select({ id: drawings.id })
       .from(drawings)
-      .where(
-        and(
-          inArray(drawings.id, ids),
-          visibleTo(drawings, userId),
-          isNull(drawings.deletedAt),
-        ),
-      )
-    assertAll(found, ids)
-    if (starred) {
-      await tx
-        .insert(stars)
-        .values(ids.map((drawingId) => ({ userId, drawingId })))
-        .onConflictDoNothing()
-    } else {
-      await tx
-        .delete(stars)
-        .where(and(eq(stars.userId, userId), inArray(stars.drawingId, ids)))
-    }
-  })
+      .where(and(inArray(drawings.id, ids), visibleLiveTo(drawings, userId))),
+  )
+  const allSeen = sql`(select count(*) from ${seen}) = ${new Set(ids).size}`
+  const written = db.$with("written").as(
+    starred
+      ? db
+          .insert(stars)
+          .select(
+            db
+              .select({
+                userId: sql<string>`${userId}`.as("userId"),
+                drawingId: seen.id,
+              })
+              .from(seen)
+              .where(allSeen),
+          )
+          .onConflictDoNothing()
+          .returning({ drawingId: stars.drawingId })
+      : db
+          .delete(stars)
+          .where(
+            and(
+              eq(stars.userId, userId),
+              inArray(stars.drawingId, ids),
+              allSeen,
+            ),
+          )
+          .returning({ drawingId: stars.drawingId }),
+  )
+  const found = await db.with(seen, written).select().from(seen)
+  assertAll(found, ids)
 }
 
 /**
@@ -68,7 +81,6 @@ export async function moveDrawingsToFolder(
   folderId: string | null,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    await lockFolderTree(tx, "place")
     const targetSpace = folderId
       ? await assertFolderTarget(tx, userId, folderId)
       : undefined
