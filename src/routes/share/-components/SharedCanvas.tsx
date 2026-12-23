@@ -23,10 +23,7 @@ import {
 } from "@/features/collab/guest-identity"
 import { roomPathForToken } from "@/features/collab/room-url"
 import { useRoom } from "@/features/collab/use-room"
-import {
-  buildInitialSceneData,
-  type PersistedFile,
-} from "@/features/drawings/scene"
+import { buildInitialSceneData } from "@/features/drawings/scene"
 import { useDrawingViewport } from "@/features/drawings/use-drawing-viewport"
 import { useEmbeds } from "@/features/embeds/use-embeds"
 import type { SharePermission } from "@/features/shares/access"
@@ -51,7 +48,8 @@ const VIEW_ONLY_CLASS = "[&_button.disable-view-mode]:hidden!"
 
 type Props = {
   drawing: { id: string; name: string; data: string }
-  files: PersistedFile[]
+  /** The images the server holds; the canvas fetches their bytes. */
+  storedFileIds: string[]
   token: string
   /** The link's permission at load; the Room's answer replaces it. */
   permission: SharePermission
@@ -62,7 +60,7 @@ type Props = {
 
 export function SharedCanvas({
   drawing,
-  files,
+  storedFileIds,
   token,
   permission,
   onRoomFull,
@@ -70,23 +68,23 @@ export function SharedCanvas({
   onSceneUnreadable,
 }: Props) {
   const initialData = useMemo(
-    () => buildInitialSceneData({ data: drawing.data, files }).initialData,
-    [drawing.data, files],
+    () => buildInitialSceneData({ data: drawing.data }).initialData,
+    [drawing.data],
   )
   const { getInitialData, initialState, observeViewport } = useDrawingViewport(
     drawing.id,
     initialData,
   )
-  // Already stored, so this tab must not upload them again.
-  const storedFileIds = useMemo(() => files.map((file) => file.fileId), [files])
   const [excalidrawAPI, setExcalidrawAPI] =
     useState<ExcalidrawImperativeAPI | null>(null)
 
   // Members send it too; the server uses their session name instead.
   const [name, setName] = useState(getOrCreateGuestName)
 
+  const roomPath = roomPathForToken(token)
   const room = useRoom({
-    room: roomPathForToken(token),
+    room: roomPath,
+    source: roomPath,
     name,
     excalidrawAPI,
     onRoomFull,
@@ -141,6 +139,8 @@ export function SharedCanvas({
         viewModeEnabled={canEdit ? undefined : true}
         langCode={getLocale()}
         onChange={handleSceneChange}
+        // "Save to file" waits for images still loading.
+        onExport={room.imagesLoaded}
         onPointerUpdate={room.onPointerUpdate}
         onScrollChange={room.onScrollChange}
         userToFollow={room.userToFollow}

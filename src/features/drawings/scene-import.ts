@@ -12,7 +12,7 @@ import {
 import { lockPlacement } from "@/features/folders/ownership"
 import type { Tx } from "@/features/folders/tree-lock"
 import { type Actor, actorId } from "@/features/spaces/access"
-import { dataUrlToBytes } from "./file-bytes"
+import { bodyToBytes } from "./file-bytes"
 import { referencedFileIds } from "./scene-write"
 import { sceneText } from "./search"
 
@@ -58,10 +58,13 @@ export function prepareScene(content: SceneContent): PreparedScene {
       MAX_DRAWING_IMAGE_BYTES,
     )
     if (parsed.status !== "ok") continue
-    const bytes = dataUrlToBytes(parsed.file.dataUrl)
-    if (bytes.length > budget) continue
-    budget -= bytes.length
-    files.push({ fileId, mimeType: parsed.file.mimeType, bytes })
+    if (parsed.byteLength > budget) continue
+    budget -= parsed.byteLength
+    files.push({
+      fileId,
+      mimeType: parsed.file.mimeType,
+      bytes: bodyToBytes(parsed.body),
+    })
   }
 
   const stored = new Set(files.map((file) => file.fileId))

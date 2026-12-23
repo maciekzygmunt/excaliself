@@ -9,16 +9,21 @@ import type { ReactNode } from "react"
 import { expect, test, vi } from "vitest"
 import { drawingQueryOptions, drawingsQueryOptions } from "./queries"
 import {
+  buildScenePayload,
+  getScenePayloadSignature,
   type ScenePayload,
+  selectOversizedImages,
+  useKnownStoredIds,
   useReloadSceneAfterRoom,
   useSaveScenePayload,
 } from "./scene"
-import { getDrawingWithFiles, saveDrawingScene } from "./server"
+import { getDrawing, saveDrawingScene } from "./server"
 
 // `@excalidraw/excalidraw` can't be loaded outside the browser build; the
 // helpers this module imports from it are not on the path under test.
 vi.mock("@excalidraw/excalidraw", () => ({
   CaptureUpdateAction: { NEVER: "NEVER" },
+  getNonDeletedElements: (elements: unknown[]) => elements,
   hashString: (value: string) => value.length,
   restoreAppState: () => ({}),
   restoreElements: (elements?: unknown[]) => elements ?? [],
@@ -26,20 +31,25 @@ vi.mock("@excalidraw/excalidraw", () => ({
 }))
 
 vi.mock("./server", () => ({
-  getDrawingWithFiles: vi.fn(),
+  getDrawing: vi.fn(),
   saveDrawingScene: vi.fn(),
 }))
 // Reached through the share query options; its module body opens the live db.
 vi.mock("@/features/shares/server", () => ({ getDrawingShare: vi.fn() }))
 
-const PAYLOAD: ScenePayload = { data: '{"elements":[]}', files: [] }
+const PAYLOAD: ScenePayload = {
+  data: '{"elements":[]}',
+  files: [],
+  fileIds: [],
+  keepFileIds: [],
+}
 
 const DRAWING = {
   id: "d1",
   name: "Sketch",
   data: '{"elements":[]}',
   updatedAt: new Date("2026-07-01"),
-  files: [],
+  storedFileIds: [],
 }
 
 const savedAt = new Date("2026-07-02")
@@ -47,6 +57,8 @@ const savedAt = new Date("2026-07-02")
 function renderSaver(
   drawing: object = DRAWING,
   onOverCap: (fileIds: string[]) => void = () => {},
+  known = new Set<string>(),
+  onEvicted: (files: unknown[]) => void = () => {},
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -57,7 +69,7 @@ function renderSaver(
     current: null as ((payload: typeof PAYLOAD) => Promise<unknown>) | null,
   }
   function Harness() {
-    saveRef.current = useSaveScenePayload("d1", onOverCap)
+    saveRef.current = useSaveScenePayload("d1", known, onOverCap, onEvicted)
     return null
   }
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -72,6 +84,7 @@ test("a committed save is mirrored into the drawing cache", async () => {
     status: "saved",
     missingFileIds: [],
     overCapFileIds: [],
+    evictedFiles: [],
     updatedAt: savedAt,
   })
   const { queryClient, saveRef } = renderSaver()
@@ -121,6 +134,13 @@ const file = (fileId: string) => ({
   dataUrl: `data:image/png;base64,${fileId}`,
 })
 
+/** A scene using these images, all loaded. */
+const withImages = (...ids: string[]): ScenePayload => ({
+  ...PAYLOAD,
+  files: ids.map(file),
+  fileIds: ids,
+})
+
 const sentFileIds = (call: number) =>
   vi
     .mocked(saveDrawingScene)
@@ -131,12 +151,13 @@ test("image bytes go up once: stored images are not sent again", async () => {
     status: "saved",
     missingFileIds: [],
     overCapFileIds: [],
+    evictedFiles: [],
     updatedAt: savedAt,
   })
-  const { saveRef } = renderSaver({ ...DRAWING, files: [file("old")] })
+  const { saveRef } = renderSaver({ ...DRAWING, storedFileIds: ["old"] })
 
   await act(async () => {
-    await saveRef.current?.({ ...PAYLOAD, files: [file("old"), file("new")] })
+    await saveRef.current?.(withImages("old", "new"))
   })
 
   expect(sentFileIds(0)).toEqual(["new"])
@@ -150,18 +171,20 @@ test("images the server reports missing are sent again", async () => {
       status: "saved",
       missingFileIds: ["old"],
       overCapFileIds: [],
+      evictedFiles: [],
       updatedAt: savedAt,
     })
     .mockResolvedValueOnce({
       status: "saved",
       missingFileIds: [],
       overCapFileIds: [],
+      evictedFiles: [],
       updatedAt: savedAt,
     })
-  const { saveRef } = renderSaver({ ...DRAWING, files: [file("old")] })
+  const { saveRef } = renderSaver({ ...DRAWING, storedFileIds: ["old"] })
 
   await act(async () => {
-    await saveRef.current?.({ ...PAYLOAD, files: [file("old")] })
+    await saveRef.current?.(withImages("old"))
   })
 
   expect(sentFileIds(0)).toEqual([])
@@ -173,7 +196,7 @@ function renderReload() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
-  const api = { addFiles: vi.fn(), updateScene: vi.fn() }
+  const api = { updateScene: vi.fn() }
   const hook = renderHook(
     ({ isSharedSpace }) =>
       useReloadSceneAfterRoom("d1", isSharedSpace, api as never),
@@ -191,7 +214,7 @@ function renderReload() {
 
 test("leaving a room holds autosave until the stored scene is on the canvas", async () => {
   let answer = (_drawing: unknown) => {}
-  vi.mocked(getDrawingWithFiles).mockReturnValue(
+  vi.mocked(getDrawing).mockReturnValue(
     new Promise((resolve) => {
       answer = resolve
     }) as never,
@@ -206,12 +229,9 @@ test("leaving a room holds autosave until the stored scene is on the canvas", as
   answer({
     ...DRAWING,
     data: '{"elements":[{"id":"guest"}]}',
-    files: [file("img")],
+    storedFileIds: ["img"],
   })
   await waitFor(() => expect(hook.result.current).toBe(false))
-  expect(api.addFiles).toHaveBeenCalledWith([
-    expect.objectContaining({ id: "img" }),
-  ])
   expect(api.updateScene).toHaveBeenCalledWith({
     elements: [{ id: "guest" }],
     captureUpdate: "NEVER",
@@ -219,11 +239,11 @@ test("leaving a room holds autosave until the stored scene is on the canvas", as
 })
 
 test("a failed reload keeps autosave held", async () => {
-  vi.mocked(getDrawingWithFiles).mockRejectedValue(new Error("offline"))
+  vi.mocked(getDrawing).mockRejectedValue(new Error("offline"))
   const { api, hook } = renderReload()
 
   hook.rerender({ isSharedSpace: false })
-  await waitFor(() => expect(getDrawingWithFiles).toHaveBeenCalled())
+  await waitFor(() => expect(getDrawing).toHaveBeenCalled())
   await act(async () => {})
 
   expect(hook.result.current).toBe(true)
@@ -238,19 +258,195 @@ test("images refused at the image cap are reported and kept out of the cache", a
       status: "saved",
       missingFileIds: [],
       overCapFileIds: ["big"],
+      evictedFiles: [],
       updatedAt: savedAt,
     })
   const onOverCap = vi.fn()
   const { queryClient, saveRef } = renderSaver(DRAWING, onOverCap)
 
   await act(async () => {
-    await saveRef.current?.({ ...PAYLOAD, files: [file("ok"), file("big")] })
+    await saveRef.current?.(withImages("ok", "big"))
   })
 
   expect(onOverCap).toHaveBeenCalledWith(["big"])
   expect(
-    queryClient
-      .getQueryData(drawingQueryOptions("d1").queryKey)
-      ?.files.map((cached) => cached.fileId),
+    queryClient.getQueryData(drawingQueryOptions("d1").queryKey)?.storedFileIds,
   ).toEqual(["ok"])
+})
+
+// The canvas opens before its images. One that loads later must not look like
+// an edit, or opening a drawing would save it and move it to the top.
+test("a stored image that finishes loading leaves the scene's signature alone", () => {
+  const elements = [{ type: "image", fileId: "a", status: "pending" }]
+  const scene = (files: object) =>
+    ({ elements, appState: {}, files }) as unknown as Parameters<
+      typeof buildScenePayload
+    >[0]
+  const bytes = { a: { id: "a", mimeType: "image/png", dataURL: "data:," } }
+  const signature = (files: object, stored: string[]) =>
+    getScenePayloadSignature(buildScenePayload(scene(files), new Set(stored)))
+
+  const opened = buildScenePayload(scene({}), new Set(["a"]))
+  expect(opened).toMatchObject({ files: [], fileIds: ["a"] })
+  expect(signature(bytes, ["a"])).toBe(signature({}, ["a"]))
+  // A new image's bytes are an edit.
+  expect(signature(bytes, [])).not.toBe(signature({}, []))
+})
+
+// Undo brings the element back. If its bytes never came, only the server has them.
+test("a stored image removed before it loaded is kept, until it loads", () => {
+  const payload = (files: object) =>
+    buildScenePayload(
+      {
+        elements: [{ type: "image", fileId: "a", isDeleted: true }],
+        appState: {},
+        files,
+      } as unknown as Parameters<typeof buildScenePayload>[0],
+      new Set(["a"]),
+    )
+
+  expect(payload({})).toMatchObject({ fileIds: [], keepFileIds: ["a"] })
+  expect(payload({ a: { id: "a", dataURL: "data:," } }).keepFileIds).toEqual([])
+})
+
+test("a save made while a stored image loads keeps it known as stored", async () => {
+  vi.mocked(saveDrawingScene).mockReset().mockResolvedValue({
+    status: "saved",
+    missingFileIds: [],
+    overCapFileIds: [],
+    evictedFiles: [],
+    updatedAt: new Date(),
+  })
+  const { queryClient, saveRef } = renderSaver({
+    ...DRAWING,
+    storedFileIds: ["slow"],
+  })
+
+  await act(async () => {
+    await saveRef.current?.({ ...PAYLOAD, files: [], fileIds: ["slow"] })
+  })
+
+  expect(sentFileIds(0)).toEqual([])
+  expect(
+    queryClient.getQueryData(drawingQueryOptions("d1").queryKey)?.storedFileIds,
+  ).toEqual(["slow"])
+})
+
+test("an image another tab removed while it loads here is sent once it has", async () => {
+  vi.mocked(saveDrawingScene)
+    .mockReset()
+    .mockResolvedValue({
+      status: "saved",
+      missingFileIds: ["slow", "broken-before"],
+      overCapFileIds: [],
+      evictedFiles: [],
+      updatedAt: new Date(),
+    })
+  const known = new Set(["slow"])
+  const { queryClient, saveRef } = renderSaver(
+    { ...DRAWING, storedFileIds: ["slow"] },
+    undefined,
+    known,
+  )
+
+  let outcome: unknown
+  await act(async () => {
+    outcome = await saveRef.current?.({ ...PAYLOAD, fileIds: ["slow"] })
+  })
+
+  // Not "saved", so autosave sends the scene again when the bytes arrive.
+  expect(outcome).toBe("skipped")
+  expect(
+    queryClient.getQueryData(drawingQueryOptions("d1").queryKey)?.storedFileIds,
+  ).toEqual([])
+  expect(known).toEqual(new Set())
+})
+
+test("a removed image the server dropped for room goes to the canvas", async () => {
+  vi.mocked(saveDrawingScene)
+    .mockReset()
+    .mockResolvedValue({
+      status: "saved",
+      missingFileIds: [],
+      overCapFileIds: [],
+      evictedFiles: [
+        { fileId: "removed", mimeType: "image/png", dataUrl: "data:,x" },
+      ],
+      updatedAt: savedAt,
+    })
+  const known = new Set(["removed"])
+  const onEvicted = vi.fn()
+  const { queryClient, saveRef } = renderSaver(
+    { ...DRAWING, storedFileIds: ["removed"] },
+    undefined,
+    known,
+    onEvicted,
+  )
+
+  await act(async () => {
+    await saveRef.current?.({ ...withImages("new"), keepFileIds: ["removed"] })
+  })
+
+  expect(onEvicted).toHaveBeenCalledWith([
+    expect.objectContaining({ id: "removed", dataURL: "data:,x" }),
+  ])
+  expect(
+    queryClient.getQueryData(drawingQueryOptions("d1").queryKey)?.storedFileIds,
+  ).toEqual(["new"])
+  expect(known).toEqual(new Set(["new"]))
+
+  // An undo saved before the canvas had the bytes, or after it closed.
+  await act(async () => {
+    await saveRef.current?.({ ...PAYLOAD, fileIds: ["removed"] })
+  })
+  expect(sentFileIds(1)).toEqual(["removed"])
+})
+
+test("a refetch that drops or adds an image leaves an untouched scene's signature alone", () => {
+  const scene = {
+    elements: [
+      { type: "image", fileId: "removed", status: "saved" },
+      { type: "image", fileId: "uploading", status: "pending" },
+    ],
+    appState: {},
+    files: {},
+  } as unknown as Parameters<typeof buildScenePayload>[0]
+  const { result, rerender } = renderHook(
+    (storedFileIds) => useKnownStoredIds(scene.elements, storedFileIds),
+    { initialProps: ["removed"] },
+  )
+  const signature = () =>
+    getScenePayloadSignature(buildScenePayload(scene, result.current))
+  const opened = signature()
+
+  rerender(["uploading", "new"])
+  expect(signature()).toBe(opened)
+})
+
+test("flags only unstored images over the cap, base64 or URL-encoded", () => {
+  const cap = 20 * 1024 * 1024
+  const images = {
+    fits: `data:image/png;base64,${"A".repeat((cap / 3) * 4 - 8)}`,
+    big: `data:image/png;base64,${"A".repeat(Math.ceil(cap / 3) * 4 + 4)}`,
+    // Over the cap as text, under it once unescaped.
+    svg: `data:image/svg+xml,${"%20".repeat(cap / 2)}`,
+    stored: `data:image/png;base64,${"A".repeat(Math.ceil(cap / 3) * 4 + 4)}`,
+  }
+  const elements = Object.keys(images).map((fileId) => ({
+    type: "image",
+    fileId,
+    status: "pending",
+  }))
+  const files = Object.fromEntries(
+    Object.entries(images).map(([id, dataURL]) => [id, { id, dataURL }]),
+  )
+  const select = () =>
+    selectOversizedImages(
+      elements as never,
+      files as never,
+      new Set(["stored"]),
+    )
+
+  expect(select()).toEqual(["big"])
+  expect(select()).toEqual(["big"])
 })

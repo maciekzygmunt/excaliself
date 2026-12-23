@@ -113,7 +113,7 @@ test("an anyone-link visit carries no deleted elements or their images", async (
     "live",
     "shown",
   ])
-  expect(visit.files.map((file) => file.fileId)).toEqual(["shown-file"])
+  expect(visit.storedFileIds).toEqual(["shown-file"])
 })
 
 test("SCENE_INIT leaves out month-old tombstones but keeps recent ones", async () => {

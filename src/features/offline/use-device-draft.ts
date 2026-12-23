@@ -5,22 +5,32 @@ import {
   type SceneData,
 } from "@/features/drawings/scene"
 import { useDebounceCallback } from "@/hooks/use-debounce-callback"
-import { writeDeviceDraft } from "./store"
+import { addDeviceImages, writeDeviceDraft } from "./store"
 
 /**
  * Writes an editor's changes to its device copy once they pause. The first
  * change is the scene as it opened, not an edit. `failed` means the last
  * write did not land. Set `writer` to a new id and `base` to the server
  * version the edits build on whenever the editor adopts a loaded scene, and
- * advance `base` after each save of this editor.
+ * advance `base` after each save of this editor. `stored`: images the copy
+ * holds that the canvas may still be loading.
  */
-export function useDeviceDraft(owner: string | null, id: string | null) {
+export function useDeviceDraft(
+  owner: string | null,
+  id: string | null,
+  stored?: ReadonlySet<string>,
+) {
+  const storedRef = useRef(stored)
+  storedRef.current = stored
   // Starts as the scene as it opened, so returning to it writes it back.
   const writtenSig = useRef<string | null>(null)
   const writes = useRef(Promise.resolve(true))
   const base = useRef<string | null>(null)
   const writer = useRef("")
   const [state, setState] = useState<"opened" | "written" | "failed">("opened")
+
+  /** Images of the scene as opened that were offered to the copy. */
+  const offered = useRef(new Set<string>())
 
   // A change made before the copy is ready, written once it is.
   const missed = useRef<SceneData | null>(null)
@@ -29,9 +39,23 @@ export function useDeviceDraft(owner: string | null, id: string | null) {
       missed.current = scene
       return
     }
-    const payload = buildScenePayload(scene)
+    const payload = buildScenePayload(scene, storedRef.current)
     const sig = getScenePayloadSignature(payload)
-    if (sig === writtenSig.current) return
+    if (sig === writtenSig.current) {
+      // No edit, but an image that just loaded may be new to the copy.
+      const loaded = payload.files.filter(
+        (file) => !offered.current.has(file.fileId),
+      )
+      if (loaded.length === 0) return
+      for (const file of loaded) offered.current.add(file.fileId)
+      writes.current = writes.current.then(async (ok) => {
+        await addDeviceImages(owner, id, loaded).catch(() => {
+          for (const file of loaded) offered.current.delete(file.fileId)
+        })
+        return ok
+      })
+      return
+    }
     writtenSig.current = sig
     // The session at queue time: a new one may start before this lands.
     const session = { writer: writer.current, base: base.current }
@@ -53,7 +77,9 @@ export function useDeviceDraft(owner: string | null, id: string | null) {
     (scene: SceneData) => {
       if (!opened.current) {
         opened.current = true
-        writtenSig.current = getScenePayloadSignature(buildScenePayload(scene))
+        writtenSig.current = getScenePayloadSignature(
+          buildScenePayload(scene, storedRef.current),
+        )
         return
       }
       write.run(scene)

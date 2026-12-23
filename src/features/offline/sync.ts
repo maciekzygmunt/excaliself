@@ -93,7 +93,13 @@ async function upload(owner: string, id: string): Promise<SyncOutcome> {
         name,
         baseRevision,
         data,
-        files: withinUploadBudget(drawing.files),
+        // The copy also holds removed images, for undo. Uploaded, they would
+        // take the room of used ones.
+        files: withinUploadBudget(
+          drawing.files.filter(({ fileId }) =>
+            data.includes(JSON.stringify(fileId)),
+          ),
+        ),
       },
     })
   } catch {

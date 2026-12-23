@@ -92,7 +92,7 @@ const OK: ShareResolution = {
   audience: "anyone",
   permission: "edit",
   drawing: { id: "d1", name: "Roadmap Q3", data: "{}" },
-  files: [],
+  storedFileIds: [],
 }
 const SIGNIN: ShareResolution = { status: "signin", drawingName: "Roadmap Q3" }
 const DEAD: ShareResolution = { status: "dead" }

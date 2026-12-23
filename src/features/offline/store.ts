@@ -245,6 +245,35 @@ export const listPendingDeviceDrawings = (owner: string) =>
   })
 
 /**
+ * Whether `keepDeviceDrawing` has nothing to write: the copy holds edits the
+ * server lacks, or this same version with all its images.
+ */
+async function isKept(
+  files: IDBObjectStore,
+  current: DeviceDrawing | undefined,
+  baseRevision: string,
+  fileIds: readonly string[],
+) {
+  if (!current) return false
+  if (current.status === "pending") return true
+  return (
+    current.baseRevision === baseRevision &&
+    sameIds(await storedFileIds(files, current.owner, current.id), fileIds)
+  )
+}
+
+/** Asked before fetching the images for `keepDeviceDrawing`. */
+export const isDeviceDrawingKept = (
+  owner: string,
+  id: string,
+  baseRevision: string,
+  fileIds: readonly string[],
+) =>
+  transact("readonly", async ({ drawings, files }) =>
+    isKept(files, await done(drawings.get([owner, id])), baseRevision, fileIds),
+  )
+
+/**
  * Keeps the server's version of a drawing an editor opened. A copy with
  * edits the server lacks stays as it is. A kept copy's name follows the
  * drawing list instead: see `renameDeviceDrawing`.
@@ -259,16 +288,8 @@ export function keepDeviceDrawing(
     const current: DeviceDrawing | undefined = await done(
       drawings.get([owner, id]),
     )
-    if (current?.status === "pending") return
-    // Same version: rewrite only to repair missing images.
-    if (
-      current?.baseRevision === baseRevision &&
-      sameIds(
-        await storedFileIds(files, owner, id),
-        drawing.files.map((file) => file.fileId),
-      )
-    )
-      return
+    const fileIds = drawing.files.map((file) => file.fileId)
+    if (await isKept(files, current, baseRevision, fileIds)) return
     drawings.put({
       owner,
       id,
@@ -310,7 +331,8 @@ export function writeDeviceDraft(
     )
     if (!current) return false
     const storedIds = await storedFileIds(files, owner, id)
-    const used = new Set(scene.files.map((file) => file.fileId))
+    // By id: an image the canvas is still loading keeps its bytes here.
+    const used = new Set([...scene.fileIds, ...scene.keepFileIds])
     const added = scene.files.filter((file) => !storedIds.has(file.fileId))
     if (current.data !== scene.data || added.length > 0)
       drawings.put({
@@ -327,6 +349,24 @@ export function writeDeviceDraft(
   })
 }
 
+/** Adds images the server already holds. Not an edit, so the status stays. */
+export function addDeviceImages(
+  owner: string,
+  id: string,
+  images: readonly PersistedFile[],
+) {
+  return transact("readwrite", async ({ drawings, files }) => {
+    if (!(await done(drawings.get([owner, id])))) return
+    const storedIds = await storedFileIds(files, owner, id)
+    putFiles(
+      files,
+      owner,
+      id,
+      images.filter((image) => !storedIds.has(image.fileId)),
+    )
+  })
+}
+
 /**
  * The server stored `saved` at `revision`, written by `writer`. Clean if the
  * copy holds just that. A later draft of the same writer builds on it; one
@@ -335,7 +375,12 @@ export function writeDeviceDraft(
 export function markDeviceDrawingSaved(
   owner: string,
   id: string,
-  saved: { data: string; fileIds: readonly string[] },
+  saved: {
+    data: string
+    fileIds: readonly string[]
+    /** Removed images, for undo: the copy may hold them or not. */
+    keepFileIds?: readonly string[]
+  },
   revision: string,
   writer: string | undefined,
 ) {
@@ -344,9 +389,14 @@ export function markDeviceDrawingSaved(
       drawings.get([owner, id]),
     )
     if (!current) return
+    const storedIds = await storedFileIds(files, owner, id)
     const same =
       current.data === saved.data &&
-      sameIds(await storedFileIds(files, owner, id), saved.fileIds)
+      saved.fileIds.every((fileId) => storedIds.has(fileId)) &&
+      [...storedIds].every(
+        (fileId) =>
+          saved.fileIds.includes(fileId) || saved.keepFileIds?.includes(fileId),
+      )
     if (!same && current.writer !== writer) return
     drawings.put({
       ...current,

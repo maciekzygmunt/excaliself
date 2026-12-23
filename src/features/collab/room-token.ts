@@ -28,7 +28,15 @@ export async function resolveRoomForToken(
     token ? resolveShareForRoom(db, token) : null,
     auth.api.getSession({ headers }),
   ])
-  if (!share) return { status: "refused" }
+  return share ? admitThroughShare(db, share, session) : { status: "refused" }
+}
+
+/** Whether `session` may enter the link's Room, and as whom. */
+export async function admitThroughShare(
+  db: Db,
+  share: NonNullable<Awaited<ReturnType<typeof resolveShareForRoom>>>,
+  session: Awaited<ReturnType<typeof auth.api.getSession>>,
+): Promise<RoomJoin> {
   const user = session?.user ?? null
   const spaces: MemberSpaces = user
     ? await memberSpaces(db, user.id)

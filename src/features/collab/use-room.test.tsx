@@ -206,6 +206,7 @@ function renderRoom(
   function Harness({ token }: { token: string }) {
     const room = useRoom({
       room: roomPathForToken(token),
+      source: roomPathForToken(token),
       name: "Ada",
       // The hook only ever reaches for the handful of methods above.
       excalidrawAPI: api as never,
@@ -580,32 +581,32 @@ function stubFetch(response: {
   ok: boolean
   /** Only read when `ok` is false; 4xx is a verdict, 5xx is a bad day. */
   status?: number
-  body?: unknown
   /** Rejects instead of answering — the offline case. */
   offline?: boolean
 }) {
-  const calls: { url: string; method: string; body: unknown }[] = []
+  const calls: { url: string; method: string; type?: string }[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn((url: string, init?: { method?: string; body?: string }) => {
+    vi.fn((url: string, init?: { method?: string; body?: Blob }) => {
       calls.push({
         url,
         method: init?.method ?? "GET",
-        body: init?.body ? JSON.parse(init.body) : null,
+        ...(init?.body && { type: init.body.type }),
       })
       if (response.offline) return Promise.reject(new Error("offline"))
       return Promise.resolve({
         ok: response.ok,
         status: response.status ?? (response.ok ? 200 : 400),
-        json: () => Promise.resolve(response.body),
+        headers: new Headers({ "x-file-created": "7" }),
+        blob: () => Promise.resolve(new Blob(["ABCD"], { type: "image/png" })),
       })
     }),
   )
   return calls
 }
 
-/** Lets the upload/fetch promises and the updateScene they cause settle. */
-const settle = () => act(async () => {})
+/** Lets the uploads, downloads and the canvas changes they cause settle. */
+const settle = () => act(() => vi.advanceTimersByTimeAsync(100))
 
 test("an image pasted here is stored over HTTP, then syncs as a saved delta", async () => {
   const calls = stubFetch({ ok: true })
@@ -622,7 +623,7 @@ test("an image pasted here is stored over HTTP, then syncs as a saved delta", as
     {
       url: "/api/rooms/share-token/files/file-1",
       method: "POST",
-      body: { dataUrl: PNG },
+      type: "image/png",
     },
   ])
   // The blob went over HTTP; what reaches the room is the element, now saved.
@@ -638,8 +639,7 @@ test("flushUploads waits for an upload still in flight", async () => {
     vi.fn(
       () =>
         new Promise((resolve) => {
-          answer = () =>
-            resolve({ ok: true, status: 200, json: () => Promise.resolve({}) })
+          answer = () => resolve({ ok: true, status: 200 })
         }),
     ),
   )
@@ -694,7 +694,7 @@ test("the same blob is offered once, however often onChange fires", async () => 
   expect(calls).toHaveLength(1)
 })
 
-test("images the page already loaded are never uploaded back", async () => {
+test("images already stored are never uploaded back", async () => {
   // `restore()` hands stored images back as `pending` forever, so without the
   // loader's id list every visitor would POST the whole drawing on arrival.
   const calls = stubFetch({ ok: true })
@@ -707,19 +707,11 @@ test("images the page already loaded are never uploaded back", async () => {
   })
   await settle()
 
-  expect(calls).toEqual([])
+  expect(calls.filter((call) => call.method === "POST")).toEqual([])
 })
 
 test("a peer's saved image is fetched and injected into the canvas", async () => {
-  const calls = stubFetch({
-    ok: true,
-    body: {
-      fileId: "file-1",
-      mimeType: "image/png",
-      dataUrl: PNG,
-      created: 7,
-    },
-  })
+  const calls = stubFetch({ ok: true })
   const api = fakeExcalidraw()
   const { socket } = renderRoom(api)
 
@@ -732,7 +724,7 @@ test("a peer's saved image is fetched and injected into the canvas", async () =>
   await settle()
 
   expect(calls).toEqual([
-    { url: "/api/rooms/share-token/files/file-1", method: "GET", body: null },
+    { url: "/api/rooms/share-token/files/file-1?raw=1", method: "GET" },
   ])
   expect(api.addFiles).toHaveBeenCalledWith([
     { id: "file-1", mimeType: "image/png", dataURL: PNG, created: 7 },
@@ -740,7 +732,7 @@ test("a peer's saved image is fetched and injected into the canvas", async () =>
 })
 
 test("a late joiner asks only for the bytes it is missing", async () => {
-  const calls = stubFetch({ ok: true, body: null })
+  const calls = stubFetch({ ok: true })
   const api = fakeExcalidraw([], { "file-1": { id: "file-1", dataURL: PNG } })
   const { socket } = renderRoom(api, ["file-1"])
 
@@ -758,13 +750,33 @@ test("a late joiner asks only for the bytes it is missing", async () => {
   await settle()
 
   expect(calls.map((call) => call.url)).toEqual([
-    "/api/rooms/share-token/files/file-2",
+    "/api/rooms/share-token/files/file-2?raw=1",
+  ])
+})
+
+test("images stored before the visit load in one canvas update", async () => {
+  const calls = stubFetch({ ok: true })
+  const api = fakeExcalidraw([], { "file-0": { id: "file-0", dataURL: PNG } })
+  renderRoom(api, ["file-0", "file-1", "file-2", "file-3"])
+  await settle()
+
+  expect(calls.map((call) => call.url)).toEqual([
+    "/api/rooms/share-token/files/file-1?raw=1",
+    "/api/rooms/share-token/files/file-2?raw=1",
+    "/api/rooms/share-token/files/file-3?raw=1",
+  ])
+  expect(api.addFiles).toHaveBeenCalledTimes(1)
+  expect(Object.keys(api.files)).toEqual([
+    "file-0",
+    "file-1",
+    "file-2",
+    "file-3",
   ])
 })
 
 test("a peer's pending or errored image is never fetched", async () => {
   // Pending means the row isn't written yet; errored means it never will be.
-  const calls = stubFetch({ ok: true, body: null })
+  const calls = stubFetch({ ok: true })
   const api = fakeExcalidraw()
   const { socket } = renderRoom(api)
 

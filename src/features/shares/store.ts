@@ -1,7 +1,7 @@
 // Share-link persistence, kept out of server.ts so tests can use a fake db.
 
 import { randomBytes, randomUUID } from "node:crypto"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, inArray, isNull } from "drizzle-orm"
 import type { Db } from "@/db"
 import {
   drawingFiles,
@@ -11,7 +11,6 @@ import {
   shares,
   TEAM_SPACE,
 } from "@/db/schema"
-import { bytesToDataUrl } from "@/features/drawings/file-bytes"
 import { referencedFileIds } from "@/features/drawings/scene-write"
 import {
   canSee,
@@ -169,7 +168,10 @@ export async function setShareLinkPermission(
   return updated[0]
 }
 
-/** Raw token lookup; resolveShareAccess decides whether it grants access. */
+/**
+ * Raw token lookup; resolveShareAccess decides whether it grants access. The
+ * scene is read only after that.
+ */
 export async function resolveShareByToken(db: Db, token: string) {
   const [row] = await db
     .select({
@@ -178,7 +180,6 @@ export async function resolveShareByToken(db: Db, token: string) {
       drawing: {
         id: drawings.id,
         name: drawings.name,
-        data: drawings.data,
         deletedAt: drawings.deletedAt,
       },
     })
@@ -217,7 +218,8 @@ export type ShareResolution =
       audience: ShareAudience
       permission: SharePermission
       drawing: { id: string; name: string; data: string }
-      files: { fileId: string; mimeType: string; dataUrl: string }[]
+      /** The canvas fetches their bytes once it is up. */
+      storedFileIds: string[]
     }
 
 /**
@@ -292,30 +294,38 @@ export async function resolveShareVisit(
   if (access === "signin")
     return { status: "signin", drawingName: resolved.drawing.name }
 
-  const live = liveScene(resolved.drawing.data)
-  const files = await db
-    .select({
-      fileId: drawingFiles.fileId,
-      mimeType: drawingFiles.mimeType,
-      bytes: drawingFiles.bytes,
-    })
-    .from(drawingFiles)
-    .where(eq(drawingFiles.drawingId, resolved.drawing.id))
+  const { id, name } = resolved.drawing
+  // The link again: it may have been stopped or narrowed since the check.
+  const [stored] = await db
+    .select({ data: drawings.data })
+    .from(shares)
+    .innerJoin(drawings, eq(shares.drawingId, drawings.id))
+    .where(
+      and(
+        eq(shares.token, token),
+        eq(shares.audience, resolved.audience),
+        isNull(drawings.deletedAt),
+      ),
+    )
+  if (!stored) return { status: "dead" }
+  const live = liveScene(stored.data)
+  const files = live?.fileIds.size
+    ? await db
+        .select({ fileId: drawingFiles.fileId })
+        .from(drawingFiles)
+        .where(
+          and(
+            eq(drawingFiles.drawingId, id),
+            inArray(drawingFiles.fileId, [...live.fileIds]),
+          ),
+        )
+    : []
 
   return {
     status: "ok",
     audience: resolved.audience,
     permission: resolved.permission,
-    drawing: {
-      id: resolved.drawing.id,
-      name: resolved.drawing.name,
-      data: live?.data ?? resolved.drawing.data,
-    },
-    files: files
-      .filter((file) => !live || live.fileIds.has(file.fileId))
-      .map(({ bytes, ...file }) => ({
-        ...file,
-        dataUrl: bytesToDataUrl(file.mimeType, bytes),
-      })),
+    drawing: { id, name, data: live?.data ?? stored.data },
+    storedFileIds: files.map((file) => file.fileId),
   }
 }

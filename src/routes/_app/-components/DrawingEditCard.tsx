@@ -105,14 +105,30 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
       ),
     [edit],
   )
-  // Snapshot with the preview: the canvas's images plus the new ones.
+  // The canvas's own images may still be loading when the proposal shows.
+  const [canvasFiles, setCanvasFiles] = useState<BinaryFiles>({})
+  const isOpen = Boolean(edit)
+  useEffect(() => {
+    if (!isOpen || !excalidrawAPI) return
+    setCanvasFiles(excalidrawAPI.getFiles())
+    return excalidrawAPI.onChange((_elements, _appState, files) =>
+      setCanvasFiles(files),
+    )
+  }, [isOpen, excalidrawAPI])
   const previewFiles = useMemo(
     () => ({
-      ...excalidrawAPI?.getFiles(),
+      ...canvasFiles,
       ...Object.fromEntries(files.map((file) => [file.id, file])),
     }),
-    [files, excalidrawAPI],
+    [files, canvasFiles],
   )
+
+  // The larger view reads `initialData` once; later images are added to it.
+  const [enlargedAPI, setEnlargedAPI] =
+    useState<ExcalidrawImperativeAPI | null>(null)
+  useEffect(() => {
+    enlargedAPI?.addFiles(Object.values(previewFiles))
+  }, [enlargedAPI, previewFiles])
 
   const decide = useMutation({
     // The id rides along: the claim refetches the query to null mid-apply.
@@ -240,6 +256,7 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
                 elements: preview,
                 files: previewFiles,
               }}
+              onExcalidrawAPI={setEnlargedAPI}
               // Look, zoom, and pan; nothing here can be edited or saved.
               viewModeEnabled
               theme={theme}

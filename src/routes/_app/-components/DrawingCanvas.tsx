@@ -2,6 +2,7 @@ import { Excalidraw, MainMenu } from "@excalidraw/excalidraw"
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types"
 import type {
   AppState,
+  BinaryFileData,
   BinaryFiles,
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types"
@@ -15,7 +16,6 @@ import {
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -51,9 +51,11 @@ import {
 import {
   buildScenePayload,
   getScenePayloadSignature,
+  type SceneData,
   type ScenePayload,
   selectOversizedImages,
   useDrawingScene,
+  useKnownStoredIds,
   useReloadSceneAfterRoom,
   useSaveScenePayload,
 } from "@/features/drawings/scene"
@@ -99,6 +101,9 @@ const PRESENCE_MENU_ROW_CLASS = "@min-[77rem]/canvas:hidden!"
 // can't do.
 const READ_ONLY_CLASS = "[&_button.disable-view-mode]:hidden!"
 
+// `useRoom` needs a stable reference.
+const NO_FILE_IDS: readonly string[] = []
+
 type Props = {
   drawingId: string
   /**
@@ -125,12 +130,8 @@ export function DrawingCanvas({
     drawingId,
     initialData,
   )
-  // `useRoom` needs a stable reference.
-  const storedFileIds = useMemo(
-    () => (drawing?.files ?? []).map((file) => file.fileId),
-    [drawing?.files],
-  )
-  const storedFileIdSet = useMemo(() => new Set(storedFileIds), [storedFileIds])
+  const storedFileIds = drawing?.storedFileIds ?? NO_FILE_IDS
+  const knownStoredIds = useKnownStoredIds(initialData?.elements, storedFileIds)
   const renameMutation = useRenameDrawing()
   const [excalidrawAPI, setExcalidrawAPI] =
     useState<ExcalidrawImperativeAPI | null>(null)
@@ -151,7 +152,16 @@ export function DrawingCanvas({
     },
     [excalidrawAPI],
   )
-  const saveScenePayload = useSaveScenePayload(drawingId, handleImagesOverCap)
+  const handleImagesEvicted = useCallback(
+    (files: BinaryFileData[]) => excalidrawAPI?.addFiles(files),
+    [excalidrawAPI],
+  )
+  const saveScenePayload = useSaveScenePayload(
+    drawingId,
+    knownStoredIds,
+    handleImagesOverCap,
+    handleImagesEvicted,
+  )
 
   const [shareOpen, setShareOpen] = useState(false)
   const shareMounted = useOpenedOnce(shareOpen)
@@ -232,6 +242,8 @@ export function DrawingCanvas({
 
   const room = useRoom({
     room: roomPath,
+    // By id even in a link's Room: a member who can open it can read them.
+    source: roomPathForDrawing(drawingId),
     // Members use their session name.
     name: null,
     excalidrawAPI,
@@ -331,6 +343,7 @@ export function DrawingCanvas({
   const device = useDeviceCopy(
     userId,
     drawing,
+    knownStoredIds,
     supportsDeviceDrawings() &&
       drawing?.space === PRIVATE_SPACE &&
       share === null &&
@@ -393,7 +406,7 @@ export function DrawingCanvas({
     handleChange,
     flush: flushAutoSave,
   } = useAutoSave({
-    toPayload: buildScenePayload,
+    toPayload: (scene: SceneData) => buildScenePayload(scene, knownStoredIds),
     getSignature: getScenePayloadSignature,
     onSave: saveScene,
     scopeId: `save-drawing:${drawingId}`,
@@ -467,7 +480,7 @@ export function DrawingCanvas({
         for (const fileId of selectOversizedImages(
           elements,
           files,
-          storedFileIdSet,
+          knownStoredIds,
         )) {
           markImageStatus(excalidrawAPI, fileId, "error")
           toastImageTooLarge()
@@ -488,7 +501,7 @@ export function DrawingCanvas({
       roomChange,
       isLive,
       excalidrawAPI,
-      storedFileIdSet,
+      knownStoredIds,
     ],
   )
 
@@ -530,6 +543,8 @@ export function DrawingCanvas({
         onPointerUpdate={readOnly ? undefined : room.onPointerUpdate}
         onScrollChange={readOnly ? undefined : room.onScrollChange}
         onLibraryChange={handleLibraryChange}
+        // "Save to file" waits for images still loading.
+        onExport={room.imagesLoaded}
         userToFollow={room.userToFollow}
         viewportStatusFrame={followStatusFrame}
         renderTopLeftUI={() => (

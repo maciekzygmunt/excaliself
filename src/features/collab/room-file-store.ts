@@ -4,12 +4,10 @@ import { randomUUID } from "node:crypto"
 import { and, eq, sql } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawingFiles, drawings } from "@/db/schema"
-import { bytesToDataUrl, dataUrlToBytes } from "@/features/drawings/file-bytes"
-import {
-  MAX_DRAWING_IMAGE_BYTES,
-  type RoomFile,
-  type RoomFilePayload,
-} from "./room-files"
+import { MAX_DRAWING_IMAGE_BYTES } from "./room-files"
+
+/** An image as `drawing_files` holds it. */
+export type StoredImage = { fileId: string; mimeType: string; bytes: Buffer }
 
 /** Image bytes the drawing stores now. Also runs inside a transaction. */
 export async function storedImageBytes(
@@ -30,12 +28,15 @@ export async function storedImageBytes(
 /** The drawing's stored file ids and their bytes in all. */
 export async function storedImages(db: Db, drawingId: string) {
   const rows = await db
-    .select({ fileId: drawingFiles.fileId })
+    .select({
+      fileId: drawingFiles.fileId,
+      size: sql`octet_length(${drawingFiles.bytes})`.mapWith(Number),
+    })
     .from(drawingFiles)
     .where(eq(drawingFiles.drawingId, drawingId))
   return {
     fileIds: new Set(rows.map((row) => row.fileId)),
-    bytes: await storedImageBytes(db, drawingId),
+    bytes: rows.reduce((total, row) => total + row.size, 0),
   }
 }
 
@@ -47,10 +48,21 @@ export async function storedImages(db: Db, drawingId: string) {
 export async function saveRoomFile(
   db: Db,
   drawingId: string,
-  file: RoomFile,
+  { fileId, mimeType, bytes }: StoredImage,
   now: Date = new Date(),
 ): Promise<"stored" | "full"> {
-  const bytes = dataUrlToBytes(file.dataUrl)
+  // Most repeats end here, without waiting for the drawing's lock.
+  const [stored] = await db
+    .select({ fileId: drawingFiles.fileId })
+    .from(drawingFiles)
+    .where(
+      and(
+        eq(drawingFiles.drawingId, drawingId),
+        eq(drawingFiles.fileId, fileId),
+      ),
+    )
+  if (stored) return "stored"
+
   return db.transaction(async (tx) => {
     // The drawing's row lock makes parallel uploads check the cap one at a
     // time. writeDrawingScene's UPDATE takes the same lock.
@@ -60,59 +72,31 @@ export async function saveRoomFile(
       .where(eq(drawings.id, drawingId))
       .for("update")
 
-    const [existing] = await tx
-      .select({ fileId: drawingFiles.fileId })
+    // Checked again under the lock: a parallel upload may have stored it.
+    const [held] = await tx
+      .select({
+        total:
+          sql`coalesce(sum(octet_length(${drawingFiles.bytes})), 0)`.mapWith(
+            Number,
+          ),
+        // Null when the drawing holds no images.
+        exists: sql<
+          boolean | null
+        >`bool_or(${drawingFiles.fileId} = ${fileId})`,
+      })
       .from(drawingFiles)
-      .where(
-        and(
-          eq(drawingFiles.drawingId, drawingId),
-          eq(drawingFiles.fileId, file.fileId),
-        ),
-      )
-    if (existing) return "stored"
-
-    const stored = await storedImageBytes(tx, drawingId)
-    if (stored + bytes.length > MAX_DRAWING_IMAGE_BYTES) return "full"
+      .where(eq(drawingFiles.drawingId, drawingId))
+    if (held.exists) return "stored"
+    if (held.total + bytes.length > MAX_DRAWING_IMAGE_BYTES) return "full"
 
     await tx.insert(drawingFiles).values({
       id: randomUUID(),
       drawingId,
-      fileId: file.fileId,
-      mimeType: file.mimeType,
+      fileId,
+      mimeType,
       bytes,
       createdAt: now,
     })
     return "stored"
   })
-}
-
-/** Scoped by drawing, so a token can't read another drawing's images. */
-export async function loadRoomFile(
-  db: Db,
-  drawingId: string,
-  fileId: string,
-): Promise<RoomFilePayload | null> {
-  const [row] = await db
-    .select({
-      fileId: drawingFiles.fileId,
-      mimeType: drawingFiles.mimeType,
-      bytes: drawingFiles.bytes,
-      createdAt: drawingFiles.createdAt,
-    })
-    .from(drawingFiles)
-    .where(
-      and(
-        eq(drawingFiles.drawingId, drawingId),
-        eq(drawingFiles.fileId, fileId),
-      ),
-    )
-  if (!row) return null
-
-  const created = row.createdAt ? new Date(row.createdAt).getTime() : 0
-  return {
-    fileId: row.fileId,
-    mimeType: row.mimeType,
-    dataUrl: bytesToDataUrl(row.mimeType, row.bytes),
-    created: Number.isFinite(created) ? created : 0,
-  }
 }

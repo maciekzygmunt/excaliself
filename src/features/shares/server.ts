@@ -28,7 +28,11 @@ import {
   setShareLinkPermission,
   stopSharingDrawing,
 } from "./store"
-import { spendFailedTokenLookup } from "./token-rate-limit"
+import {
+  isRepeatedFailure,
+  rememberFailedToken,
+  spendFailedTokenLookup,
+} from "./token-rate-limit"
 
 const audienceSchema = z.enum(["members", "anyone"])
 const permissionSchema = z.enum(["edit", "view"])
@@ -119,16 +123,26 @@ export const resolveShareToken = createServerFn({ method: "GET" })
   .validator(z.string())
   .handler(async ({ data: token }): Promise<ShareVisit> => {
     const headers = getRequestHeaders()
-    const visit = await resolveShareVisit(db, token, async () => {
-      const session = await auth.api.getSession({ headers })
-      return session ? loadSpaceMember(db, session.user.id) : null
-    })
-    if (
-      visit.status === "dead" &&
-      !spendFailedTokenLookup({ headers, socketIp: getRequestIP() })
-    ) {
+    const request = { headers, socketIp: getRequestIP() }
+    if (isRepeatedFailure(request, token)) {
       setResponseStatus(429)
       return { status: "throttled" }
     }
-    return visit
+    // Started beside the token lookup, as only the link tells whether it is
+    // needed. A guest has no cookie, so it costs them no query.
+    const session = auth.api.getSession({ headers })
+    // Only a members link awaits it; a failure must not go unhandled.
+    session.catch(() => {})
+    let isRealToken = false
+    const visit = await resolveShareVisit(db, token, async () => {
+      isRealToken = true
+      const user = (await session)?.user
+      return user ? loadSpaceMember(db, user.id) : null
+    })
+    if (visit.status !== "dead") return visit
+    // Someone else at this IP may open a real one.
+    if (!isRealToken) rememberFailedToken(request, token)
+    if (spendFailedTokenLookup(request)) return visit
+    setResponseStatus(429)
+    return { status: "throttled" }
   })

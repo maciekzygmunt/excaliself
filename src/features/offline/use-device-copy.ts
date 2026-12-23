@@ -1,70 +1,100 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { PersistedFile, ScenePayload } from "@/features/drawings/scene"
+import { fetchRoomFiles } from "@/features/collab/file-transport"
+import { roomPathForDrawing } from "@/features/collab/room-url"
+import type { ScenePayload } from "@/features/drawings/scene"
 import { sceneRevision } from "@/features/drawings/scene-revision"
-import { keepDeviceDrawing, markDeviceDrawingSaved } from "./store"
+import {
+  isDeviceDrawingKept,
+  keepDeviceDrawing,
+  markDeviceDrawingSaved,
+} from "./store"
 import { holdDeviceDrawing } from "./sync"
 import { useDeviceDraft } from "./use-device-draft"
 
-type Opened = { id: string; name: string; data: string; files: PersistedFile[] }
+type Opened = {
+  id: string
+  name: string
+  data: string
+  storedFileIds: string[]
+}
+
+const RETRY_MS = 10_000
 
 /**
  * Keeps a private drawing open in the online editor on this device: the
- * stored version on open, then each edit. Autosave still writes the server;
- * report each save through `saving`, so the copy turns clean.
+ * stored version, once its images are fetched, then each edit. Autosave still
+ * writes the server; report each save through `saving`, so the copy turns
+ * clean.
  */
 export function useDeviceCopy(
   owner: string | undefined,
   drawing: Opened | null | undefined,
+  /** From `useKnownStoredIds`. */
+  stored: ReadonlySet<string>,
   enabled: boolean,
 ) {
   const [kept, setKept] = useState<string | null>(null)
   const opened = useRef(drawing)
   opened.current = drawing
   const id = drawing?.id
-  const draft = useDeviceDraft(kept && owner ? owner : null, kept)
+  const draft = useDeviceDraft(kept && owner ? owner : null, kept, stored)
   const { flush: flushDraft, writer, base } = draft
 
-  // Keyed on the id: later saves update `drawing`, but the copy starts from
-  // the version that opened.
+  // Keyed on the id: a later save updates `drawing`, but doesn't start over.
   useEffect(() => {
-    const open = opened.current
-    if (!enabled || !owner || !id || !open) return
+    if (!enabled || !owner || !id) return
     const { granted, release } = holdDeviceDrawing(owner, id)
     let active = true
-    void granted
-      .then(async () => {
-        const revision = await sceneRevision(open.data)
-        await keepDeviceDrawing(owner, open, revision)
-        // A new session: edits from here build on the scene that opened.
-        writer.current = crypto.randomUUID()
-        base.current = revision
-        if (active) setKept(id)
-      })
-      .catch(() => {})
+    // Closed before its images came: a copy written now could replace a newer
+    // one, as the lock is gone.
+    const abort = new AbortController()
+    let retry: ReturnType<typeof setTimeout>
+    const keep = async () => {
+      // Re-read by each try: a save may have changed the scene and its images.
+      const open = opened.current
+      if (!active || !open) return
+      const { storedFileIds } = open
+      const revision = await sceneRevision(open.data)
+      if (!(await isDeviceDrawingKept(owner, id, revision, storedFileIds))) {
+        const files = await fetchRoomFiles(
+          roomPathForDrawing(id),
+          storedFileIds,
+          abort.signal,
+        ).catch(() => null)
+        if (!active) return
+        if (!files) {
+          retry = setTimeout(start, RETRY_MS)
+          return
+        }
+        await keepDeviceDrawing(owner, { ...open, files }, revision)
+      }
+      if (!active) return
+      // A new session: edits from here build on the scene just kept.
+      writer.current = crypto.randomUUID()
+      base.current = revision
+      setKept(id)
+    }
+    const start = () => void granted.then(keep).catch(() => {})
+    start()
     return () => {
       active = false
+      clearTimeout(retry)
+      abort.abort()
       release()
       setKept(null)
     }
   }, [enabled, owner, id, base, writer])
 
   const acknowledge = useCallback(
-    (copy: string, { data, files }: ScenePayload, session: string) => {
+    (copy: string, payload: ScenePayload, session: string) => {
       if (!owner) return
-      const fileIds = files.map((file) => file.fileId)
       void flushDraft()
         .then(async (written) => {
           // The copy holds an older scene. With this save as its base, a
           // sync would upload it over the save.
           if (!written) return
-          const revision = await sceneRevision(data)
-          await markDeviceDrawingSaved(
-            owner,
-            copy,
-            { data, fileIds },
-            revision,
-            session,
-          )
+          const revision = await sceneRevision(payload.data)
+          await markDeviceDrawingSaved(owner, copy, payload, revision, session)
           if (writer.current === session) base.current = revision
         })
         .catch(() => {})

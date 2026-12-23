@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { parseFilePayload, parseFileUpload } from "./room-files"
+import { parseFileUpload, readDataUrl } from "./room-files"
 
 // The instance sets the real one; any cap shows the rules.
 const MAX_IMAGE_BYTES = 64 * 1024
@@ -16,8 +16,9 @@ test("accepts an image data URL and reads the mime type out of it", () => {
     dataUrl: imageOf(8, "image/webp"),
   })
 
-  expect(parsed).toEqual({
+  expect(parsed).toMatchObject({
     status: "ok",
+    byteLength: 8,
     file: {
       fileId: "abc123",
       mimeType: "image/webp",
@@ -87,7 +88,7 @@ test.each([
     "data:Image/SVG+xml;BASE64,PHN2Zy8+",
   ],
 ])("accepts a %s SVG an imported file can carry", (_label, dataUrl) => {
-  expect(parse("abc123", { dataUrl })).toEqual({
+  expect(parse("abc123", { dataUrl })).toMatchObject({
     status: "ok",
     file: { fileId: "abc123", mimeType: "image/svg+xml", dataUrl },
   })
@@ -103,35 +104,19 @@ test("measures a URL-encoded image by its decoded bytes", () => {
   )
 })
 
-test("parses a GET payload and defaults a missing timestamp", () => {
-  expect(
-    parseFilePayload({
-      fileId: "abc123",
-      mimeType: "image/png",
-      dataUrl: imageOf(8),
-      created: 1234,
-    }),
-  ).toEqual({
-    fileId: "abc123",
+// The plain form skips the unescaping the others need; all must read the same.
+test.each([
+  ["plain", "QUJDRA=="],
+  ["unpadded", "QUJDRA"],
+  ["with line breaks", "QUJD\r\nRA=="],
+  ["percent-escaped", "%51UJDRA%3D%3D"],
+])("reads %s base64", (_label, payload) => {
+  expect(readDataUrl(`data:image/png;base64,${payload}`)).toEqual({
     mimeType: "image/png",
-    dataUrl: imageOf(8),
-    created: 1234,
+    base64: "QUJDRA",
   })
-
-  expect(
-    parseFilePayload({
-      fileId: "abc123",
-      mimeType: "image/png",
-      dataUrl: imageOf(8),
-    })?.created,
-  ).toBe(0)
 })
 
-test.each([
-  ["null", null],
-  ["a string", "nope"],
-  ["a payload with no fileId", { mimeType: "image/png", dataUrl: "x" }],
-  ["a payload with no bytes", { fileId: "a", mimeType: "image/png" }],
-])("refuses to hand %s to addFiles", (_label, value) => {
-  expect(parseFilePayload(value)).toBeNull()
+test("refuses base64 with three padding chars", () => {
+  expect(readDataUrl("data:image/png;base64,QUJDRA===")).toBeNull()
 })

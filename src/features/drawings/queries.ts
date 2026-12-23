@@ -1,7 +1,7 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query"
 import { keepUnchangedRows } from "@/lib/keep-unchanged-rows"
 import { polled } from "@/lib/polling"
-import { getDrawings, getDrawingWithFiles } from "./server"
+import { getDrawing, getDrawings } from "./server"
 
 export type Drawing = Awaited<ReturnType<typeof getDrawings>>[number]
 
@@ -14,16 +14,16 @@ export const drawingsQueryOptions = () =>
     ...polled,
   })
 
-type DrawingDetail = Awaited<ReturnType<typeof getDrawingWithFiles>>
+type DrawingDetail = Awaited<ReturnType<typeof getDrawing>>
 
-// Whole scenes with their images, up to tens of MB each: never under the
-// list's key, so a list refetch can't take the open drawings along.
+// Whole scenes, which can be big: never under the list's key, so a list
+// refetch can't take the open drawings along.
 const DETAILS_KEY = ["drawings", "detail"] as const
 
 export const drawingQueryOptions = (id: string) =>
   queryOptions({
     queryKey: [...DETAILS_KEY, id] as const,
-    queryFn: () => getDrawingWithFiles({ data: id }),
+    queryFn: () => getDrawing({ data: id }),
   })
 
 /**

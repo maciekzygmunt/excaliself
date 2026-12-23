@@ -1,7 +1,7 @@
 "use server"
 
 import { createServerFn } from "@tanstack/react-start"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { drawingFiles, drawings, PRIVATE_SPACE } from "@/db/schema"
@@ -19,7 +19,6 @@ import { authMiddleware } from "@/middleware/auth"
 import { starDrawings } from "./bulk"
 import { insertDrawing } from "./create"
 import { copyDrawing } from "./duplicate"
-import { bytesToDataUrl } from "./file-bytes"
 import { listDrawings } from "./list"
 import { drawingColumns, MAX_NAME_LENGTH } from "./list-columns"
 import { importDrawing, sceneContentSchema } from "./scene-import"
@@ -30,7 +29,8 @@ export const getDrawings = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(({ context }) => listDrawings(db, context.session.user.id))
 
-export const getDrawingWithFiles = createServerFn({ method: "GET" })
+/** One drawing with its scene. The canvas fetches the images' bytes itself. */
+export const getDrawing = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((id: string) => id)
   .handler(async ({ data: id, context }) => {
@@ -39,28 +39,17 @@ export const getDrawingWithFiles = createServerFn({ method: "GET" })
     // read-only trashed view (spec §5.11) instead of a dead end. Writes stay
     // blocked server-side in saveDrawingScene regardless.
     const [drawing] = await db
-      .select(drawingColumns)
+      .select({
+        ...drawingColumns,
+        // In one statement, so the ids belong to the scene they come with.
+        storedFileIds: sql<string[]>`array(
+          select ${drawingFiles.fileId} from ${drawingFiles}
+          where ${drawingFiles.drawingId} = ${id}
+        )`,
+      })
       .from(drawings)
       .where(and(eq(drawings.id, id), visibleTo(drawings, userId)))
-    if (!drawing) return null
-
-    const files = await db
-      .select({
-        fileId: drawingFiles.fileId,
-        mimeType: drawingFiles.mimeType,
-        bytes: drawingFiles.bytes,
-        createdAt: drawingFiles.createdAt,
-      })
-      .from(drawingFiles)
-      .where(eq(drawingFiles.drawingId, id))
-
-    return {
-      ...drawing,
-      files: files.map(({ bytes, ...file }) => ({
-        ...file,
-        dataUrl: bytesToDataUrl(file.mimeType, bytes),
-      })),
-    }
+    return drawing ?? null
   })
 
 export const createDrawing = createServerFn({ method: "POST" })
@@ -160,15 +149,11 @@ export const saveDrawingScene = createServerFn({ method: "POST" })
       id: z.string(),
       data: z.string(),
       files: z.array(z.object({ fileId: z.string(), dataUrl: z.string() })),
+      keepFileIds: z.array(z.string()).optional(),
     }),
   )
-  .handler(async ({ data: { id, data: sceneData, files }, context }) =>
-    writeDrawingScene(
-      db,
-      context.session.user.id,
-      { id, data: sceneData, files },
-      MAX_IMAGE_BYTES,
-    ),
+  .handler(async ({ data, context }) =>
+    writeDrawingScene(db, context.session.user.id, data, MAX_IMAGE_BYTES),
   )
 
 export const trashDrawing = createServerFn({ method: "POST" })

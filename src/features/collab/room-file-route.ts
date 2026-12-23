@@ -1,13 +1,15 @@
 // Room image bytes go over HTTP, not the socket: the row exists before the
 // element syncs as `saved`, so peers always find bytes here. Shared by both
-// entries under `src/routes/api/`: a Share link's token and a Team Drawing's id.
+// entries under `src/routes/api/`: a Share link's token and a Drawing's id.
 
 import { db } from "@/db"
+import { bodyToBytes, bytesToDataUrl } from "@/features/drawings/file-bytes"
 import { socketIpOf } from "@/lib/client-ip"
 import { fromOwnOrigin } from "@/lib/same-origin"
 import { MAX_IMAGE_BYTES, MAX_UPLOAD_BODY_BYTES } from "./image-cap"
-import { loadRoomFile, saveRoomFile } from "./room-file-store"
-import { parseFileUpload } from "./room-files"
+import type { ImageRead } from "./room-file-read"
+import { type StoredImage, saveRoomFile } from "./room-file-store"
+import { parseFileUpload, refuseUpload, type UploadRefusal } from "./room-files"
 import type { RoomJoin } from "./room-token"
 import { allowImageUpload } from "./upload-rate-limit"
 
@@ -27,61 +29,114 @@ const parseJson = (text: string): unknown => {
 }
 
 // Caps the bytes read; `content-length` is optional, so a chunked body could
-// otherwise stream unbounded into memory.
+// otherwise stream unbounded into memory. A body cut off mid-way reads as an
+// empty one, which is a 400.
 async function readCappedBody(
   request: Request,
   maxBytes: number,
-): Promise<{ status: "ok"; text: string } | { status: "too-large" | "empty" }> {
+): Promise<Buffer | "too-large"> {
   const stream = request.body
-  if (!stream) return { status: "empty" }
+  if (!stream) return Buffer.alloc(0)
 
   const reader = stream.getReader()
-  const decoder = new TextDecoder()
-  let text = ""
+  const chunks: Uint8Array[] = []
   let total = 0
   try {
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
       total += value.byteLength
-      if (total > maxBytes) return { status: "too-large" }
-      text += decoder.decode(value, { stream: true })
+      if (total > maxBytes) return "too-large"
+      chunks.push(value)
     }
   } catch {
-    return { status: "empty" }
+    return Buffer.alloc(0)
   } finally {
     await reader.cancel().catch(() => {})
   }
-  return { status: "ok", text: text + decoder.decode() }
+  return Buffer.concat(chunks)
 }
 
+/** Raw bytes under an image Content-Type, or the older `{ dataUrl }` JSON. */
+function parseUpload(
+  fileId: string,
+  contentType: string,
+  bytes: Buffer,
+): { status: "ok"; image: StoredImage } | UploadRefusal {
+  if (contentType.startsWith("image/")) {
+    const image = { fileId, mimeType: contentType, bytes }
+    const refusal = refuseUpload(image, bytes.length, MAX_IMAGE_BYTES)
+    return refusal ?? { status: "ok", image }
+  }
+  const body = parseJson(bytes.toString("utf8"))
+  const parsed = parseFileUpload(fileId, body, MAX_IMAGE_BYTES)
+  if (parsed.status !== "ok") return parsed
+  const { mimeType } = parsed.file
+  return {
+    status: "ok",
+    image: { fileId, mimeType, bytes: bodyToBytes(parsed.body) },
+  }
+}
+
+const holdsCopy = (request: Request, etag: string) =>
+  (request.headers.get("if-none-match") ?? "")
+    .split(",")
+    .some((held) => held.trim().replace(/^W\//, "") === etag)
+
 /**
- * GET and POST for one entry's image route. `resolve` is the entry's join
- * check, so images open to exactly who the socket admits. No failed-lookup
- * budget here: a late joiner fetches one image each, which would starve their
- * reconnect.
+ * GET and POST for one entry's image route. `join` is the entry's join check,
+ * so uploads are open to exactly who the socket lets edit; `read` finds an
+ * image for whoever may see the drawing. No failed-lookup budget here: a late
+ * joiner fetches one image each, which would starve their reconnect.
  */
-export function roomFileHandlers<Params extends { fileId: string }>(
-  resolve: (request: Request, params: Params) => Promise<RoomJoin>,
-) {
+export function roomFileHandlers<Params extends { fileId: string }>(entry: {
+  join: (request: Request, params: Params) => Promise<RoomJoin>
+  read: (
+    request: Request,
+    params: Params,
+    withBytes: boolean,
+  ) => Promise<ImageRead>
+}) {
   type Input = { request: Request; params: Params }
 
-  async function resolveRoom({ request, params }: Input) {
-    const join = await resolve(request, params)
-    return join.status === "ok" ? join.roomId : null
-  }
+  async function getRoomFile({ request, params }: Input): Promise<Response> {
+    const { fileId } = params
+    const etag = `"${fileId}"`
+    const image = await entry.read(request, params, !holdsCopy(request, etag))
+    if (image.status === "refused") return unauthorized()
+    if (image.status === "missing")
+      return new Response("Not Found", {
+        status: 404,
+        // Its upload may still be on the way.
+        headers: { "cache-control": "no-store" },
+      })
 
-  async function getRoomFile(input: Input): Promise<Response> {
-    const { params } = input
-    const roomId = await resolveRoom(input)
-    if (!roomId) return unauthorized()
-
-    const file = await loadRoomFile(db, roomId, params.fileId)
-    if (!file) return new Response("Not Found", { status: 404 })
-
-    return Response.json(file, {
+    const { mimeType, bytes, created } = image
+    const headers = {
       // `fileId` is a content hash, but the blob is room-scoped: private only.
-      headers: { "cache-control": "private, max-age=31536000, immutable" },
+      "cache-control": "private, max-age=31536000, immutable",
+      etag,
+      ...(image.cookieGated && { vary: "Cookie" }),
+    }
+    if (!bytes) return new Response(null, { status: 304, headers })
+
+    // Tabs from before `raw` ask for this JSON. It keeps its own URL, as
+    // browsers may hold those answers for a year.
+    if (!new URL(request.url).searchParams.has("raw"))
+      return Response.json(
+        { fileId, mimeType, dataUrl: bytesToDataUrl(mimeType, bytes), created },
+        { headers },
+      )
+    return new Response(new Uint8Array(bytes), {
+      headers: {
+        ...headers,
+        "content-type": mimeType,
+        "x-file-created": String(created),
+        // An SVG opened as a page would run its scripts on this origin.
+        "content-security-policy": "default-src 'none'; sandbox",
+        "content-disposition": "attachment",
+        "x-content-type-options": "nosniff",
+      },
     })
   }
 
@@ -98,7 +153,7 @@ export function roomFileHandlers<Params extends { fileId: string }>(
     )
       return new Response("Payload Too Large", { status: 413 })
 
-    const join = await resolve(request, params)
+    const join = await entry.join(request, params)
     if (join.status !== "ok") return unauthorized()
     // A view-only link opens images but adds none.
     if (!join.identity.canEdit)
@@ -115,19 +170,23 @@ export function roomFileHandlers<Params extends { fileId: string }>(
     )
       return new Response("Too Many Requests", { status: 429 })
 
-    const read = await readCappedBody(request, MAX_UPLOAD_BODY_BYTES)
-    if (read.status === "too-large")
+    const bytes = await readCappedBody(request, MAX_UPLOAD_BODY_BYTES)
+    if (bytes === "too-large")
       return new Response("Payload Too Large", { status: 413 })
 
-    const body = read.status === "ok" ? parseJson(read.text) : null
-    const parsed = parseFileUpload(params.fileId, body, MAX_IMAGE_BYTES)
-    if (parsed.status === "too-large")
+    const contentType = request.headers.get("content-type") ?? ""
+    const upload = parseUpload(
+      params.fileId,
+      contentType.split(";")[0].trim().toLowerCase(),
+      bytes,
+    )
+    if (upload.status === "too-large")
       return new Response("Payload Too Large", { status: 413 })
-    if (parsed.status === "invalid")
+    if (upload.status === "invalid")
       return new Response("Bad Request", { status: 400 })
 
     // 409, not 413: the image is fine, the drawing is full.
-    const saved = await saveRoomFile(db, roomId, parsed.file)
+    const saved = await saveRoomFile(db, roomId, upload.image)
     if (saved === "full")
       return new Response("Drawing image limit reached", { status: 409 })
     return new Response(null, { status: 204 })

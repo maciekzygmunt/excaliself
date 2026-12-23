@@ -30,18 +30,28 @@ vi.mock("@tanstack/react-start/server", () => ({
   },
 }))
 vi.mock("@/db", () => ({ db: {} }))
-vi.mock("@/lib/auth", () => ({ auth: {} }))
+vi.mock("@/lib/auth", () => ({
+  auth: { api: { getSession: async () => null } },
+}))
 vi.mock("@/middleware/auth", () => ({ authMiddleware: {} }))
 vi.mock("@/features/collab/room-registry", () => ({ rooms: {} }))
 vi.mock("@/features/collab/room-session", () => ({}))
 
 const LIVE = "live-token"
-vi.mock("./store", () => ({
-  resolveShareVisit: async (_db: unknown, token: string) =>
-    (token === LIVE
-      ? { status: "signin", drawingName: "Plan" }
-      : { status: "dead" }) satisfies ShareResolution,
-}))
+const MEMBERS_ONLY = "members-token"
+const lookUp = vi.hoisted(() => vi.fn())
+vi.mock("./store", () => ({ resolveShareVisit: lookUp }))
+lookUp.mockImplementation(
+  async (_db: unknown, token: string, member: () => Promise<unknown>) => {
+    // A real link that is dead only to this visitor.
+    if (token === MEMBERS_ONLY) await member()
+    return (
+      token === LIVE
+        ? { status: "signin", drawingName: "Plan" }
+        : { status: "dead" }
+    ) satisfies ShareResolution
+  },
+)
 
 const { resolveShareToken } = await import("./server")
 
@@ -71,4 +81,25 @@ test("dead links are throttled once the budget is spent", async () => {
     status: 429,
     visit: "throttled",
   })
+})
+
+test("past the budget, a token that already failed is refused without a lookup", async () => {
+  const ip = "203.0.113.42"
+  await guess(ip, FAILED_TOKEN_LOOKUPS_PER_MINUTE)
+  lookUp.mockClear()
+
+  expect(await visit(ip, "junk-0")).toEqual({ status: 429, visit: "throttled" })
+  expect(lookUp).not.toHaveBeenCalled()
+  // Another IP's failures say nothing about this one.
+  expect((await visit("203.0.113.43", "junk-0")).visit).toBe("dead")
+})
+
+test("a link refused to one visitor is still looked up for the next at that IP", async () => {
+  const ip = "203.0.113.44"
+  await visit(ip, MEMBERS_ONLY)
+  await guess(ip, FAILED_TOKEN_LOOKUPS_PER_MINUTE)
+  lookUp.mockClear()
+
+  await visit(ip, MEMBERS_ONLY)
+  expect(lookUp).toHaveBeenCalledOnce()
 })

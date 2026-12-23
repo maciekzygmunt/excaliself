@@ -62,7 +62,7 @@ export const Route = createFileRoute("/_app/draw/$id")({
         queryClient.removeQueries({ queryKey: detail.queryKey, exact: true })
       if (outcome.status === "copied") copied = outcome
     }
-    // Unreachable and not cached: open the copy kept on this device, if any.
+    // Unreachable: open the copy kept on this device, if any.
     // Offline, the fetch would wait for the network instead of failing.
     const keptHere = () =>
       owner
@@ -76,12 +76,8 @@ export const Route = createFileRoute("/_app/draw/$id")({
       if (kept?.status === "clean" && kept.data !== cached?.data)
         queryClient.removeQueries({ queryKey: detail.queryKey, exact: true })
     }
-    if (
-      !onlineManager.isOnline() &&
-      queryClient.getQueryData(detail.queryKey) === undefined &&
-      (await keptHere())
-    )
-      throw offlinePage
+    // A cached scene has no images, so this comes before it too.
+    if (!onlineManager.isOnline() && (await keptHere())) throw offlinePage
     const drawing = await queryClient
       .ensureQueryData(detail)
       .catch(async (error) => {

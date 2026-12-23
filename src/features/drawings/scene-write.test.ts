@@ -28,10 +28,11 @@ function fakeDb(options: {
   storedFileIds?: string[]
   /** When false, the guarded UPDATE matches nothing — a share landed first. */
   updateHits?: boolean
-  /** What the stored-size query answers. */
-  storedBytes?: number
+  /** What the stored-size query answers, one per ask; the last repeats. */
+  storedBytes?: number[]
 }) {
   const calls: Call[] = []
+  const storedBytes = [...(options.storedBytes ?? [0])]
   const tx = {
     select: (fields: Record<string, unknown>) => ({
       from: (table: unknown) => {
@@ -40,7 +41,14 @@ function fakeDb(options: {
           where: (where: SQL) => {
             calls.push({ kind: "select", table, where })
             if ("total" in fields)
-              return Promise.resolve([{ total: options.storedBytes ?? 0 }])
+              return Promise.resolve([
+                {
+                  total:
+                    storedBytes.length > 1
+                      ? storedBytes.shift()
+                      : storedBytes[0],
+                },
+              ])
             if (table === drawingFiles)
               return Promise.resolve(
                 (options.storedFileIds ?? []).map((fileId) => ({ fileId })),
@@ -75,7 +83,16 @@ function fakeDb(options: {
     delete: (table: unknown) => ({
       where: (where: SQL) => {
         calls.push({ kind: "delete", table, where })
-        return Promise.resolve()
+        return Object.assign(Promise.resolve(), {
+          returning: () =>
+            Promise.resolve([
+              {
+                fileId: "removed",
+                mimeType: "image/png",
+                bytes: Buffer.from("ABCD"),
+              },
+            ]),
+        })
       },
     }),
   }
@@ -109,6 +126,7 @@ test("a solo save writes the scene, its search text, and bumps updatedAt", async
     status: "saved",
     missingFileIds: [],
     overCapFileIds: [],
+    evictedFiles: [],
     updatedAt: expect.any(Date),
   })
   const update = calls.find((call) => call.kind === "update")
@@ -196,7 +214,7 @@ const image = (fileId: string, isDeleted = false) => ({
 test("files reconcile: new ones are inserted, unused ones dropped", async () => {
   const { db, calls } = fakeDb({
     target: { id: "d1", shareId: null },
-    storedFileIds: ["keep", "drop", "erased"],
+    storedFileIds: ["keep", "drop", "erased", "unloaded"],
   })
 
   await writeDrawingScene(
@@ -208,6 +226,7 @@ test("files reconcile: new ones are inserted, unused ones dropped", async () => 
         elements: [image("keep"), image("add"), image("erased", true)],
       }),
       files: [file("keep"), file("add")],
+      keepFileIds: ["unloaded"],
     },
     MAX_IMAGE_BYTES,
   )
@@ -245,6 +264,7 @@ test("a used image with no stored bytes is reported missing", async () => {
     status: "saved",
     missingFileIds: ["lost", "bad"],
     overCapFileIds: [],
+    evictedFiles: [],
     updatedAt: expect.any(Date),
   })
   expect(calls.some((call) => call.kind === "insert")).toBe(false)
@@ -272,7 +292,7 @@ test("an image over the instance's cap is not stored", async () => {
 test("images past the drawing's image cap are not stored, and reported", async () => {
   const { db, calls } = fakeDb({
     target: { id: "d1", shareId: null },
-    storedBytes: MAX_DRAWING_IMAGE_BYTES - 4,
+    storedBytes: [MAX_DRAWING_IMAGE_BYTES - 4],
   })
 
   const result = await writeDrawingScene(
@@ -291,10 +311,39 @@ test("images past the drawing's image cap are not stored, and reported", async (
     status: "saved",
     missingFileIds: [],
     overCapFileIds: ["over"],
+    evictedFiles: [],
     updatedAt: expect.any(Date),
   })
   const inserted = calls.find((call) => call.kind === "insert")
   expect(inserted?.values.map((row) => row.fileId)).toEqual(["fits"])
+})
+
+test("a removed image kept for undo makes way for a new one at the image cap", async () => {
+  const { db, calls } = fakeDb({
+    target: { id: "d1", shareId: null },
+    storedFileIds: ["removed"],
+    storedBytes: [MAX_DRAWING_IMAGE_BYTES, 0],
+  })
+
+  const result = await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: JSON.stringify({ elements: [image("new")] }),
+      files: [file("new")],
+      keepFileIds: ["removed"],
+    },
+    MAX_IMAGE_BYTES,
+  )
+
+  // With its bytes, as the client may not have them yet.
+  expect(result).toMatchObject({
+    overCapFileIds: [],
+    evictedFiles: [file("removed")],
+  })
+  const removed = calls.find((call) => call.kind === "delete")
+  expect(toParams(removed?.where as SQL)).toEqual(["d1", "removed"])
 })
 
 // Regression: a tab that had not fetched a guest's upload yet sent no bytes

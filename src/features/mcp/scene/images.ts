@@ -10,7 +10,7 @@ import {
   parseFileUpload,
   type RoomFile,
 } from "@/features/collab/room-files"
-import { bytesToDataUrl, dataUrlToBytes } from "@/features/drawings/file-bytes"
+import { bodyToBytes, bytesToDataUrl } from "@/features/drawings/file-bytes"
 import { baseElement, DEFAULT_STYLE, newId } from "./elements"
 import { coordinate, SceneInputError, size } from "./skeleton"
 
@@ -186,7 +186,7 @@ export function planImages(
       return
     }
     const { mimeType } = upload.file
-    const data = dataUrlToBytes(placement.dataUrl)
+    const data = bodyToBytes(upload.body)
     const size = placedSize(placement, naturalSize(mimeType, data))
     if (!size) {
       errors.push(

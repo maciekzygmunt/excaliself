@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest"
 import { distinctFileNames } from "./export"
 
-vi.mock("./server", () => ({ getDrawingWithFiles: vi.fn() }))
+vi.mock("./server", () => ({ getDrawing: vi.fn() }))
 
 test("zip entry names are distinct, ignoring case", () => {
   expect(
