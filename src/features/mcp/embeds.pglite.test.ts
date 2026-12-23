@@ -12,7 +12,11 @@ test("a fresh MCP client can discover, create and inspect a clickable prototype"
   const origin = "http://localhost"
   let id = 0
   async function rpc(method: string, params: object = {}) {
-    const server = createMcpServer(db, { ...demoAdmin, client: "test" }, origin)
+    const server = createMcpServer(
+      db,
+      { ...demoAdmin, client: "test", spaceIds: null },
+      origin,
+    )
     const transport = new WebStandardStreamableHTTPServerTransport({
       enableJsonResponse: true,
       sessionIdGenerator: undefined,

@@ -97,10 +97,14 @@ const origin = "http://localhost"
 /** Runs one tool call on a fresh server, as each /api/mcp request does. */
 function client(
   db: Awaited<ReturnType<typeof createPreviewDb>>,
-  member: Omit<Member, "client"> = demoAdmin,
+  member: Omit<Member, "client" | "spaceIds"> = demoAdmin,
 ) {
   const call = async (name: string, args: Record<string, unknown>) => {
-    const server = createMcpServer(db, { ...member, client: "test" }, origin)
+    const server = createMcpServer(
+      db,
+      { ...member, client: "test", spaceIds: null },
+      origin,
+    )
     const transport = new WebStandardStreamableHTTPServerTransport({
       enableJsonResponse: true,
       sessionIdGenerator: undefined,

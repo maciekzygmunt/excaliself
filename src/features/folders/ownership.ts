@@ -1,6 +1,6 @@
 import { and, isNull } from "drizzle-orm"
 import { folders, type Space } from "@/db/schema"
-import { editableBy } from "@/features/spaces/access"
+import { type Actor, editableBy } from "@/features/spaces/access"
 import { isValidFolderTarget } from "./subtree"
 import type { Tx } from "./tree-lock"
 
@@ -17,7 +17,7 @@ import type { Tx } from "./tree-lock"
  */
 export async function assertFolderTarget(
   tx: Tx,
-  userId: string,
+  actor: Actor,
   targetId: string,
   movingId?: string,
 ): Promise<Space> {
@@ -28,7 +28,7 @@ export async function assertFolderTarget(
       space: folders.space,
     })
     .from(folders)
-    .where(and(editableBy(folders, userId), isNull(folders.deletedAt)))
+    .where(and(editableBy(folders, actor), isNull(folders.deletedAt)))
   const target = liveFolders.find((folder) => folder.id === targetId)
   if (!target || !isValidFolderTarget(liveFolders, targetId, movingId)) {
     throw new Error("Folder not found")

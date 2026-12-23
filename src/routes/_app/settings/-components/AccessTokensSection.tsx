@@ -2,6 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, Copy, Plus } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import {
+  ClientSpacesChoice,
+  clientSpacesLabel,
+} from "@/components/client-spaces"
+import { useSharedSpaces } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -66,6 +71,7 @@ export function AccessTokensSection() {
 }
 
 function TokenList({ tokens }: { tokens: AccessToken[] }) {
+  const sharedSpaces = useSharedSpaces()
   const queryClient = useQueryClient()
   const tokensKey = accessTokensQueryOptions().queryKey
   const { mutate: revoke } = useMutation({
@@ -106,8 +112,9 @@ function TokenList({ tokens }: { tokens: AccessToken[] }) {
             {/* Server and client can straddle a minute boundary */}
             <p
               suppressHydrationWarning
-              className="truncate text-xs text-muted-foreground"
+              className="break-words text-xs text-muted-foreground"
             >
+              {clientSpacesLabel(token.spaceIds, sharedSpaces)} ·{" "}
               {m.settings_tokens_created({ ago: formatAgo(token.createdAt) })} ·{" "}
               {token.lastUsedAt
                 ? m.settings_last_used({ ago: formatAgo(token.lastUsedAt) })
@@ -138,7 +145,9 @@ export function NewTokenDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const queryClient = useQueryClient()
+  const sharedSpaces = useSharedSpaces()
   const [name, setName] = useState("")
+  const [spaceIds, setSpaceIds] = useState<string[] | null>(null)
   const create = useMutation({
     mutationFn: createToken,
     onSettled: () =>
@@ -148,10 +157,12 @@ export function NewTokenDialog({
   })
   const token = create.data?.token
 
+  const ready =
+    name.trim() !== "" && spaceIds?.length !== 0 && !create.isPending
+
   const close = () => onOpenChange(false)
   const submit = () => {
-    const trimmed = name.trim()
-    if (trimmed && !create.isPending) create.mutate({ data: { name: trimmed } })
+    if (ready) create.mutate({ data: { name: name.trim(), spaceIds } })
   }
 
   return (
@@ -162,6 +173,7 @@ export function NewTokenDialog({
       onOpenChangeComplete={(isOpen) => {
         if (isOpen) return
         setName("")
+        setSpaceIds(null)
         create.reset()
       }}
     >
@@ -212,6 +224,11 @@ export function NewTokenDialog({
                 onChange={(event) => setName(event.target.value)}
               />
             </Field>
+            <ClientSpacesChoice
+              sharedSpaces={sharedSpaces}
+              value={spaceIds}
+              onChange={setSpaceIds}
+            />
             {create.error && (
               <p className="text-sm text-destructive">
                 {m.settings_tokens_create_failed()}
@@ -221,11 +238,7 @@ export function NewTokenDialog({
               <Button type="button" variant="outline" size="sm" onClick={close}>
                 {m.settings_cancel()}
               </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!name.trim() || create.isPending}
-              >
+              <Button type="submit" size="sm" disabled={!ready}>
                 {create.isPending
                   ? m.settings_tokens_creating()
                   : m.settings_tokens_create()}

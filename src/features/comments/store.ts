@@ -14,7 +14,7 @@ import {
   users,
 } from "@/db/schema"
 import { userDisplayName, userInitials } from "@/features/account/display-name"
-import { visibleTo } from "@/features/spaces/access"
+import { type Actor, actorId, visibleTo } from "@/features/spaces/access"
 import { MAX_COMMENT_LENGTH } from "./limits"
 
 /** Where a pin sits; see `commentThreads` in the schema. */
@@ -68,10 +68,10 @@ const person = (
 
 const userFields = { name: users.name, email: users.email, image: users.image }
 
-/** The drawing, if `userId` can see it. Writes also need it untrashed. */
+/** The drawing, if `actor` can see it. Writes also need it untrashed. */
 async function findDrawing(
   db: Db,
-  userId: string,
+  actor: Actor,
   drawingId: string,
   forWrite: boolean,
 ) {
@@ -81,15 +81,15 @@ async function findDrawing(
     .where(
       and(
         eq(drawings.id, drawingId),
-        visibleTo(drawings, userId),
+        visibleTo(drawings, actor),
         forWrite ? isNull(drawings.deletedAt) : undefined,
       ),
     )
   if (!drawing) throw new CommentRefused("no-drawing")
 }
 
-/** A thread on an untrashed drawing `userId` can see. */
-async function findWritableThread(db: Db, userId: string, threadId: string) {
+/** A thread on an untrashed drawing `actor` can see. */
+async function findWritableThread(db: Db, actor: Actor, threadId: string) {
   const [thread] = await db
     .select({
       id: commentThreads.id,
@@ -101,7 +101,7 @@ async function findWritableThread(db: Db, userId: string, threadId: string) {
     .where(
       and(
         eq(commentThreads.id, threadId),
-        visibleTo(drawings, userId),
+        visibleTo(drawings, actor),
         isNull(drawings.deletedAt),
       ),
     )
@@ -143,8 +143,9 @@ async function findOwnComment(db: Db, userId: string, commentId: string) {
  * Every thread on a drawing, oldest first, each with its comments oldest
  * first. Trashed drawings too: their comments stay readable.
  */
-export async function listThreads(db: Db, userId: string, drawingId: string) {
-  await findDrawing(db, userId, drawingId, false)
+export async function listThreads(db: Db, actor: Actor, drawingId: string) {
+  await findDrawing(db, actor, drawingId, false)
+  const userId = actorId(actor)
   const resolver = alias(users, "resolver")
   const threads = await db
     .select({
@@ -219,11 +220,12 @@ export type CommentThread = Awaited<ReturnType<typeof listThreads>>[number]
 /** Starts a thread with its first comment. Returns the thread id. */
 export async function createThread(
   db: Db,
-  userId: string,
+  actor: Actor,
   input: { drawingId: string; anchor: Anchor; body: string; via?: string },
 ): Promise<string> {
   const body = commentBody(input.body)
-  await findDrawing(db, userId, input.drawingId, true)
+  await findDrawing(db, actor, input.drawingId, true)
+  const userId = actorId(actor)
   const { anchor } = input
   const id = randomUUID()
   const now = new Date()
@@ -257,11 +259,11 @@ export async function createThread(
 /** Adds a comment to an open thread. */
 export async function addReply(
   db: Db,
-  userId: string,
+  actor: Actor,
   input: { threadId: string; body: string; via?: string },
 ): Promise<void> {
   const body = commentBody(input.body)
-  const thread = await findWritableThread(db, userId, input.threadId)
+  const thread = await findWritableThread(db, actor, input.threadId)
   const now = new Date()
   await db.transaction(async (tx) => {
     const [locked] = await lockThread(tx, thread.id)
@@ -270,7 +272,7 @@ export async function addReply(
     await tx.insert(comments).values({
       id: randomUUID(),
       threadId: thread.id,
-      authorId: userId,
+      authorId: actorId(actor),
       via: input.via ?? null,
       body,
       createdAt: now,
@@ -285,16 +287,16 @@ export async function addReply(
 /** Resolves or reopens a thread. Any member who can see the drawing can. */
 export async function setResolved(
   db: Db,
-  userId: string,
+  actor: Actor,
   threadId: string,
   resolved: boolean,
 ): Promise<void> {
-  await findWritableThread(db, userId, threadId)
+  await findWritableThread(db, actor, threadId)
   await db
     .update(commentThreads)
     .set(
       resolved
-        ? { resolvedAt: new Date(), resolvedBy: userId }
+        ? { resolvedAt: new Date(), resolvedBy: actorId(actor) }
         : { resolvedAt: null, resolvedBy: null },
     )
     // Resolving again keeps who resolved it first, and when.

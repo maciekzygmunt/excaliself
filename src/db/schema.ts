@@ -119,6 +119,8 @@ export const accessTokens = pgTable("access_tokens", {
   tokenHash: text("tokenHash").notNull().unique(),
   // The token's first characters, so a member can tell tokens apart.
   start: text("start").notNull(),
+  // The Spaces it is limited to, "private" included. Null: all the member's.
+  spaceIds: jsonb("spaceIds").$type<string[]>(),
   lastUsedAt: timestamp("lastUsedAt"),
   createdAt: timestamp("createdAt")
     .notNull()
@@ -154,6 +156,8 @@ export const oauthGrants = pgTable("oauth_grants", {
   accessTokenHash: text("accessTokenHash").unique(),
   accessTokenExpiresAt: timestamp("accessTokenExpiresAt"),
   refreshTokenHash: text("refreshTokenHash").unique(),
+  // The Spaces it is limited to, "private" included. Null: all the member's.
+  spaceIds: jsonb("spaceIds").$type<string[]>(),
   lastUsedAt: timestamp("lastUsedAt"),
   createdAt: timestamp("createdAt")
     .notNull()

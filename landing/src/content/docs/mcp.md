@@ -441,9 +441,29 @@ Images are left out unless the client asks for them: their elements stay in
 the file, but show as missing images. With images, the file holds them as
 base64 text and can get large. A file can be at most 10 MB.
 
+## Limit a client to some spaces
+
+By default a client can use every space you can use, and spaces you join
+later. To keep one apart, such as a work assistant that must not see your
+private drawings, choose **Only some spaces** and pick them. You see the
+choice on the page with **Allow**, and in **New token**.
+
+- The client finds, reads, and changes nothing outside the spaces you pick.
+  This also holds when you are an admin.
+- **Private** is one of the choices. Without it, the client must name a space
+  each time it creates a drawing or folder.
+- The Team library works only if you pick Team.
+- The limit never gives more access than you have. In a space where you can
+  only view, the client can still read and comment.
+
+Under **AI assistants**, each connection and token shows the spaces it can
+use. To change them, connect again or make a new token, then disconnect or
+revoke the old one. The old one keeps its access until you do.
+
 ## Access
 
-A token or a connected app acts as you: it sees what you see, and it can
+A token or a connected app acts as you: it sees what you see, unless you
+[limit it to some spaces](#limit-a-client-to-some-spaces), and it can
 trash what you can trash. It can create drawings and folders, move drawings
 between folders, move drawings and folders between shared spaces after you
 confirm, read and write comments, and add items to the Team library.

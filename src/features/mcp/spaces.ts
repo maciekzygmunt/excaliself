@@ -1,9 +1,14 @@
 // The Spaces an MCP client can name: Private and the shared spaces the member
-// is in (an admin is in all). Tools take a space by id or by its name.
+// is in (an admin is in all), less any the client is not limited to. Tools take a space by id or by its name.
 
 import type { Db } from "@/db"
 import { PRIVATE_SPACE, type Space, spaces, TEAM_SPACE } from "@/db/schema"
-import { memberOf, permissionOf } from "@/features/spaces/access"
+import {
+  type Actor,
+  canUsePrivate,
+  memberOf,
+  permissionOf,
+} from "@/features/spaces/access"
 import type { SpacePermission } from "@/features/spaces/space-ids"
 
 export type McpSpace = {
@@ -16,16 +21,16 @@ export type McpSpace = {
 /** Private first, then Team, then the other shared spaces by name. */
 export async function mcpSpaces(
   db: Pick<Db, "select">,
-  userId: string,
+  actor: Actor,
 ): Promise<McpSpace[]> {
   const rows = await db
     .select({
       id: spaces.id,
       name: spaces.name,
-      permission: permissionOf(userId),
+      permission: permissionOf(actor),
     })
     .from(spaces)
-    .where(memberOf(userId))
+    .where(memberOf(actor))
   const shared = rows
     .map(({ id, name, permission }) => ({
       id,
@@ -39,6 +44,7 @@ export async function mcpSpaces(
         a.name.localeCompare(b.name) ||
         a.id.localeCompare(b.id),
     )
+  if (!canUsePrivate(actor)) return shared
   return [
     { id: PRIVATE_SPACE, name: "Private", shared: false, permission: "edit" },
     ...shared,
@@ -53,9 +59,10 @@ export function resolveSpace(list: McpSpace[], input: string): Space {
   const byId = list.find((space) => space.id === input)
   if (byId) return byId.id
   const name = input.trim().toLowerCase()
-  // "team" outside Team must not fall through to another Space named Team.
+  // "team" outside Team must not fall through to another Space named Team, nor
+  // "private", which tools default to, to a shared one named Private.
   const named =
-    input === TEAM_SPACE
+    input === TEAM_SPACE || input === PRIVATE_SPACE
       ? []
       : list.filter((space) => space.name.toLowerCase() === name)
   if (named.length === 1) return named[0].id
@@ -65,6 +72,6 @@ export function resolveSpace(list: McpSpace[], input: string): Space {
     )
   }
   throw new Error(
-    `No Space you are in has the id or name ${JSON.stringify(input)}. See list_spaces.`,
+    `No Space you can use has the id or name ${JSON.stringify(input)}. See list_spaces.`,
   )
 }

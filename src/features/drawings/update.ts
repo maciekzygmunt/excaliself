@@ -6,19 +6,19 @@ import type { Db } from "@/db"
 import { drawings } from "@/db/schema"
 import { assertFolderTarget } from "@/features/folders/ownership"
 import { lockFolderTree } from "@/features/folders/tree-lock"
-import { editableBy } from "@/features/spaces/access"
+import { type Actor, editableBy } from "@/features/spaces/access"
 
 /** `folderId: null` moves the drawing to the top of its space. */
 export async function updateDrawingFields(
   db: Db,
-  userId: string,
+  actor: Actor,
   id: string,
   fields: { name?: string; folderId?: string | null },
 ): Promise<void> {
   await db.transaction(async (tx) => {
     if (fields.folderId !== undefined) await lockFolderTree(tx, "place")
     const targetSpace = fields.folderId
-      ? await assertFolderTarget(tx, userId, fields.folderId)
+      ? await assertFolderTarget(tx, actor, fields.folderId)
       : undefined
     // Access is enforced in the statement itself; zero rows means "not
     // found" so others can't tell a private drawing exists. Trashed
@@ -30,7 +30,7 @@ export async function updateDrawingFields(
       .where(
         and(
           eq(drawings.id, id),
-          editableBy(drawings, userId),
+          editableBy(drawings, actor),
           isNull(drawings.deletedAt),
           targetSpace === undefined
             ? undefined

@@ -7,7 +7,7 @@ import type { Db } from "@/db"
 import { drawings, folders, type Space } from "@/db/schema"
 import { findNearestLiveAncestorId } from "@/features/folders/subtree"
 import { lockFolderTree, type Tx } from "@/features/folders/tree-lock"
-import { editableBy } from "@/features/spaces/access"
+import { type Actor, editableBy } from "@/features/spaces/access"
 
 // Clears every trash mark a row gets when it is trashed as or within a unit.
 const UNTRASHED = { deletedAt: null, trashRootId: null, deletedBy: null }
@@ -19,7 +19,7 @@ const UNTRASHED = { deletedAt: null, trashRootId: null, deletedBy: null }
  */
 async function findLanding(
   tx: Tx,
-  userId: string,
+  actor: Actor,
   space: Space,
   originalId: string,
 ) {
@@ -31,7 +31,7 @@ async function findLanding(
       space: folders.space,
     })
     .from(folders)
-    .where(editableBy(folders, userId))
+    .where(editableBy(folders, actor))
   const candidates = visibleFolders.filter((folder) => folder.space === space)
   return {
     landingId: findNearestLiveAncestorId(candidates, originalId),
@@ -47,31 +47,31 @@ async function findLanding(
  */
 export async function restoreDrawingUnit(
   db: Db,
-  userId: string,
+  actor: Actor,
   id: string,
 ): Promise<{ originalFolderGone: boolean }> {
   return db.transaction(async (tx) => {
     await lockFolderTree(tx, "place")
-    return restoreDrawingInTx(tx, userId, id)
+    return restoreDrawingInTx(tx, actor, id)
   })
 }
 
 /** Restores trashed drawings together, all or nothing; see restoreDrawingUnit. */
 export async function restoreDrawingUnits(
   db: Db,
-  userId: string,
+  actor: Actor,
   ids: string[],
 ): Promise<void> {
   await db.transaction(async (tx) => {
     await lockFolderTree(tx, "place")
-    for (const id of ids) await restoreDrawingInTx(tx, userId, id)
+    for (const id of ids) await restoreDrawingInTx(tx, actor, id)
   })
 }
 
 // restoreDrawingUnit's body. Call it under the "place" lock.
 async function restoreDrawingInTx(
   tx: Tx,
-  userId: string,
+  actor: Actor,
   id: string,
 ): Promise<{ originalFolderGone: boolean }> {
   const [restored] = await tx
@@ -80,7 +80,7 @@ async function restoreDrawingInTx(
     .where(
       and(
         eq(drawings.id, id),
-        editableBy(drawings, userId),
+        editableBy(drawings, actor),
         isNotNull(drawings.deletedAt),
       ),
     )
@@ -94,7 +94,7 @@ async function restoreDrawingInTx(
 
   const { landingId, originalGone } = await findLanding(
     tx,
-    userId,
+    actor,
     restored.space,
     restored.folderId,
   )
@@ -114,7 +114,7 @@ async function restoreDrawingInTx(
  */
 export async function restoreFolderUnit(
   db: Db,
-  userId: string,
+  actor: Actor,
   id: string,
 ): Promise<{ originalParentGone: boolean }> {
   return db.transaction(async (tx) => {
@@ -122,7 +122,7 @@ export async function restoreFolderUnit(
     const restored = await tx
       .update(folders)
       .set(UNTRASHED)
-      .where(and(eq(folders.trashRootId, id), editableBy(folders, userId)))
+      .where(and(eq(folders.trashRootId, id), editableBy(folders, actor)))
       .returning({
         id: folders.id,
         parentId: folders.parentId,
@@ -134,13 +134,13 @@ export async function restoreFolderUnit(
     await tx
       .update(drawings)
       .set(UNTRASHED)
-      .where(and(eq(drawings.trashRootId, id), editableBy(drawings, userId)))
+      .where(and(eq(drawings.trashRootId, id), editableBy(drawings, actor)))
 
     if (!root.parentId) return { originalParentGone: false }
 
     const { landingId, originalGone } = await findLanding(
       tx,
-      userId,
+      actor,
       root.space,
       root.parentId,
     )

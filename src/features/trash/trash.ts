@@ -7,23 +7,23 @@ import type { Db } from "@/db"
 import { drawings, folders } from "@/db/schema"
 import { collectFolderSubtreeIds } from "@/features/folders/subtree"
 import { lockFolderTree } from "@/features/folders/tree-lock"
-import { editableBy } from "@/features/spaces/access"
+import { type Actor, actorId, editableBy } from "@/features/spaces/access"
 
 /** Soft-deletes one drawing. The row keeps its folderId, so restore is in place. */
 export async function trashDrawingUnit(
   db: Db,
-  userId: string,
+  actor: Actor,
   id: string,
 ): Promise<void> {
   // Leaves updatedAt alone: trashing is not an edit and must not reshuffle
   // recency-ordered lists once the drawing is restored.
   const trashed = await db
     .update(drawings)
-    .set({ deletedAt: new Date(), trashRootId: id, deletedBy: userId })
+    .set({ deletedAt: new Date(), trashRootId: id, deletedBy: actorId(actor) })
     .where(
       and(
         eq(drawings.id, id),
-        editableBy(drawings, userId),
+        editableBy(drawings, actor),
         isNull(drawings.deletedAt),
       ),
     )
@@ -40,7 +40,7 @@ export async function trashDrawingUnit(
  */
 export async function trashFolderUnit(
   db: Db,
-  userId: string,
+  actor: Actor,
   id: string,
 ): Promise<string[]> {
   const now = new Date()
@@ -49,7 +49,7 @@ export async function trashFolderUnit(
     const liveFolders = await tx
       .select({ id: folders.id, parentId: folders.parentId })
       .from(folders)
-      .where(and(editableBy(folders, userId), isNull(folders.deletedAt)))
+      .where(and(editableBy(folders, actor), isNull(folders.deletedAt)))
     if (!liveFolders.some((folder) => folder.id === id))
       throw new Error("Folder not found")
 
@@ -57,22 +57,22 @@ export async function trashFolderUnit(
 
     await tx
       .update(folders)
-      .set({ deletedAt: now, trashRootId: id, deletedBy: userId })
+      .set({ deletedAt: now, trashRootId: id, deletedBy: actorId(actor) })
       .where(
         and(
           inArray(folders.id, subtreeIds),
-          editableBy(folders, userId),
+          editableBy(folders, actor),
           isNull(folders.deletedAt),
         ),
       )
     // Leaves updatedAt alone (see trashDrawingUnit) so restore is in place.
     return tx
       .update(drawings)
-      .set({ deletedAt: now, trashRootId: id, deletedBy: userId })
+      .set({ deletedAt: now, trashRootId: id, deletedBy: actorId(actor) })
       .where(
         and(
           inArray(drawings.folderId, subtreeIds),
-          editableBy(drawings, userId),
+          editableBy(drawings, actor),
           isNull(drawings.deletedAt),
         ),
       )

@@ -1,0 +1,364 @@
+// @vitest-environment node
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server"
+import { beforeAll, expect, test, vi } from "vitest"
+import type { Db } from "@/db/index"
+import { createPreviewDb } from "@/db/preview"
+import {
+  comments,
+  commentThreads,
+  drawings,
+  folders,
+  libraryItems,
+  spaceMembers,
+  spaces,
+  users,
+} from "@/db/schema"
+import {
+  createAccessToken,
+  memberForToken,
+} from "@/features/access-tokens/tokens"
+import { drawingEdits } from "@/features/drawing-edits/store"
+import {
+  clientSpacesSchema,
+  requireOwnSpaces,
+} from "@/features/spaces/client-spaces"
+import { mcpSpaces } from "./spaces"
+import { createMcpServer } from "./tools"
+
+vi.mock("@/db", () => ({ db: undefined }))
+
+// An admin, who is in every shared Space, with a client limited to "work".
+const admin = { id: "boss", email: "boss@example.com", name: "Boss" }
+const origin = "http://localhost"
+const limited = ["work"]
+let db: Db
+let rpcId = 0
+
+const scene = JSON.stringify({
+  elements: [
+    { id: "box", type: "rectangle", x: 0, y: 0, width: 80, height: 40 },
+  ],
+  appState: {},
+})
+const trashed = (id: string) => ({ deletedAt: new Date(), trashRootId: id })
+const inSpace = (space: string) => ({ space, createdBy: admin.id })
+
+beforeAll(async () => {
+  db = await createPreviewDb()
+  await db.insert(users).values({ ...admin, role: "admin" })
+  await db.insert(spaces).values([
+    { id: "work", name: "Work" },
+    { id: "secret", name: "Secret" },
+    // Named like the built-in Space the create tools default to.
+    { id: "decoy", name: "Private" },
+  ])
+  await db.insert(folders).values(
+    ["work", "secret", "private"].flatMap((space) => [
+      { id: `${space}-folder`, name: "Folder", ...inSpace(space) },
+      {
+        id: `${space}-old-folder`,
+        name: "Old folder",
+        ...inSpace(space),
+        ...trashed(`${space}-old-folder`),
+      },
+    ]),
+  )
+  await db.insert(drawings).values(
+    ["work", "secret", "private"].flatMap((space) => [
+      { id: `${space}-doc`, name: "Findme", data: scene, ...inSpace(space) },
+      {
+        id: `${space}-old-doc`,
+        name: "Old",
+        data: scene,
+        ...inSpace(space),
+        ...trashed(`${space}-old-doc`),
+      },
+    ]),
+  )
+  for (const space of ["work", "secret", "private"]) {
+    const at = { createdAt: new Date() }
+    await db.insert(commentThreads).values({
+      id: `${space}-thread`,
+      drawingId: `${space}-doc`,
+      createdBy: admin.id,
+      x: 0,
+      y: 0,
+      lastActivityAt: at.createdAt,
+      ...at,
+    })
+    await db.insert(comments).values({
+      id: `${space}-comment`,
+      threadId: `${space}-thread`,
+      authorId: admin.id,
+      body: "Hi",
+      ...at,
+    })
+  }
+}, 30_000)
+
+async function rpc(
+  on: Db,
+  spaceIds: string[] | null,
+  method: string,
+  params: object,
+) {
+  const server = createMcpServer(
+    on,
+    { ...admin, client: "test", spaceIds },
+    origin,
+  )
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    enableJsonResponse: true,
+    sessionIdGenerator: undefined,
+  })
+  await server.connect(transport)
+  try {
+    const response = await transport.handleRequest(
+      new Request(`${origin}/api/mcp`, {
+        method: "POST",
+        headers: {
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
+      }),
+    )
+    return (await response.json()).result
+  } finally {
+    await server.close()
+  }
+}
+
+type Result = { content: { text: string }[]; isError?: boolean }
+const call = (
+  on: Db,
+  spaceIds: string[] | null,
+  name: string,
+  args: object,
+): Promise<Result> => rpc(on, spaceIds, "tools/call", { name, arguments: args })
+
+const elements = [{ type: "rectangle", id: "new", x: 0, y: 200, label: "New" }]
+const libraryPlacement = [{ id: "item", x: 0, y: 0 }]
+const library = {
+  type: "excalidrawlib",
+  version: 2,
+  libraryItems: [
+    {
+      id: "item",
+      status: "published",
+      created: 1,
+      elements: [
+        { id: "a", type: "rectangle", x: 0, y: 0, width: 10, height: 10 },
+      ],
+    },
+  ],
+}
+
+const propose = (drawingId: string) =>
+  drawingEdits.propose({
+    drawingId,
+    userId: admin.id,
+    client: "another client",
+    summary: "Secret plan",
+    changes: [],
+    elements: [],
+    files: [],
+    base: {},
+  }).id
+
+/** The arguments an unlimited client's preview gives to confirm a move. */
+async function confirmMove(tool: string, id: string, toSpace: string) {
+  const preview = await call(db, null, tool, { id, toSpace })
+  return JSON.parse(preview.content[0].text).confirm as object
+}
+
+// Every tool, aimed outside the limit. `space` is a shared Space the client
+// was not given, or the admin's Private space.
+const refusals: Record<
+  string,
+  (space: string) => object[] | Promise<object[]>
+> = {
+  read_drawing: (space) => [{ id: `${space}-doc` }],
+  export_drawing: (space) => [{ id: `${space}-doc` }],
+  export_scene: (space) => [{ id: `${space}-doc` }],
+  preview_drawing: () => [{ libraryItems: libraryPlacement }],
+  create_drawing: (space) => [
+    { name: "New", elements, space },
+    { name: "New", elements, folderId: `${space}-folder` },
+  ],
+  import_scene: (space) => [
+    { scene, space },
+    { scene, folderId: `${space}-folder` },
+  ],
+  list_library_items: () => [{}],
+  import_library: () => [{ library }],
+  preview_drawing_edit: (space) => [{ id: `${space}-doc`, add: elements }],
+  edit_drawing: (space) => [
+    { id: `${space}-doc`, summary: "Change", add: elements },
+  ],
+  get_drawing_edit: (space) => [{ editId: propose(`${space}-doc`) }],
+  create_folder: (space) => [
+    { name: "New", space },
+    { name: "New", parentId: `${space}-folder` },
+  ],
+  move_drawing: async (space) => [
+    { id: `${space}-doc`, folderId: `${space}-folder` },
+    ...(space === "private"
+      ? []
+      : [
+          { id: `${space}-doc`, toSpace: "work" },
+          { id: "work-doc", toSpace: space },
+          await confirmMove("move_drawing", `${space}-doc`, "work"),
+          await confirmMove("move_drawing", "work-doc", space),
+        ]),
+  ],
+  move_folder: async (space) =>
+    space === "private"
+      ? []
+      : [
+          { id: `${space}-folder`, toSpace: "work" },
+          { id: "work-folder", toSpace: space },
+          await confirmMove("move_folder", `${space}-folder`, "work"),
+          await confirmMove("move_folder", "work-folder", space),
+        ],
+  trash_drawing: (space) => [{ id: `${space}-doc` }],
+  trash_folder: (space) => [{ id: `${space}-folder` }],
+  restore_drawing: (space) => [{ id: `${space}-old-doc` }],
+  restore_folder: (space) => [{ id: `${space}-old-folder` }],
+  list_comments: (space) => [{ id: `${space}-doc` }],
+  add_comment: (space) => [{ id: `${space}-doc`, body: "Hi" }],
+  reply_to_comment: (space) => [{ threadId: `${space}-thread`, body: "Hi" }],
+  resolve_comment: (space) => [{ threadId: `${space}-thread` }],
+}
+// These answer with less instead of refusing.
+const lists = [
+  "list_spaces",
+  "list_drawings",
+  "search_drawings",
+  "list_folders",
+]
+
+test("the lists below cover every tool", async () => {
+  const { tools } = await rpc(db, null, "tools/list", {})
+  expect(tools.map((tool: { name: string }) => tool.name).sort()).toEqual(
+    [...Object.keys(refusals), ...lists].sort(),
+  )
+})
+
+const state = async () => ({
+  drawings: await db.select().from(drawings).orderBy(drawings.id),
+  folders: await db.select().from(folders).orderBy(folders.id),
+  threads: await db.select().from(commentThreads).orderBy(commentThreads.id),
+  comments: await db.select().from(comments).orderBy(comments.id),
+  library: await db.select().from(libraryItems),
+})
+
+/** Answers a proposal, so edit_drawing doesn't wait for the member. */
+const discardEdit = (drawingId: string) =>
+  vi.waitFor(() => {
+    const edit = drawingEdits.pending(admin.id, drawingId)
+    if (!edit) throw new Error("No proposal yet")
+    drawingEdits.decide(edit.id, admin.id, "discarded")
+  })
+
+test.each(
+  Object.keys(refusals).flatMap((tool) =>
+    ["secret", "private"].map((space) => [tool, space]),
+  ),
+)("a limited client can't use %s in %s", async (tool, space) => {
+  for (const args of await refusals[tool](space)) {
+    const before = await state()
+
+    const refused = await call(db, limited, tool, args)
+
+    expect(refused.isError, refused.content[0].text).toBe(true)
+    expect(refused.content[0].text).not.toMatch(/Findme|Secret plan/)
+    expect(await state()).toEqual(before)
+
+    // The same call works without the limit, so the limit is what stopped it.
+    const undo = new Error("undo")
+    await expect(
+      db.transaction(async (tx) => {
+        const on = tx as unknown as Db
+        // Something to list and place.
+        if (tool !== "import_library")
+          await call(on, null, "import_library", { library })
+        if (tool === "get_drawing_edit") await discardEdit(`${space}-doc`)
+        const [allowed] = await Promise.all([
+          call(on, null, tool, args),
+          tool === "edit_drawing" && discardEdit(`${space}-doc`),
+        ])
+        expect(allowed.isError, allowed.content[0].text).not.toBe(true)
+        throw undo
+      }),
+    ).rejects.toBe(undo)
+  }
+})
+
+test("a limited client lists and finds only its own Spaces", async () => {
+  const list = async (tool: string, args: object = {}) =>
+    JSON.parse((await call(db, limited, tool, args)).content[0].text)
+
+  expect((await list("list_spaces")).spaces).toEqual([
+    { id: "work", name: "Work", shared: true, permission: "edit" },
+  ])
+  const found = await Promise.all([
+    call(db, limited, "list_drawings", {}),
+    call(db, limited, "search_drawings", { query: "Findme" }),
+    call(db, limited, "list_folders", {}),
+  ])
+  for (const { content } of found) {
+    expect(content[0].text).toContain("work-")
+    expect(content[0].text).not.toMatch(/secret-|private-/)
+  }
+})
+
+test("without Private, a create with no Space fails instead of landing in another", async () => {
+  // Also with the shared Space named "Private" in the limit.
+  const result = await call(db, ["work", "decoy"], "create_folder", {
+    name: "New",
+  })
+
+  expect(result.isError).toBe(true)
+  expect(result.content[0].text).toContain("list_spaces")
+})
+
+test("a client limited to Private works there and nowhere else", async () => {
+  const read = (id: string) =>
+    call(db, ["private"], "read_drawing", { id: `${id}-doc` })
+
+  expect((await read("private")).isError).not.toBe(true)
+  expect((await read("work")).isError).toBe(true)
+})
+
+test("the limit never adds access: a Space the member left is gone", async () => {
+  await db
+    .insert(users)
+    .values({ id: "guest", email: "guest@example.com", name: "Guest" })
+  await db.insert(spaceMembers).values({ spaceId: "work", userId: "guest" })
+  const { token } = await createAccessToken(db, "guest", {
+    name: "CLI",
+    spaceIds: ["work"],
+  })
+  const member = await memberForToken(db, token)
+  expect(member).toMatchObject({ id: "guest", spaceIds: ["work"] })
+
+  await db.delete(spaceMembers)
+
+  expect(await mcpSpaces(db, { id: "guest", spaceIds: ["work"] })).toEqual([])
+})
+
+test("a member can pick only Spaces they can see, and never an empty list", async () => {
+  await db
+    .insert(users)
+    .values({ id: "new", email: "n@example.com", name: "N" })
+  await db.insert(spaceMembers).values({ spaceId: "work", userId: "new" })
+
+  await requireOwnSpaces(db, "new", ["private", "work"])
+  await requireOwnSpaces(db, "new", null)
+  await expect(
+    requireOwnSpaces(db, "new", ["work", "secret"]),
+  ).rejects.toThrow()
+  expect(clientSpacesSchema.safeParse([]).success).toBe(false)
+  expect(clientSpacesSchema.safeParse(undefined).success).toBe(false)
+})

@@ -155,6 +155,13 @@
       "when": 1797948985409,
       "tag": "0021_space_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798010887292,
+      "tag": "0022_client_spaces",
+      "breakpoints": true
     }
   ]
 }

@@ -14,7 +14,7 @@ import {
 } from "@/db/schema"
 import { collectFolderSubtreeIds } from "@/features/folders/subtree"
 import { lockFolderTree, type Tx } from "@/features/folders/tree-lock"
-import { editableBy, requireSpaceEditor } from "./access"
+import { type Actor, editableBy, requireSpaceEditor } from "./access"
 
 export type MoveItem = { type: "drawing" | "folder"; id: string }
 
@@ -33,7 +33,7 @@ export type MoveItem = { type: "drawing" | "folder"; id: string }
  */
 export async function moveToSpace(
   db: Db,
-  userId: string,
+  actor: Actor,
   item: MoveItem,
   space: string,
   targetFolderId: string | null,
@@ -41,7 +41,7 @@ export async function moveToSpace(
 ): Promise<string[]> {
   return db.transaction(async (tx) => {
     await lockFolderTree(tx, item.type === "folder" ? "change" : "place")
-    await requireTargetSpace(tx, userId, space, sourceSpace)
+    await requireTargetSpace(tx, actor, space, sourceSpace)
     if (targetFolderId) {
       const [target] = await tx
         .select({ id: folders.id })
@@ -49,7 +49,7 @@ export async function moveToSpace(
         .where(
           and(
             eq(folders.id, targetFolderId),
-            editableBy(folders, userId),
+            editableBy(folders, actor),
             eq(folders.space, space),
             isNull(folders.deletedAt),
           ),
@@ -65,7 +65,7 @@ export async function moveToSpace(
         .where(
           and(
             eq(drawings.id, item.id),
-            inSource(drawings, userId, sourceSpace),
+            inSource(drawings, actor, sourceSpace),
             isNull(drawings.deletedAt),
           ),
         )
@@ -88,7 +88,7 @@ export async function moveToSpace(
           deletedAt: folders.deletedAt,
         })
         .from(folders)
-        .where(inSource(folders, userId, sourceSpace))
+        .where(inSource(folders, actor, sourceSpace))
       const root = sourceFolders.find((folder) => folder.id === item.id)
       if (!root || root.deletedAt) throw new Error("Folder not found")
       const folderIds = [...collectFolderSubtreeIds(sourceFolders, item.id)]
@@ -99,7 +99,7 @@ export async function moveToSpace(
         .where(
           and(
             inArray(drawings.folderId, folderIds),
-            inSource(drawings, userId, sourceSpace),
+            inSource(drawings, actor, sourceSpace),
           ),
         )
       drawingIds = subtreeDrawings.map((drawing) => drawing.id)
@@ -130,21 +130,21 @@ export async function moveToSpace(
  */
 export async function moveDrawingsToSpace(
   db: Db,
-  userId: string,
+  actor: Actor,
   ids: string[],
   space: string,
   sourceSpace: string = PRIVATE_SPACE,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     await lockFolderTree(tx, "place")
-    await requireTargetSpace(tx, userId, space, sourceSpace)
+    await requireTargetSpace(tx, actor, space, sourceSpace)
     const moved = await tx
       .update(drawings)
       .set({ space, folderId: null })
       .where(
         and(
           inArray(drawings.id, ids),
-          inSource(drawings, userId, sourceSpace),
+          inSource(drawings, actor, sourceSpace),
           isNull(drawings.deletedAt),
         ),
       )
@@ -157,22 +157,22 @@ export async function moveDrawingsToSpace(
 // Nothing moves into Private, and a move within one space is no move.
 async function requireTargetSpace(
   tx: Tx,
-  userId: string,
+  actor: Actor,
   space: string,
   sourceSpace: string,
 ) {
   if (space === PRIVATE_SPACE || space === sourceSpace)
     throw new Error("Space not found")
-  await requireSpaceEditor(tx, userId, space)
+  await requireSpaceEditor(tx, actor, space)
 }
 
 // Rows the caller can see that are still in `sourceSpace`: for Private, only
 // their own; for a shared space, only if they are its member.
 const inSource = (
   table: typeof drawings | typeof folders,
-  userId: string,
+  actor: Actor,
   sourceSpace: string,
-) => and(editableBy(table, userId), eq(table.space, sourceSpace))
+) => and(editableBy(table, actor), eq(table.space, sourceSpace))
 
 // `members` links go and leave a redirect; `anyone` links stay.
 async function dropMembersLinks(tx: Tx, drawingIds: string[]) {

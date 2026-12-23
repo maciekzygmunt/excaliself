@@ -3,6 +3,8 @@ import { ArrowUpRight, KeyRound, Plug } from "lucide-react"
 import { type ComponentType, useState } from "react"
 import { toast } from "sonner"
 import { ClaudeLogo, OpenAILogo } from "@/components/brand-logos"
+import { clientSpacesLabel } from "@/components/client-spaces"
+import { useSharedSpaces } from "@/components/space-label"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Dialog,
@@ -17,6 +19,7 @@ import {
   connectedAppsQueryOptions,
 } from "@/features/oauth/queries"
 import { disconnectApp } from "@/features/oauth/server"
+import type { SharedSpace } from "@/features/spaces/shared-spaces"
 import { useDelayedVisible } from "@/hooks/use-delayed-visible"
 import { formatAgo } from "@/lib/relative-time"
 import { cn } from "@/lib/utils"
@@ -142,6 +145,7 @@ function AssistantList({
   onConnect: (assistant: Assistant) => void
 }) {
   const queryClient = useQueryClient()
+  const sharedSpaces = useSharedSpaces()
   const appsKey = connectedAppsQueryOptions().queryKey
   const { mutate: disconnect } = useMutation({
     mutationFn: disconnectApp,
@@ -197,10 +201,10 @@ function AssistantList({
                 {/* Server and client can straddle a minute boundary */}
                 <p
                   suppressHydrationWarning
-                  className="truncate text-xs text-muted-foreground"
+                  className="break-words text-xs text-muted-foreground"
                 >
                   {only
-                    ? usage(only)
+                    ? usage(only, sharedSpaces)
                     : !reaches(id) && connected.length === 0
                       ? m.settings_assistants_unreachable_short()
                       : tagline()}
@@ -231,9 +235,9 @@ function AssistantList({
                       </div>
                       <p
                         suppressHydrationWarning
-                        className="truncate text-[11px] text-muted-foreground"
+                        className="break-words text-[11px] text-muted-foreground"
                       >
-                        {usage(app)}
+                        {usage(app, sharedSpaces)}
                       </p>
                     </div>
                     {disconnectButton(app, true)}
@@ -248,8 +252,8 @@ function AssistantList({
   )
 }
 
-const usage = (app: ConnectedApp) =>
-  `${m.settings_apps_connected({ ago: formatAgo(app.createdAt) })} · ${
+const usage = (app: ConnectedApp, sharedSpaces: SharedSpace[]) =>
+  `${clientSpacesLabel(app.spaceIds, sharedSpaces)} · ${m.settings_apps_connected({ ago: formatAgo(app.createdAt) })} · ${
     app.lastUsedAt
       ? m.settings_last_used({ ago: formatAgo(app.lastUsedAt) })
       : m.settings_never_used()

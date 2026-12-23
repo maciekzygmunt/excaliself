@@ -1,10 +1,11 @@
 import { ParaglideMessage } from "@inlang/paraglide-js-react"
 import { useMutation } from "@tanstack/react-query"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router"
 import { Check, X } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { AuthPage } from "@/components/auth-page"
+import { ClientSpacesChoice } from "@/components/client-spaces"
 import { Button } from "@/components/ui/button"
 import {
   approveAuthorize,
@@ -69,17 +70,26 @@ function Consent({
 }) {
   // Set once the browser is on its way back to the client.
   const [leaving, setLeaving] = useState(false)
+  const [spaceIds, setSpaceIds] = useState<string[] | null>(null)
+  const router = useRouter()
   const respond = useMutation({
     mutationFn: (allow: boolean) =>
-      (allow ? approveAuthorize : denyAuthorize)({ data: params }),
+      allow
+        ? approveAuthorize({ data: { params, spaceIds } })
+        : denyAuthorize({ data: params }),
     onSuccess: ({ redirectTo }) => {
       setLeaving(true)
       window.location.assign(redirectTo)
     },
-    onError: (error) => toast.error(error.message || m.oauth_connect_failed()),
+    onError: (error) => {
+      toast.error(error.message || m.oauth_connect_failed())
+      // A picked Space may be gone: load the list again and start over.
+      setSpaceIds((picked) => picked && [])
+      router.invalidate()
+    },
   })
   const busy = respond.isPending || leaving
-  const { clientName, redirectHost, member } = view
+  const { clientName, redirectHost, member, sharedSpaces } = view
 
   return (
     <AuthPage
@@ -118,6 +128,19 @@ function Consent({
           </p>
         </div>
 
+        <div>
+          <ClientSpacesChoice
+            sharedSpaces={sharedSpaces}
+            value={spaceIds}
+            onChange={setSpaceIds}
+          />
+          {spaceIds && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {m.oauth_older_connections()}
+            </p>
+          )}
+        </div>
+
         <div className="flex gap-2">
           <Button
             variant="outline"
@@ -129,7 +152,7 @@ function Consent({
           </Button>
           <Button
             className="flex-1"
-            disabled={busy}
+            disabled={busy || spaceIds?.length === 0}
             onClick={() => respond.mutate(true)}
           >
             {respond.isPending && respond.variables

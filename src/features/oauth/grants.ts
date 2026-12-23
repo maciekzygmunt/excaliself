@@ -141,6 +141,7 @@ export async function createGrant(
     clientId: string
     redirectUri: string
     codeChallenge: string
+    spaceIds: string[] | null
   },
 ) {
   const now = new Date()
@@ -276,6 +277,7 @@ export async function memberForOAuthToken(db: Db, token: string) {
         name: users.name,
         email: users.email,
         client: oauthClients.name,
+        spaceIds: oauthGrants.spaceIds,
       },
     })
     .from(oauthGrants)
@@ -307,6 +309,7 @@ export async function listGrants(db: Db, userId: string) {
       id: oauthGrants.id,
       clientName: oauthClients.name,
       redirectUri: oauthGrants.redirectUri,
+      spaceIds: oauthGrants.spaceIds,
       lastUsedAt: oauthGrants.lastUsedAt,
       createdAt: oauthGrants.createdAt,
     })

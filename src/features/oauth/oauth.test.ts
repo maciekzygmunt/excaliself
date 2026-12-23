@@ -69,7 +69,7 @@ const pkce = () => {
 }
 
 /** Register, consent as a new member, and return what the client holds. */
-async function authorize() {
+async function authorize(spaceIds: string[] | null = null) {
   const userId = await addMember()
   const { body: client } = await registerClient()
   const { verifier, challenge } = pkce()
@@ -78,6 +78,7 @@ async function authorize() {
     clientId: client.client_id,
     redirectUri: CALLBACK,
     codeChallenge: challenge,
+    spaceIds,
   })
   const exchange = {
     grant_type: "authorization_code",
@@ -129,6 +130,23 @@ test("a code buys tokens that act as the member, refresh rotates them, and a rep
   })
   expect(newest.body.error).toBe("invalid_grant")
   expect(await listGrants(db, userId)).toEqual([])
+})
+
+test("the picked Spaces stay with the grant when its tokens rotate", async () => {
+  const { userId, clientId, exchange } = await authorize(["private"])
+  const { body } = await callToken(exchange)
+  const refreshed = await callToken({
+    grant_type: "refresh_token",
+    refresh_token: body.refresh_token,
+    client_id: clientId,
+  })
+
+  expect(
+    await memberForOAuthToken(db, refreshed.body.access_token),
+  ).toMatchObject({ spaceIds: ["private"] })
+  expect(await listGrants(db, userId)).toMatchObject([
+    { spaceIds: ["private"] },
+  ])
 })
 
 test("a code works once", async () => {
