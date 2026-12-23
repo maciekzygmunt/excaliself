@@ -268,13 +268,22 @@ export function useReloadSceneAfterRoom(
 }
 
 /**
- * Images the server has held since this canvas opened. A refetch can drop one
- * the scene still uses (another tab removed it). Seen as gone, it would make an
- * untouched scene look edited, and autosave would write it over the other
- * tab's. So only this canvas's own saves drop one: see `useSaveScenePayload`.
+ * Images the scene opened with, and every one the server has held since. A
+ * refetch can add or drop one the scene uses (another tab uploaded or removed
+ * it). Following that would make an untouched scene look edited, and autosave
+ * would write it over the other tab's. Only this canvas's own saves drop one:
+ * see `useSaveScenePayload`.
  */
-export function useKnownStoredIds(storedFileIds: readonly string[]) {
-  const known = useRef(new Set<string>()).current
+export function useKnownStoredIds(
+  opened: readonly ExcalidrawElement[] | null | undefined,
+  storedFileIds: readonly string[],
+) {
+  const known = useRef<Set<string>>(new Set()).current
+  const isSeeded = useRef(false)
+  if (opened && !isSeeded.current) {
+    isSeeded.current = true
+    for (const fileId of liveImageIds(opened)) known.add(fileId)
+  }
   for (const fileId of storedFileIds) known.add(fileId)
   return known
 }
@@ -351,9 +360,12 @@ export function useSaveScenePayload(
           ...prev,
           data: payload.data,
           updatedAt,
-          storedFileIds: [...payload.fileIds, ...payload.keepFileIds].filter(
-            (fileId) => !overCap.has(fileId) && !unsent.has(fileId),
-          ),
+          storedFileIds: [
+            ...payload.fileIds.filter(
+              (fileId) => !overCap.has(fileId) && !unsent.has(fileId),
+            ),
+            ...payload.keepFileIds.filter((fileId) => stored.has(fileId)),
+          ],
         }
       })
       for (const fileId of [...unsent, ...overCap]) known.delete(fileId)

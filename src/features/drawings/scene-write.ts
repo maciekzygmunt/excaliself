@@ -134,32 +134,37 @@ export async function writeDrawingScene(
     // Drop only files no live image uses. The payload can miss some: a tab
     // that hasn't fetched a guest's upload yet still keeps its image.
     const referenced = elements && referencedFileIds(elements)
-    const fileIdsToRemove = referenced
-      ? [...existingFileIds].filter(
-          (fileId) =>
-            !referenced.has(fileId) && !input.keepFileIds?.includes(fileId),
-        )
+    const unused = referenced
+      ? [...existingFileIds].filter((fileId) => !referenced.has(fileId))
       : []
-    const newFiles = files.filter(
-      ({ file }) => !existingFileIds.has(file.fileId),
-    )
-
-    if (fileIdsToRemove.length > 0) {
+    const kept = unused.filter((fileId) => input.keepFileIds?.includes(fileId))
+    const removeFiles = async (fileIds: string[]) => {
+      if (fileIds.length === 0) return
       await tx
         .delete(drawingFiles)
         .where(
           and(
             eq(drawingFiles.drawingId, id),
-            inArray(drawingFiles.fileId, fileIdsToRemove),
+            inArray(drawingFiles.fileId, fileIds),
           ),
         )
     }
+    const newFiles = files.filter(
+      ({ file }) => !existingFileIds.has(file.fileId),
+    )
+
+    await removeFiles(unused.filter((fileId) => !kept.includes(fileId)))
 
     // Measured after the delete, so removing images frees room for new ones.
-    let budget =
-      newFiles.length > 0
-        ? MAX_DRAWING_IMAGE_BYTES - (await storedImageBytes(tx, id))
-        : 0
+    const measureBudget = async () =>
+      MAX_DRAWING_IMAGE_BYTES - (await storedImageBytes(tx, id))
+    let budget = newFiles.length > 0 ? await measureBudget() : 0
+    const needed = newFiles.reduce((sum, file) => sum + file.byteLength, 0)
+    // An image in use comes before the undo of one that's gone.
+    if (needed > budget && kept.length > 0) {
+      await removeFiles(kept)
+      budget = await measureBudget()
+    }
     const rowsToInsert = []
     const overCapFileIds: string[] = []
     for (const { file, body, byteLength } of newFiles) {

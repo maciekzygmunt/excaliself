@@ -354,21 +354,24 @@ test("an image another tab removed while it loads here is sent once it has", asy
   expect(known).toEqual(new Set())
 })
 
-test("a refetch that drops an image leaves an untouched scene's signature alone", () => {
+test("a refetch that drops or adds an image leaves an untouched scene's signature alone", () => {
   const scene = {
-    elements: [{ type: "image", fileId: "old", status: "saved" }],
+    elements: [
+      { type: "image", fileId: "removed", status: "saved" },
+      { type: "image", fileId: "uploading", status: "pending" },
+    ],
     appState: {},
     files: {},
   } as unknown as Parameters<typeof buildScenePayload>[0]
   const { result, rerender } = renderHook(
-    (storedFileIds) => useKnownStoredIds(storedFileIds),
-    { initialProps: ["old"] },
+    (storedFileIds) => useKnownStoredIds(scene.elements, storedFileIds),
+    { initialProps: ["removed"] },
   )
   const signature = () =>
     getScenePayloadSignature(buildScenePayload(scene, result.current))
   const opened = signature()
 
-  rerender(["new"])
+  rerender(["uploading", "new"])
   expect(signature()).toBe(opened)
 })
 

@@ -28,10 +28,11 @@ function fakeDb(options: {
   storedFileIds?: string[]
   /** When false, the guarded UPDATE matches nothing — a share landed first. */
   updateHits?: boolean
-  /** What the stored-size query answers. */
-  storedBytes?: number
+  /** What the stored-size query answers, one per ask; the last repeats. */
+  storedBytes?: number[]
 }) {
   const calls: Call[] = []
+  const storedBytes = [...(options.storedBytes ?? [0])]
   const tx = {
     select: (fields: Record<string, unknown>) => ({
       from: (table: unknown) => {
@@ -40,7 +41,14 @@ function fakeDb(options: {
           where: (where: SQL) => {
             calls.push({ kind: "select", table, where })
             if ("total" in fields)
-              return Promise.resolve([{ total: options.storedBytes ?? 0 }])
+              return Promise.resolve([
+                {
+                  total:
+                    storedBytes.length > 1
+                      ? storedBytes.shift()
+                      : storedBytes[0],
+                },
+              ])
             if (table === drawingFiles)
               return Promise.resolve(
                 (options.storedFileIds ?? []).map((fileId) => ({ fileId })),
@@ -273,7 +281,7 @@ test("an image over the instance's cap is not stored", async () => {
 test("images past the drawing's image cap are not stored, and reported", async () => {
   const { db, calls } = fakeDb({
     target: { id: "d1", shareId: null },
-    storedBytes: MAX_DRAWING_IMAGE_BYTES - 4,
+    storedBytes: [MAX_DRAWING_IMAGE_BYTES - 4],
   })
 
   const result = await writeDrawingScene(
@@ -296,6 +304,30 @@ test("images past the drawing's image cap are not stored, and reported", async (
   })
   const inserted = calls.find((call) => call.kind === "insert")
   expect(inserted?.values.map((row) => row.fileId)).toEqual(["fits"])
+})
+
+test("a removed image kept for undo makes way for a new one at the image cap", async () => {
+  const { db, calls } = fakeDb({
+    target: { id: "d1", shareId: null },
+    storedFileIds: ["removed"],
+    storedBytes: [MAX_DRAWING_IMAGE_BYTES, 0],
+  })
+
+  const result = await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: JSON.stringify({ elements: [image("new")] }),
+      files: [file("new")],
+      keepFileIds: ["removed"],
+    },
+    MAX_IMAGE_BYTES,
+  )
+
+  expect(result).toMatchObject({ overCapFileIds: [] })
+  const removed = calls.find((call) => call.kind === "delete")
+  expect(toParams(removed?.where as SQL)).toEqual(["d1", "removed"])
 })
 
 // Regression: a tab that had not fetched a guest's upload yet sent no bytes

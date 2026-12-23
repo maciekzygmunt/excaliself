@@ -132,7 +132,7 @@ export function DrawingCanvas({
   )
   const storedFileIds = drawing?.storedFileIds ?? NO_FILE_IDS
   const storedFileIdSet = useMemo(() => new Set(storedFileIds), [storedFileIds])
-  const knownStoredIds = useKnownStoredIds(storedFileIds)
+  const knownStoredIds = useKnownStoredIds(initialData?.elements, storedFileIds)
   const renameMutation = useRenameDrawing()
   const [excalidrawAPI, setExcalidrawAPI] =
     useState<ExcalidrawImperativeAPI | null>(null)

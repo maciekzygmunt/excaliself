@@ -87,22 +87,14 @@ export function useDeviceCopy(
 
   const acknowledge = useCallback(
     (copy: string, payload: ScenePayload, session: string) => {
-      const { data } = payload
-      const fileIds = [...payload.fileIds, ...payload.keepFileIds]
       if (!owner) return
       void flushDraft()
         .then(async (written) => {
           // The copy holds an older scene. With this save as its base, a
           // sync would upload it over the save.
           if (!written) return
-          const revision = await sceneRevision(data)
-          await markDeviceDrawingSaved(
-            owner,
-            copy,
-            { data, fileIds },
-            revision,
-            session,
-          )
+          const revision = await sceneRevision(payload.data)
+          await markDeviceDrawingSaved(owner, copy, payload, revision, session)
           if (writer.current === session) base.current = revision
         })
         .catch(() => {})

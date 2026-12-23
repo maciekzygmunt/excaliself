@@ -357,7 +357,12 @@ export function writeDeviceDraft(
 export function markDeviceDrawingSaved(
   owner: string,
   id: string,
-  saved: { data: string; fileIds: readonly string[] },
+  saved: {
+    data: string
+    fileIds: readonly string[]
+    /** Removed images, for undo: the copy may hold them or not. */
+    keepFileIds?: readonly string[]
+  },
   revision: string,
   writer: string | undefined,
 ) {
@@ -366,9 +371,14 @@ export function markDeviceDrawingSaved(
       drawings.get([owner, id]),
     )
     if (!current) return
+    const storedIds = await storedFileIds(files, owner, id)
     const same =
       current.data === saved.data &&
-      sameIds(await storedFileIds(files, owner, id), saved.fileIds)
+      saved.fileIds.every((fileId) => storedIds.has(fileId)) &&
+      [...storedIds].every(
+        (fileId) =>
+          saved.fileIds.includes(fileId) || saved.keepFileIds?.includes(fileId),
+      )
     if (!same && current.writer !== writer) return
     drawings.put({
       ...current,
