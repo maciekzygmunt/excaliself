@@ -67,7 +67,7 @@ async function signIn() {
   fireEvent.change(screen.getByLabelText(/email/i), {
     target: { value: "user@example.com" },
   })
-  fireEvent.change(screen.getByLabelText(/password/i), {
+  fireEvent.change(screen.getByLabelText(/^password$/i), {
     target: { value: "hunter22" },
   })
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
@@ -77,12 +77,25 @@ async function signIn() {
 test("login is email + password + Sign in — nothing else", async () => {
   await renderLogin()
   expect(screen.getByLabelText(/email/i)).toBeDefined()
-  expect(screen.getByLabelText(/password/i)).toBeDefined()
+  expect(screen.getByLabelText(/^password$/i)).toBeDefined()
   expect(screen.getByRole("button", { name: "Sign in" })).toBeDefined()
   // No remember-me, self-serve reset, or SSO unless configured.
   expect(screen.queryByRole("checkbox")).toBeNull()
   expect(screen.queryByText(/remember me/i)).toBeNull()
   expect(screen.queryByRole("link")).toBeNull()
+})
+
+test("revealing and hiding the password keeps its value without submitting", async () => {
+  await renderLogin()
+  const password = screen.getByLabelText<HTMLInputElement>("Password")
+  fireEvent.change(password, { target: { value: "private" } })
+  expect(password.type).toBe("password")
+  fireEvent.click(screen.getByRole("button", { name: "Show password" }))
+  expect(password.type).toBe("text")
+  fireEvent.click(screen.getByRole("button", { name: "Hide password" }))
+  expect(password.type).toBe("password")
+  expect(password.value).toBe("private")
+  expect(signInEmail).not.toHaveBeenCalled()
 })
 
 test("microcopy explains invite-only registration and admin-managed resets", async () => {

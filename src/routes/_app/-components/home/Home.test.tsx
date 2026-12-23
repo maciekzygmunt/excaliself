@@ -429,7 +429,7 @@ test("the empty state shows the hand-drawn illustration and the press-N hint", (
   const emptyState = screen.getByRole("button", {
     name: /create your first drawing/i,
   }).parentElement
-  // The auth panel's illustration, reused: decorative, on the iris tone
+  // The hand-drawn spark: decorative, on the iris tone
   const svg = emptyState?.querySelector('svg[aria-hidden="true"]')
   expect(svg).toBeTruthy()
   expect(svg?.getAttribute("class")).toContain("text-iris")

@@ -138,11 +138,11 @@ test("a dead token gets the generic page — no drawing name, no sign-in gate", 
   expect(screen.queryByText(/Roadmap Q3/)).toBeNull()
 })
 
-test("the dead page is branded — mark, illustration panel, always light", async () => {
+test("the dead page is branded — wordmark, drawing panel, always light", async () => {
   window.localStorage.setItem("theme", "dark")
   document.documentElement.classList.add("dark")
   const { container } = await renderShare(DEAD)
-  expect(container.querySelector('svg[viewBox="0 0 22 25"]')).not.toBeNull()
+  expect(screen.getByText("Excaliself")).toBeDefined()
   expect(container.querySelector("[data-auth-panel]")).not.toBeNull()
   expect(document.documentElement.classList.contains("dark")).toBe(false)
   window.localStorage.clear()
@@ -155,7 +155,7 @@ test("a members-only link without a session gets the sign-in gate in place", asy
   ).toBeDefined()
   expect(screen.getByText(/Roadmap Q3/)).toBeDefined()
   expect(await screen.findByLabelText(/email/i)).toBeDefined()
-  expect(screen.getByLabelText(/password/i)).toBeDefined()
+  expect(screen.getByLabelText(/^password$/i)).toBeDefined()
   expect(
     screen.getByText("You'll return to the drawing right after signing in."),
   ).toBeDefined()
@@ -169,7 +169,7 @@ test("signing in on the gate revalidates in place instead of navigating away", a
   fireEvent.change(await screen.findByLabelText(/email/i), {
     target: { value: "member@example.com" },
   })
-  fireEvent.change(screen.getByLabelText(/password/i), {
+  fireEvent.change(screen.getByLabelText(/^password$/i), {
     target: { value: "hunter22" },
   })
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
@@ -184,7 +184,7 @@ test("the gate stays pending until the revalidation it kicked off finishes", asy
   fireEvent.change(await screen.findByLabelText(/email/i), {
     target: { value: "member@example.com" },
   })
-  fireEvent.change(screen.getByLabelText(/password/i), {
+  fireEvent.change(screen.getByLabelText(/^password$/i), {
     target: { value: "hunter22" },
   })
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
@@ -200,7 +200,7 @@ test("bad credentials on the gate leave the visitor on the gate", async () => {
   fireEvent.change(await screen.findByLabelText(/email/i), {
     target: { value: "member@example.com" },
   })
-  fireEvent.change(screen.getByLabelText(/password/i), {
+  fireEvent.change(screen.getByLabelText(/^password$/i), {
     target: { value: "wrong" },
   })
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }))

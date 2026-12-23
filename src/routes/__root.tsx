@@ -4,11 +4,14 @@ import { ReactQueryDevtoolsPanel } from "@tanstack/react-query-devtools"
 import {
   createRootRouteWithContext,
   HeadContent,
+  Link,
   Scripts,
 } from "@tanstack/react-router"
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
 import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
+import { EmptySelectionPage } from "@/components/empty-selection-page"
+import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
 import { env } from "@/env"
 import {
@@ -72,7 +75,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
   head: ({ loaderData }) => {
     // og:image must be absolute to resolve in link previews (spec §1).
     const ogImage = `${loaderData?.origin ?? ""}/og.png`
-    // Spec §1: the product tagline, also in the auth panel corner.
+    // Spec §1: the product tagline.
     const tagline = m.app_tagline()
     return {
       meta: [
@@ -176,29 +179,39 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
     }
   },
   errorComponent: () => (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="text-center">
-        <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-destructive/10 text-lg text-destructive">
-          !
-        </div>
-        <p className="text-sm text-foreground">{m.app_error_title()}</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {m.app_error_hint()}
-        </p>
-      </div>
+    <div className="flex min-h-dvh flex-col">
+      <EmptySelectionPage
+        title={m.app_error_title()}
+        hint={m.app_error_hint()}
+        note="?!"
+      >
+        <Button
+          variant="primary"
+          size="lg"
+          onClick={() => window.location.reload()}
+        >
+          {m.app_error_reload()}
+        </Button>
+      </EmptySelectionPage>
     </div>
   ),
   notFoundComponent: () => (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="text-center">
-        <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-lg text-muted-foreground">
-          ?
-        </div>
-        <p className="text-sm text-foreground">{m.app_not_found_title()}</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {m.app_not_found_hint()}
-        </p>
-      </div>
+    <div className="flex min-h-dvh flex-col">
+      <EmptySelectionPage
+        eyebrow="404"
+        title={m.app_not_found_title()}
+        hint={m.app_not_found_hint()}
+        note={m.app_nothing_selected()}
+      >
+        <Button
+          render={<Link to="/" />}
+          nativeButton={false}
+          variant="primary"
+          size="lg"
+        >
+          {m.app_go_home()}
+        </Button>
+      </EmptySelectionPage>
     </div>
   ),
   shellComponent: RootDocument,

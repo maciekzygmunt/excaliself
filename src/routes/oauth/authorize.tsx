@@ -46,6 +46,8 @@ function AuthorizePage() {
         <Button
           render={<Link to="/draw" />}
           nativeButton={false}
+          variant="primary"
+          size="lg"
           className="w-full"
         >
           {m.oauth_go_home()}
@@ -123,7 +125,7 @@ function Consent({
 
         <div className="flex gap-2">
           <Button
-            variant="outline"
+            size="lg"
             className="flex-1"
             disabled={busy}
             onClick={() => respond.mutate(false)}
@@ -132,6 +134,7 @@ function Consent({
           </Button>
           <Button
             variant="primary"
+            size="lg"
             className="flex-1"
             disabled={busy || spaceIds?.length === 0}
             onClick={() => respond.mutate(true)}
@@ -142,7 +145,7 @@ function Consent({
           </Button>
         </div>
 
-        <p className="text-center text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           <ParaglideMessage
             message={m.oauth_return_note}
             inputs={{ host: redirectHost }}

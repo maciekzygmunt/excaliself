@@ -3,6 +3,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types"
 import { ArrowLeft, CloudOff, Plus } from "lucide-react"
 import { type RefObject, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
+import { EmptySelectionPage } from "@/components/empty-selection-page"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { IMAGE_OPTIONS } from "@/features/collab/browser-image-cap"
@@ -166,6 +167,50 @@ const Notice = ({ children }: { children: React.ReactNode }) => (
   </p>
 )
 
+/** Why this browser can't open offline drawings, and the way out if any. */
+function Unavailable({
+  supported,
+  signedIn,
+}: {
+  supported: boolean
+  signedIn: boolean
+}) {
+  const link = (href: string, label: string) => (
+    <Button
+      variant="primary"
+      size="lg"
+      nativeButton={false}
+      render={<a href={href} />}
+    >
+      {label}
+    </Button>
+  )
+  const page = !canKeepDeviceDrawings()
+    ? { title: m.offline_needs_https() }
+    : !supported
+      ? {
+          title: m.offline_turned_off(),
+          action: link("/settings/labs", m.offline_open_settings()),
+        }
+      : signedIn
+        ? { title: m.offline_storage_unavailable() }
+        : {
+            title: m.offline_sign_in_first(),
+            action: link("/login", m.auth_sign_in()),
+          }
+  return (
+    <div role="status" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <EmptySelectionPage
+        heading="h2"
+        title={page.title}
+        note={m.app_nothing_selected()}
+      >
+        {page.action}
+      </EmptySelectionPage>
+    </div>
+  )
+}
+
 /**
  * The page the service worker opens when the instance can't be reached:
  * private drawings kept on this device, and new ones. Server-free.
@@ -280,15 +325,7 @@ export default function OfflineWorkspace() {
         </Button>
       </header>
       {!supported || !owner || unavailable ? (
-        <Notice>
-          {!canKeepDeviceDrawings()
-            ? m.offline_needs_https()
-            : !supported
-              ? m.offline_turned_off()
-              : owner
-                ? m.offline_storage_unavailable()
-                : m.offline_sign_in_first()}
-        </Notice>
+        <Unavailable supported={supported} signedIn={!!owner} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           <aside className="max-h-[35%] w-full shrink-0 overflow-y-auto p-3 sm:max-h-none sm:w-64">
