@@ -15,7 +15,7 @@ import type {
   ExcalidrawInitialDataState,
 } from "@excalidraw/excalidraw/types"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { BROWSER_MAX_IMAGE_BYTES } from "@/features/collab/browser-image-cap"
 import { parseFileUpload } from "@/features/collab/room-files"
@@ -267,9 +267,25 @@ export function useReloadSceneAfterRoom(
   return reloading
 }
 
-/** `onOverCap` gets images the server refused: the drawing's image cap is full. */
+/**
+ * Images the server has held since this canvas opened. A refetch can drop one
+ * the scene still uses (another tab removed it). Seen as gone, it would make an
+ * untouched scene look edited, and autosave would write it over the other
+ * tab's. So only this canvas's own saves drop one: see `useSaveScenePayload`.
+ */
+export function useKnownStoredIds(storedFileIds: readonly string[]) {
+  const known = useRef(new Set<string>()).current
+  for (const fileId of storedFileIds) known.add(fileId)
+  return known
+}
+
+/**
+ * `known` loses the images the server turns out to lack. `onOverCap` gets ones
+ * it refused: the drawing's image cap is full.
+ */
 export function useSaveScenePayload(
   id: string,
+  known: Set<string>,
   onOverCap: (fileIds: string[]) => void,
 ) {
   const queryClient = useQueryClient()
@@ -340,6 +356,7 @@ export function useSaveScenePayload(
           ),
         }
       })
+      for (const fileId of [...unsent, ...overCap]) known.delete(fileId)
       queryClient.setQueryData(drawingsQueryOptions().queryKey, (drawings) =>
         drawings?.map((drawing) =>
           drawing.id === id
@@ -354,6 +371,6 @@ export function useSaveScenePayload(
       // Unsaved until they load: the next change then sends them.
       return unsent.size > 0 ? "skipped" : "saved"
     },
-    [id, queryClient, onOverCap],
+    [id, known, queryClient, onOverCap],
   )
 }

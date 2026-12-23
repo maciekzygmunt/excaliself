@@ -245,6 +245,35 @@ export const listPendingDeviceDrawings = (owner: string) =>
   })
 
 /**
+ * Whether `keepDeviceDrawing` has nothing to write: the copy holds edits the
+ * server lacks, or this same version with all its images.
+ */
+async function isKept(
+  files: IDBObjectStore,
+  current: DeviceDrawing | undefined,
+  baseRevision: string,
+  fileIds: readonly string[],
+) {
+  if (!current) return false
+  if (current.status === "pending") return true
+  return (
+    current.baseRevision === baseRevision &&
+    sameIds(await storedFileIds(files, current.owner, current.id), fileIds)
+  )
+}
+
+/** Asked before fetching the images for `keepDeviceDrawing`. */
+export const isDeviceDrawingKept = (
+  owner: string,
+  id: string,
+  baseRevision: string,
+  fileIds: readonly string[],
+) =>
+  transact("readonly", async ({ drawings, files }) =>
+    isKept(files, await done(drawings.get([owner, id])), baseRevision, fileIds),
+  )
+
+/**
  * Keeps the server's version of a drawing an editor opened. A copy with
  * edits the server lacks stays as it is. A kept copy's name follows the
  * drawing list instead: see `renameDeviceDrawing`.
@@ -259,16 +288,8 @@ export function keepDeviceDrawing(
     const current: DeviceDrawing | undefined = await done(
       drawings.get([owner, id]),
     )
-    if (current?.status === "pending") return
-    // Same version: rewrite only to repair missing images.
-    if (
-      current?.baseRevision === baseRevision &&
-      sameIds(
-        await storedFileIds(files, owner, id),
-        drawing.files.map((file) => file.fileId),
-      )
-    )
-      return
+    const fileIds = drawing.files.map((file) => file.fileId)
+    if (await isKept(files, current, baseRevision, fileIds)) return
     drawings.put({
       owner,
       id,

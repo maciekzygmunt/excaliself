@@ -13,6 +13,7 @@ import {
   getScenePayloadSignature,
   type ScenePayload,
   selectOversizedImages,
+  useKnownStoredIds,
   useReloadSceneAfterRoom,
   useSaveScenePayload,
 } from "./scene"
@@ -56,6 +57,7 @@ const savedAt = new Date("2026-07-02")
 function renderSaver(
   drawing: object = DRAWING,
   onOverCap: (fileIds: string[]) => void = () => {},
+  known = new Set<string>(),
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -66,7 +68,7 @@ function renderSaver(
     current: null as ((payload: typeof PAYLOAD) => Promise<unknown>) | null,
   }
   function Harness() {
-    saveRef.current = useSaveScenePayload("d1", onOverCap)
+    saveRef.current = useSaveScenePayload("d1", known, onOverCap)
     return null
   }
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -332,10 +334,12 @@ test("an image another tab removed while it loads here is sent once it has", asy
       overCapFileIds: [],
       updatedAt: new Date(),
     })
-  const { queryClient, saveRef } = renderSaver({
-    ...DRAWING,
-    storedFileIds: ["slow"],
-  })
+  const known = new Set(["slow"])
+  const { queryClient, saveRef } = renderSaver(
+    { ...DRAWING, storedFileIds: ["slow"] },
+    undefined,
+    known,
+  )
 
   let outcome: unknown
   await act(async () => {
@@ -347,6 +351,25 @@ test("an image another tab removed while it loads here is sent once it has", asy
   expect(
     queryClient.getQueryData(drawingQueryOptions("d1").queryKey)?.storedFileIds,
   ).toEqual([])
+  expect(known).toEqual(new Set())
+})
+
+test("a refetch that drops an image leaves an untouched scene's signature alone", () => {
+  const scene = {
+    elements: [{ type: "image", fileId: "old", status: "saved" }],
+    appState: {},
+    files: {},
+  } as unknown as Parameters<typeof buildScenePayload>[0]
+  const { result, rerender } = renderHook(
+    (storedFileIds) => useKnownStoredIds(storedFileIds),
+    { initialProps: ["old"] },
+  )
+  const signature = () =>
+    getScenePayloadSignature(buildScenePayload(scene, result.current))
+  const opened = signature()
+
+  rerender(["new"])
+  expect(signature()).toBe(opened)
 })
 
 test("flags only unstored images over the cap, base64 or URL-encoded", () => {

@@ -99,7 +99,7 @@ function openStored() {
     addFiles,
   }
   const storedFileIds = ["f1"]
-  const { result } = renderHook(() =>
+  const { result, unmount } = renderHook(() =>
     useRoomFiles({
       room: null,
       source: roomPathForToken("tok-1"),
@@ -107,8 +107,13 @@ function openStored() {
       storedFileIds,
     }),
   )
-  return { result, addFiles }
+  return { result, unmount, addFiles }
 }
+
+const exportFile = ({ imagesLoaded }: ReturnType<typeof useRoomFiles>) =>
+  imagesLoaded("json", { elements: [image], files: {} } as never, {
+    signal: new AbortController().signal,
+  })
 
 test("an export retries an image that failed, and warns if it fails again", async () => {
   const get = vi
@@ -119,13 +124,34 @@ test("an export retries an image that failed, and warns if it fails again", asyn
   const { result, addFiles } = openStored()
   await vi.waitFor(() => expect(get).toHaveResolvedWith(null))
 
-  await result.current.imagesLoaded()
+  await exportFile(result.current)
   expect(get).toHaveBeenCalledTimes(2)
   expect(toast.error).toHaveBeenCalledOnce()
 
-  await result.current.imagesLoaded()
+  await exportFile(result.current)
   expect(addFiles).toHaveBeenCalledWith([{ id: "f1" }])
   expect(toast.error).toHaveBeenCalledOnce()
+})
+
+test("an export goes on with its images after the drawing is left", async () => {
+  // Leaving aborts the first request.
+  const get = vi
+    .spyOn(fileTransport, "fetchRoomFile")
+    .mockImplementationOnce(
+      (_source, _id, signal) =>
+        new Promise((resolve) =>
+          signal?.addEventListener("abort", () => resolve(null)),
+        ),
+    )
+    .mockResolvedValueOnce({ id: "f1" } as never)
+  const { result, unmount, addFiles } = openStored()
+
+  const exported = exportFile(result.current)
+  unmount()
+  await exported
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(addFiles).toHaveBeenCalledWith([{ id: "f1" }])
+  expect(toast.error).not.toHaveBeenCalled()
 })
 
 test("an image can't be copied until its bytes are here to go along", async () => {
@@ -157,7 +183,7 @@ test("an image can't be copied until its bytes are here to go along", async () =
   take()
   expect(excalidrawTakes).not.toHaveBeenCalled()
 
-  await result.current.imagesLoaded()
+  await exportFile(result.current)
   take()
   expect(excalidrawTakes).toHaveBeenCalledTimes(3)
 

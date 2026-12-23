@@ -3,7 +3,11 @@ import { fetchRoomFiles } from "@/features/collab/file-transport"
 import { roomPathForDrawing } from "@/features/collab/room-url"
 import type { ScenePayload } from "@/features/drawings/scene"
 import { sceneRevision } from "@/features/drawings/scene-revision"
-import { keepDeviceDrawing, markDeviceDrawingSaved } from "./store"
+import {
+  isDeviceDrawingKept,
+  keepDeviceDrawing,
+  markDeviceDrawingSaved,
+} from "./store"
 import { holdDeviceDrawing } from "./sync"
 import { useDeviceDraft } from "./use-device-draft"
 
@@ -25,7 +29,7 @@ const RETRY_MS = 10_000
 export function useDeviceCopy(
   owner: string | undefined,
   drawing: Opened | null | undefined,
-  /** `drawing.storedFileIds` as a set. */
+  /** From `useKnownStoredIds`. */
   stored: ReadonlySet<string>,
   enabled: boolean,
 ) {
@@ -49,24 +53,26 @@ export function useDeviceCopy(
       // Re-read by each try: a save may have changed the scene and its images.
       const open = opened.current
       if (!active || !open) return
-      const [revision, files] = await Promise.all([
-        sceneRevision(open.data),
-        fetchRoomFiles(
+      const { storedFileIds } = open
+      const revision = await sceneRevision(open.data)
+      if (!(await isDeviceDrawingKept(owner, id, revision, storedFileIds))) {
+        const files = await fetchRoomFiles(
           roomPathForDrawing(id),
-          open.storedFileIds,
+          storedFileIds,
           abort.signal,
-        ).catch(() => null),
-      ])
-      if (!active) return
-      if (!files) {
-        retry = setTimeout(start, RETRY_MS)
-        return
+        ).catch(() => null)
+        if (!active) return
+        if (!files) {
+          retry = setTimeout(start, RETRY_MS)
+          return
+        }
+        await keepDeviceDrawing(owner, { ...open, files }, revision)
       }
-      await keepDeviceDrawing(owner, { ...open, files }, revision)
+      if (!active) return
       // A new session: edits from here build on the scene just kept.
       writer.current = crypto.randomUUID()
       base.current = revision
-      if (active) setKept(id)
+      setKept(id)
     }
     const start = () => void granted.then(keep).catch(() => {})
     start()

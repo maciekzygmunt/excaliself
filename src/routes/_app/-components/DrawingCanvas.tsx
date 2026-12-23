@@ -55,6 +55,7 @@ import {
   type ScenePayload,
   selectOversizedImages,
   useDrawingScene,
+  useKnownStoredIds,
   useReloadSceneAfterRoom,
   useSaveScenePayload,
 } from "@/features/drawings/scene"
@@ -131,6 +132,7 @@ export function DrawingCanvas({
   )
   const storedFileIds = drawing?.storedFileIds ?? NO_FILE_IDS
   const storedFileIdSet = useMemo(() => new Set(storedFileIds), [storedFileIds])
+  const knownStoredIds = useKnownStoredIds(storedFileIds)
   const renameMutation = useRenameDrawing()
   const [excalidrawAPI, setExcalidrawAPI] =
     useState<ExcalidrawImperativeAPI | null>(null)
@@ -151,7 +153,11 @@ export function DrawingCanvas({
     },
     [excalidrawAPI],
   )
-  const saveScenePayload = useSaveScenePayload(drawingId, handleImagesOverCap)
+  const saveScenePayload = useSaveScenePayload(
+    drawingId,
+    knownStoredIds,
+    handleImagesOverCap,
+  )
 
   const [shareOpen, setShareOpen] = useState(false)
   const shareMounted = useOpenedOnce(shareOpen)
@@ -333,7 +339,7 @@ export function DrawingCanvas({
   const device = useDeviceCopy(
     userId,
     drawing,
-    storedFileIdSet,
+    knownStoredIds,
     supportsDeviceDrawings() &&
       drawing?.space === PRIVATE_SPACE &&
       share === null &&
@@ -396,7 +402,7 @@ export function DrawingCanvas({
     handleChange,
     flush: flushAutoSave,
   } = useAutoSave({
-    toPayload: (scene: SceneData) => buildScenePayload(scene, storedFileIdSet),
+    toPayload: (scene: SceneData) => buildScenePayload(scene, knownStoredIds),
     getSignature: getScenePayloadSignature,
     onSave: saveScene,
     scopeId: `save-drawing:${drawingId}`,

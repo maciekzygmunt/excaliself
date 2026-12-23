@@ -10,6 +10,7 @@ import type {
   BinaryFileData,
   BinaryFiles,
   ExcalidrawImperativeAPI,
+  ExcalidrawProps,
 } from "@excalidraw/excalidraw/types"
 import { useCallback, useEffect, useRef } from "react"
 import { toast } from "sonner"
@@ -237,20 +238,39 @@ export function useRoomFiles(options: {
    * Ones that failed get another try, then a warning, as Excalidraw writes the
    * file either way.
    */
-  const imagesLoaded = useCallback(async () => {
-    retryFailed()
-    await Promise.all(downloadsRef.current.values())
-    addArrived()
-    const isMissing = apiRef.current
-      ?.getSceneElements()
-      .some(
-        (element) =>
-          element.type === "image" &&
-          element.fileId &&
-          failedRef.current.has(element.fileId),
+  const imagesLoaded = useCallback<NonNullable<ExcalidrawProps["onExport"]>>(
+    async (_type, { elements, files }) => {
+      const api = apiRef.current
+      const signal = abortRef.current?.signal
+      const used = new Set(
+        elements.flatMap((element) =>
+          element.type === "image" && !element.isDeleted && element.fileId
+            ? [element.fileId]
+            : [],
+        ),
       )
-    if (isMissing) toastImagesMissing()
-  }, [retryFailed, addArrived])
+      retryFailed()
+      await Promise.all(downloadsRef.current.values())
+      if (!signal?.aborted) {
+        addArrived()
+        if ([...used].some((fileId) => failedRef.current.has(fileId)))
+          toastImagesMissing()
+        return
+      }
+      // The user left the drawing. Its canvas dropped the images, but the file
+      // is still written from it.
+      const loaded = await Promise.all(
+        [...used].map(
+          async (fileId) =>
+            files[fileId] ?? (await fetchRoomFile(source, fileId)),
+        ),
+      )
+      const found = loaded.filter((file) => file !== null)
+      if (found.length < loaded.length) toastImagesMissing()
+      api?.addFiles(found)
+    },
+    [source, retryFailed, addArrived],
+  )
 
   // The clipboard takes an image's bytes along. Pasted into another drawing
   // without them, the image could never load there.
