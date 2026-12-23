@@ -35,44 +35,56 @@ export const users = pgTable("users", {
     .$defaultFn(() => new Date()),
 })
 
-export const sessions = pgTable("sessions", {
-  id: text("id").primaryKey(),
-  userId: text("userId")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  expiresAt: timestamp("expiresAt").notNull(),
-  token: text("token").notNull().unique(),
-  ipAddress: text("ipAddress"),
-  userAgent: text("userAgent"),
-  createdAt: timestamp("createdAt")
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: timestamp("updatedAt")
-    .notNull()
-    .$defaultFn(() => new Date()),
-})
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expiresAt").notNull(),
+    token: text("token").notNull().unique(),
+    ipAddress: text("ipAddress"),
+    userAgent: text("userAgent"),
+    createdAt: timestamp("createdAt")
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: timestamp("updatedAt")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    byUser: index("sessions_user").on(table.userId),
+  }),
+)
 
-export const accounts = pgTable("accounts", {
-  id: text("id").primaryKey(),
-  userId: text("userId")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  accountId: text("accountId").notNull(),
-  providerId: text("providerId").notNull(),
-  accessToken: text("accessToken"),
-  refreshToken: text("refreshToken"),
-  accessTokenExpiresAt: timestamp("accessTokenExpiresAt"),
-  refreshTokenExpiresAt: timestamp("refreshTokenExpiresAt"),
-  scope: text("scope"),
-  password: text("password"),
-  idToken: text("idToken"),
-  createdAt: timestamp("createdAt")
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: timestamp("updatedAt")
-    .notNull()
-    .$defaultFn(() => new Date()),
-})
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: text("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    accountId: text("accountId").notNull(),
+    providerId: text("providerId").notNull(),
+    accessToken: text("accessToken"),
+    refreshToken: text("refreshToken"),
+    accessTokenExpiresAt: timestamp("accessTokenExpiresAt"),
+    refreshTokenExpiresAt: timestamp("refreshTokenExpiresAt"),
+    scope: text("scope"),
+    password: text("password"),
+    idToken: text("idToken"),
+    createdAt: timestamp("createdAt")
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: timestamp("updatedAt")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    byUser: index("accounts_user").on(table.userId, table.providerId),
+  }),
+)
 
 export const verifications = pgTable("verifications", {
   id: text("id").primaryKey(),
@@ -87,82 +99,112 @@ export const verifications = pgTable("verifications", {
     .$defaultFn(() => new Date()),
 })
 
-export const invites = pgTable("invites", {
-  id: text("id").primaryKey(),
-  token: text("token").notNull().unique(),
-  invitedBy: text("invitedBy")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  usedBy: text("usedBy").references(() => users.id, { onDelete: "set null" }),
-  usedAt: timestamp("usedAt"),
-  expiresAt: timestamp("expiresAt").notNull(),
-  // The shared spaces the invitee joins. Null: Team, like any new member.
-  spaceIds: jsonb("spaceIds").$type<string[]>(),
-  // What the invitee may do in the space they join.
-  permission: text("permission")
-    .$type<SpacePermission>()
-    .notNull()
-    .default("edit"),
-  createdAt: timestamp("createdAt")
-    .notNull()
-    .$defaultFn(() => new Date()),
-})
+export const invites = pgTable(
+  "invites",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull().unique(),
+    invitedBy: text("invitedBy")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    usedBy: text("usedBy").references(() => users.id, { onDelete: "set null" }),
+    usedAt: timestamp("usedAt"),
+    expiresAt: timestamp("expiresAt").notNull(),
+    // The shared spaces the invitee joins. Null: Team, like any new member.
+    spaceIds: jsonb("spaceIds").$type<string[]>(),
+    // What the invitee may do in the space they join.
+    permission: text("permission")
+      .$type<SpacePermission>()
+      .notNull()
+      .default("edit"),
+    createdAt: timestamp("createdAt")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    pendingByExpiry: index("invites_pending_expiry")
+      .on(table.expiresAt)
+      .where(sql`${table.usedAt} is null`),
+  }),
+)
 
 // Personal access tokens: what a member's AI client signs in to the MCP
 // endpoint with. Only a hash is kept; the token itself is shown once.
-export const accessTokens = pgTable("access_tokens", {
-  id: text("id").primaryKey(),
-  userId: text("userId")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  tokenHash: text("tokenHash").notNull().unique(),
-  // The token's first characters, so a member can tell tokens apart.
-  start: text("start").notNull(),
-  // The Spaces it is limited to, "private" included. Null: all the member's.
-  spaceIds: jsonb("spaceIds").$type<string[]>(),
-  lastUsedAt: timestamp("lastUsedAt"),
-  createdAt: timestamp("createdAt")
-    .notNull()
-    .$defaultFn(() => new Date()),
-})
+export const accessTokens = pgTable(
+  "access_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("tokenHash").notNull().unique(),
+    // The token's first characters, so a member can tell tokens apart.
+    start: text("start").notNull(),
+    // The Spaces it is limited to, "private" included. Null: all the member's.
+    spaceIds: jsonb("spaceIds").$type<string[]>(),
+    lastUsedAt: timestamp("lastUsedAt"),
+    createdAt: timestamp("createdAt")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    byUser: index("access_tokens_user").on(table.userId),
+  }),
+)
 
 // OAuth clients an MCP client such as Claude.ai registered for itself
 // (Dynamic Client Registration). All public: PKCE stands in for a secret.
-export const oauthClients = pgTable("oauth_clients", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  redirectUris: jsonb("redirectUris").$type<string[]>().notNull(),
-  createdAt: timestamp("createdAt")
-    .notNull()
-    .$defaultFn(() => new Date()),
-})
+export const oauthClients = pgTable(
+  "oauth_clients",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    redirectUris: jsonb("redirectUris").$type<string[]>().notNull(),
+    createdAt: timestamp("createdAt")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    byAge: index("oauth_clients_created").on(table.createdAt),
+  }),
+)
 
 // One member's consent to one OAuth client. It holds a one-time code until
 // the client trades it for tokens, then the current access and refresh token.
 // Only hashes are kept. Deleting the row (or the member) ends the grant.
-export const oauthGrants = pgTable("oauth_grants", {
-  id: text("id").primaryKey(),
-  userId: text("userId")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  clientId: text("clientId")
-    .notNull()
-    .references(() => oauthClients.id, { onDelete: "cascade" }),
-  redirectUri: text("redirectUri").notNull(),
-  codeHash: text("codeHash").unique(),
-  codeChallenge: text("codeChallenge").notNull(),
-  codeExpiresAt: timestamp("codeExpiresAt").notNull(),
-  accessTokenHash: text("accessTokenHash").unique(),
-  accessTokenExpiresAt: timestamp("accessTokenExpiresAt"),
-  refreshTokenHash: text("refreshTokenHash").unique(),
-  // The Spaces it is limited to, "private" included. Null: all the member's.
-  spaceIds: jsonb("spaceIds").$type<string[]>(),
-  lastUsedAt: timestamp("lastUsedAt"),
-  createdAt: timestamp("createdAt")
-    .notNull()
-    .$defaultFn(() => new Date()),
-})
+export const oauthGrants = pgTable(
+  "oauth_grants",
+  {
+    id: text("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clientId: text("clientId")
+      .notNull()
+      .references(() => oauthClients.id, { onDelete: "cascade" }),
+    redirectUri: text("redirectUri").notNull(),
+    codeHash: text("codeHash").unique(),
+    codeChallenge: text("codeChallenge").notNull(),
+    codeExpiresAt: timestamp("codeExpiresAt").notNull(),
+    accessTokenHash: text("accessTokenHash").unique(),
+    accessTokenExpiresAt: timestamp("accessTokenExpiresAt"),
+    refreshTokenHash: text("refreshTokenHash").unique(),
+    // The Spaces it is limited to, "private" included. Null: all the member's.
+    spaceIds: jsonb("spaceIds").$type<string[]>(),
+    lastUsedAt: timestamp("lastUsedAt"),
+    createdAt: timestamp("createdAt")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    byClient: index("oauth_grants_client").on(table.clientId),
+    byUser: index("oauth_grants_user").on(table.userId),
+    untradedByExpiry: index("oauth_grants_untraded_expiry")
+      .on(table.codeExpiresAt)
+      .where(sql`${table.refreshTokenHash} is null`),
+  }),
+)
 
 // Admin-generated password-reset links (issue #68) — the product's only
 // reset flow, shared out-of-band. Same single-use token model as invites,
@@ -277,6 +319,21 @@ export const folders = pgTable(
       .$defaultFn(() => new Date()),
   },
   (table) => ({
+    liveByOwner: index("folders_live_owner")
+      .on(table.space, table.createdBy)
+      .where(sql`${table.deletedAt} is null`),
+    byParent: index("folders_parent")
+      .on(table.parentId)
+      .where(sql`${table.parentId} is not null`),
+    trashed: index("folders_trashed")
+      .on(table.deletedAt)
+      .where(sql`${table.deletedAt} is not null`),
+    byTrashRoot: index("folders_trash_root")
+      .on(table.trashRootId)
+      .where(sql`${table.trashRootId} is not null`),
+    byPlusId: index("folders_plus_id")
+      .on(table.excalidrawPlusId)
+      .where(sql`${table.excalidrawPlusId} is not null`),
     parentReference: foreignKey({
       columns: [table.parentId],
       foreignColumns: [table.id],
@@ -322,6 +379,22 @@ export const drawings = pgTable(
       .$defaultFn(() => new Date()),
   },
   (table) => ({
+    // nullsFirst matches a plain ORDER BY ... DESC, so the index can serve it.
+    liveByOwner: index("drawings_live_owner")
+      .on(table.space, table.createdBy, table.updatedAt.desc().nullsFirst())
+      .where(sql`${table.deletedAt} is null`),
+    byFolder: index("drawings_folder")
+      .on(table.folderId)
+      .where(sql`${table.folderId} is not null`),
+    trashed: index("drawings_trashed")
+      .on(table.deletedAt)
+      .where(sql`${table.deletedAt} is not null`),
+    byTrashRoot: index("drawings_trash_root")
+      .on(table.trashRootId)
+      .where(sql`${table.trashRootId} is not null`),
+    byPlusId: index("drawings_plus_id")
+      .on(table.excalidrawPlusId)
+      .where(sql`${table.excalidrawPlusId} is not null`),
     creatorUnlessShared: check(
       "drawings_creator_unless_shared",
       sql`${table.space} <> 'private' OR ${table.createdBy} IS NOT NULL`,
@@ -342,6 +415,7 @@ export const stars = pgTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.userId, table.drawingId] }),
+    byDrawing: index("stars_drawing").on(table.drawingId),
   }),
 )
 
@@ -374,12 +448,18 @@ export const shares = pgTable(
 
 // A members link dropped by a move to Team. Not a share: it only sends
 // signed-in members on to the drawing.
-export const shareRedirects = pgTable("share_redirects", {
-  token: text("token").primaryKey(),
-  drawingId: text("drawingId")
-    .notNull()
-    .references(() => drawings.id, { onDelete: "cascade" }),
-})
+export const shareRedirects = pgTable(
+  "share_redirects",
+  {
+    token: text("token").primaryKey(),
+    drawingId: text("drawingId")
+      .notNull()
+      .references(() => drawings.id, { onDelete: "cascade" }),
+  },
+  (table) => ({
+    byDrawing: index("share_redirects_drawing").on(table.drawingId),
+  }),
+)
 
 // node-postgres reads bytea as a Buffer, PGlite as a plain Uint8Array; wrap
 // the latter (no copy) so callers always get a Buffer.
@@ -449,7 +529,13 @@ export const commentThreads = pgTable(
       .$defaultFn(() => new Date()),
   },
   (table) => ({
-    byDrawing: index("comment_threads_drawing").on(table.drawingId),
+    byDrawing: index("comment_threads_drawing").on(
+      table.drawingId,
+      table.createdAt,
+    ),
+    openByDrawing: index("comment_threads_open")
+      .on(table.drawingId)
+      .where(sql`${table.resolvedAt} is null`),
     elementAnchor: check(
       "comment_threads_element_anchor",
       sql`(${table.elementId} is null) = (${table.offsetX} is null) and (${table.elementId} is null) = (${table.offsetY} is null)`,
