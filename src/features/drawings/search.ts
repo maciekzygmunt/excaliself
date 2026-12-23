@@ -25,23 +25,30 @@ export function sceneText(
   )
 }
 
-/** A stored scene's elements, or null when its JSON can't be read. */
-export function parseSceneElements(
+/** A stored scene, or null when its JSON can't be read. */
+export function parseScene(
   data: string,
-): Record<string, unknown>[] | null {
-  let parsed: unknown
+): { elements: Record<string, unknown>[]; appState: unknown } | null {
+  let parsed: { elements?: unknown; appState?: unknown } | null
   try {
     parsed = JSON.parse(data)
   } catch {
     return null
   }
-  const elements = (parsed as { elements?: unknown } | null)?.elements
-  if (!Array.isArray(elements)) return []
-  return elements.filter(
-    (element): element is Record<string, unknown> =>
-      typeof element === "object" && element !== null,
-  )
+  const elements = parsed?.elements
+  return {
+    elements: Array.isArray(elements)
+      ? elements.filter(
+          (element) => typeof element === "object" && element !== null,
+        )
+      : [],
+    appState: parsed?.appState,
+  }
 }
+
+/** A stored scene's elements, or null when its JSON can't be read. */
+export const parseSceneElements = (data: string) =>
+  parseScene(data)?.elements ?? null
 
 /** {@link sceneText} of a stored scene; empty when it can't be read. */
 export function extractSceneText(data: string): string {

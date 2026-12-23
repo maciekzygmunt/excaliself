@@ -1,6 +1,6 @@
 // A drawing as an `.excalidraw` file, in the format Excalidraw's "Save to
-// file" writes (its serializeAsJSON(…, "local")), built without Excalidraw so
-// it runs on the server.
+// file" writes (its serializeAsJSON(…, "local")) without the indentation,
+// built without Excalidraw so it runs on the server.
 
 import type { SceneFile } from "./scene-data"
 
@@ -39,16 +39,12 @@ export function toExcalidrawFile(scene: {
       return file ? [[file.id, file]] : []
     }),
   )
-  return JSON.stringify(
-    {
-      type: "excalidraw",
-      version: 2,
-      source: scene.source,
-      elements,
-      appState,
-      files,
-    },
-    null,
-    2,
-  )
+  return JSON.stringify({
+    type: "excalidraw",
+    version: 2,
+    source: scene.source,
+    elements,
+    appState,
+    files,
+  })
 }

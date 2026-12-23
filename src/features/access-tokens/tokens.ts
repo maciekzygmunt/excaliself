@@ -6,11 +6,10 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { and, desc, eq } from "drizzle-orm"
 import type { Db } from "@/db"
 import { accessTokens, users } from "@/db/schema"
+import { noteUse } from "./last-used"
 
 // Marks the string as an Excaliself token, for people and secret scanners.
 const PREFIX = "exs_"
-// lastUsedAt is written at most this often, not on every request.
-const LAST_USED_GRANULARITY_MS = 60_000
 
 export const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex")
@@ -78,15 +77,11 @@ export async function memberForToken(db: Db, token: string) {
     .innerJoin(users, eq(users.id, accessTokens.userId))
     .where(eq(accessTokens.tokenHash, hashToken(token)))
   if (!row) return null
-  const now = new Date()
-  if (
-    !row.lastUsedAt ||
-    now.getTime() - row.lastUsedAt.getTime() > LAST_USED_GRANULARITY_MS
-  ) {
-    await db
+  noteUse(row.tokenId, row.lastUsedAt, (lastUsedAt) =>
+    db
       .update(accessTokens)
-      .set({ lastUsedAt: now })
-      .where(eq(accessTokens.id, row.tokenId))
-  }
+      .set({ lastUsedAt })
+      .where(eq(accessTokens.id, row.tokenId)),
+  )
   return row.member
 }

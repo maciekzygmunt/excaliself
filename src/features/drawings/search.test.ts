@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest"
-import { extractSceneText, findInScene, matchDrawing } from "./search"
+import {
+  extractSceneText,
+  findInScene,
+  matchDrawing,
+  parseScene,
+} from "./search"
 
 function scene(...elements: object[]) {
   return JSON.stringify({ type: "excalidraw", elements, appState: {} })
@@ -84,4 +89,10 @@ describe("matchDrawing", () => {
       match: "name",
     })
   })
+})
+
+test("a stored scene without elements is blank, and broken JSON is refused", () => {
+  for (const data of ["null", "[]", "42", "{}"])
+    expect(parseScene(data)?.elements).toEqual([])
+  for (const data of ["", "{"]) expect(parseScene(data)).toBeNull()
 })

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { anchorForTool, describeAnchor } from "./comments"
+import { anchorForTool, anchorReader } from "./comments"
 
 const box = {
   id: "box",
@@ -37,10 +37,10 @@ const onElement = (elementId: string) => ({
 })
 
 test("an element anchor reports the element's label, or that it is deleted", () => {
-  expect(describeAnchor(onElement("box"), elements)).toEqual({
+  expect(anchorReader(elements)(onElement("box"))).toEqual({
     element: { id: "box", label: 'rectangle "Login"' },
   })
-  expect(describeAnchor(onElement("gone"), elements)).toEqual({
+  expect(anchorReader(elements)(onElement("gone"))).toEqual({
     element: { id: "gone", deleted: true },
   })
 })

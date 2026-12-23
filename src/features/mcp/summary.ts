@@ -101,19 +101,13 @@ const at = ({ x, y }: { x: number; y: number }) =>
 
 const idOf = ({ id }: Item) => `[id ${id}]`
 
-function capped(lines: string[]): string[] {
-  return lines.length > MAX_ITEMS
-    ? [...lines.slice(0, MAX_ITEMS), `… and ${lines.length - MAX_ITEMS} more`]
-    : lines
-}
-
 const area = ({ box }: Item) => box.width * box.height
 
-function smallest(items: Item[]): Item | undefined {
-  return items.reduce<Item | undefined>(
-    (best, item) => (!best || area(item) < area(best) ? item : best),
-    undefined,
-  )
+function smallest(items: Item[], fits: (item: Item) => boolean) {
+  let best: Item | undefined
+  for (const item of items)
+    if (fits(item) && (!best || area(item) < area(best))) best = item
+  return best
 }
 
 export function summarizeScene(
@@ -150,13 +144,12 @@ export function summarizeScene(
   // The smallest other shape fully around a box, if any.
   const enclosing = (self: Item) =>
     smallest(
-      shapes.filter(
-        (shape) =>
-          shape !== self &&
-          shape.type !== "image" &&
-          contains(shape.box, self.box) &&
-          !contains(self.box, shape.box),
-      ),
+      shapes,
+      (shape) =>
+        shape !== self &&
+        shape.type !== "image" &&
+        contains(shape.box, self.box) &&
+        !contains(self.box, shape.box),
     )
   const placement = (item: Item) => {
     const frame = byId.get(item.frameId)
@@ -165,7 +158,7 @@ export function summarizeScene(
     return outer ? `, inside ${refs.get(outer.id)}` : ""
   }
 
-  const shapeLines = shapes.map((shape) => {
+  const shapeLine = (shape: Item) => {
     const { x, y, width, height } = shape.box
     const kind = shape.type === "stickynote" ? "sticky note" : shape.type
     const details = [
@@ -187,24 +180,21 @@ export function summarizeScene(
       details.push(`, buttons ${links.join(", ")}`)
     }
     return details.join("") + placement(shape)
-  })
+  }
 
   // An end attached by binding, else read off what it lies on or near.
   const describeEnd = ({ boundId, at: point }: End) => {
     const bound = byId.get(boundId)
     if (bound && refs.has(bound.id)) return name(bound)
     if (bound?.type === "text") return `text ${quote(bound.text)}`
-    const near = smallest(
-      shapes.filter((shape) =>
-        contains(shape.box, { ...point, width: 0, height: 0 }, NEAR),
-      ),
-    )
+    const end = { ...point, width: 0, height: 0 }
+    const near = smallest(shapes, (shape) => contains(shape.box, end, NEAR))
     return near ? `${name(near)} (not attached)` : at(point)
   }
   const connectors = live.filter(
     (item) => item.type === "arrow" || item.type === "line",
   )
-  const connectorLines = connectors.map((connector) => {
+  const connectorLine = (connector: Item) => {
     const start = describeEnd(connector.start)
     const end = describeEnd(connector.end)
     const heads = [connector.start.arrowhead, connector.end.arrowhead]
@@ -223,26 +213,30 @@ export function summarizeScene(
         ? `, ${connector.strokeStyle}`
         : ""
     return `${line} ${idOf(connector)}${label ? `, labeled ${quote(label)}` : ""}${style}`
-  })
+  }
 
-  const textLines = freeTexts
-    .sort(readingOrder)
-    .map(
-      (text) =>
-        `${quote(text.text)} ${idOf(text)} at ${at(text.box)}${placement(text)}`,
-    )
+  const textLine = (text: Item) =>
+    `${quote(text.text)} ${idOf(text)} at ${at(text.box)}${placement(text)}`
 
   const freedraws = live.filter((item) => item.type === "freedraw").length
   const sections = [
     `${live.length} elements. Positions are canvas pixels (x right, y down); S1, S2, … name shapes in reading order; [id …] is the element's id.`,
   ]
-  const section = (title: string, lines: string[]) => {
-    if (lines.length > 0)
-      sections.push(`${title}:\n${capped(lines).join("\n")}`)
+  // A line looks through every shape, so only the listed items get one.
+  const section = (
+    title: string,
+    items: Item[],
+    lineOf: (item: Item) => string,
+  ) => {
+    if (items.length === 0) return
+    const lines = items.slice(0, MAX_ITEMS).map(lineOf)
+    if (items.length > MAX_ITEMS)
+      lines.push(`… and ${items.length - MAX_ITEMS} more`)
+    sections.push(`${title}:\n${lines.join("\n")}`)
   }
-  section("Shapes", shapeLines)
-  section("Connections", connectorLines)
-  section("Text", textLines)
+  section("Shapes", shapes, shapeLine)
+  section("Connections", connectors, connectorLine)
+  section("Text", freeTexts.sort(readingOrder), textLine)
   if (freedraws > 0)
     sections.push(
       `Also ${freedraws} freehand stroke${freedraws === 1 ? "" : "s"}.`,

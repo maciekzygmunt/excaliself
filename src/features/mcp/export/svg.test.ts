@@ -453,6 +453,25 @@ test("a cropped, rounded image is clipped over its visible part", async () => {
   expect(clip?.slice(1)).toEqual(mask?.slice(1))
 })
 
+test("crops of one image share its data", async () => {
+  const crop = { width: 1, height: 1, naturalWidth: 2, naturalHeight: 2 }
+  const photo = { type: "image", y: 0, width: 50, height: 50, fileId: "file1" }
+  const result = await renderSvg(
+    [
+      { ...photo, id: "a", x: 0, crop: { ...crop, x: 0, y: 0 } },
+      { ...photo, id: "b", x: 60, crop: { ...crop, x: 1, y: 1 } },
+      { ...photo, id: "whole", x: 120 },
+    ],
+    new Map([["file1", { mimeType: "image/png", dataURL: PNG }]]),
+    options,
+  )
+  expect(result?.svg.split(PNG)).toHaveLength(2)
+  for (const id of ["a", "b"])
+    expect(result?.svg).toContain(
+      `<svg id="crop-${id}"><use href="#image-file1" width="100" height="100">`,
+    )
+})
+
 test("an embed in a frame is clipped to the frame", async () => {
   const result = await renderSvg(
     [

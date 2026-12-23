@@ -220,10 +220,15 @@ export function buildScene(
     graph.embeds ?? [],
   )
 
-  const boundTo = (target: Target) =>
-    connectors.flatMap(({ id, from, to }) =>
-      from === target || to === target ? [{ id, type: "arrow" as const }] : [],
-    )
+  const bindings = new Map<Target, { id: string; type: "arrow" }[]>()
+  for (const { id, from, to } of connectors)
+    for (const target of new Set([from, to])) {
+      if (!target) continue
+      const bound = bindings.get(target) ?? []
+      bound.push({ id, type: "arrow" })
+      bindings.set(target, bound)
+    }
+  const boundTo = (target: Target) => bindings.get(target) ?? []
   // Outer clusters first, so each box sits behind what it holds.
   return withIndices([
     ...screens,

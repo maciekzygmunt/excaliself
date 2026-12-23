@@ -52,25 +52,26 @@ export async function loadImageFiles(
       {
         id: fileId,
         mimeType,
-        dataURL: bytesToDataUrl(mimeType, Buffer.from(bytes)),
+        dataURL: bytesToDataUrl(mimeType, bytes),
         created: createdAt.getTime(),
       },
     ]),
   )
 }
 
+/** A drawing's stored JSON, parsed; null when it can't be read. */
+export type StoredObject = { appState?: unknown } | null
+
 /** The appState saved with the scene; empty when there is none. */
-export function storedAppState(data: string | null): Record<string, unknown> {
-  try {
-    const appState = JSON.parse(data ?? "")?.appState
-    return typeof appState === "object" && appState !== null ? appState : {}
-  } catch {
-    return {}
-  }
+export function storedAppState(stored: StoredObject): Record<string, unknown> {
+  const appState = stored?.appState
+  return typeof appState === "object" && appState !== null
+    ? (appState as Record<string, unknown>)
+    : {}
 }
 
 /** The canvas color saved with the scene; white when there is none. */
-export function sceneBackgroundColor(data: string | null) {
-  const color = storedAppState(data).viewBackgroundColor
+export function sceneBackgroundColor(stored: StoredObject) {
+  const color = storedAppState(stored).viewBackgroundColor
   return typeof color === "string" && color ? color : "#ffffff"
 }

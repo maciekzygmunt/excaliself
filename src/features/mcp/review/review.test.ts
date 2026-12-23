@@ -1,8 +1,16 @@
 // @vitest-environment node
+import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
-import { expect, test } from "vitest"
+import { beforeAll, expect, test } from "vitest"
 import { embedFields } from "@/features/embeds/model"
 import { type Review, reviewScene } from "./review"
+
+// Previews are drawn in a worker, so reading their pixels loads resvg here.
+const require = createRequire(import.meta.url)
+const { initWasm, Resvg } = require("@resvg/resvg-wasm")
+beforeAll(() =>
+  initWasm(readFile(require.resolve("@resvg/resvg-wasm/index_bg.wasm"))),
+)
 
 const base = {
   files: new Map(),
@@ -114,7 +122,6 @@ test("an empty imported stroke cannot spoil the preview or its deletion crop", a
 })
 
 function readPixels({ png, image }: Pick<Review, "png" | "image">) {
-  const { Resvg } = createRequire(import.meta.url)("@resvg/resvg-wasm")
   if (!image || !png) throw new Error("Missing screen preview")
   const { width, height } = image
   const renderer = new Resvg(

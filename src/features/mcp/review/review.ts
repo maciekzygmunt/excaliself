@@ -80,10 +80,13 @@ const str = (value: unknown) => (typeof value === "string" ? value : "")
 
 const union = (boxes: Box[]): Box | null => {
   if (!boxes.length) return null
-  const x1 = Math.min(...boxes.map((b) => b.x))
-  const y1 = Math.min(...boxes.map((b) => b.y))
-  const x2 = Math.max(...boxes.map((b) => b.x + b.width))
-  const y2 = Math.max(...boxes.map((b) => b.y + b.height))
+  let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const box of boxes) {
+    x1 = Math.min(x1, box.x)
+    y1 = Math.min(y1, box.y)
+    x2 = Math.max(x2, box.x + box.width)
+    y2 = Math.max(y2, box.y + box.height)
+  }
   return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }
 }
 
@@ -340,10 +343,14 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
     return box
   }
 
+  const boundTexts = new Map<unknown, Raw>()
+  for (const element of live) {
+    const container = str(element.containerId)
+    if (element.type === "text" && !boundTexts.has(container))
+      boundTexts.set(container, element)
+  }
   const labelOf = (element: Raw) => {
-    const text = live.find(
-      (other) => str(other.containerId) === element.id && other.type === "text",
-    )
+    const text = boundTexts.get(element.id)
     return (
       embedTitle(element) ??
       (str(element.originalText) || str(element.text) || null) ??

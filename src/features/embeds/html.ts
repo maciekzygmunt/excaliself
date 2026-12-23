@@ -79,7 +79,7 @@ export function uniqueNames() {
 
 // The editor and the MCP planner must agree on which controls survive
 // filtering. Parse as data in both places, without loading any resources.
-export function prepareHtml(source: string) {
+function cleanHtml(source: string) {
   const doc = parse(source)
   const root = doc.childNodes.find(
     (node): node is Tree.Element =>
@@ -157,11 +157,14 @@ export function prepareHtml(source: string) {
           styles.push(text(child))
   }
   if (body) clean(body, 0, false)
+  return { buttons, stableKeys, title, styles, body }
+}
+
+export function prepareHtml(source: string) {
+  const { styles, body, ...prepared } = cleanHtml(source)
   const css = styles.join("\n").replace(/<(?=\/style)/gi, "\\3c ")
   return {
-    buttons,
-    stableKeys,
-    title,
+    ...prepared,
     markup: `<style>${css}</style>${body ? serializeOuter(body) : ""}`,
   }
 }
@@ -195,7 +198,10 @@ export function embedTitle(
   fallback = "HTML embed",
 ) {
   const html = readHtml(element)
-  return html ? prepareHtml(html).title?.replace(/\s+/g, " ") || fallback : null
+  if (!html) return null
+  // Only these tags give a title, so most screens without one skip the parse.
+  if (!/<(h[1-3]|summary)/i.test(html)) return fallback
+  return cleanHtml(html).title?.replace(/\s+/g, " ") || fallback
 }
 
 export function survivingLinks(
