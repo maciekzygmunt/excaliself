@@ -10,7 +10,13 @@ type Props = {
 export function DrawingFull({ onRetry }: Props) {
   return (
     <AuthPage title={m.guest_full_title()} subtitle={m.guest_full_subtitle()}>
-      <Button type="button" className="w-full" onClick={onRetry}>
+      <Button
+        type="button"
+        variant="primary"
+        size="lg"
+        className="w-full"
+        onClick={onRetry}
+      >
         {m.guest_try_again()}
       </Button>
     </AuthPage>

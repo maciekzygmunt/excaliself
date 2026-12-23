@@ -138,11 +138,11 @@ test("a dead token gets the generic page — no drawing name, no sign-in gate", 
   expect(screen.queryByText(/Roadmap Q3/)).toBeNull()
 })
 
-test("the dead page is branded — mark, illustration panel, always light", async () => {
+test("the dead page is branded — wordmark, drawing panel, always light", async () => {
   window.localStorage.setItem("theme", "dark")
   document.documentElement.classList.add("dark")
   const { container } = await renderShare(DEAD)
-  expect(container.querySelector('svg[viewBox="0 0 22 25"]')).not.toBeNull()
+  expect(container.querySelector('svg[viewBox="0 0 150 24"]')).not.toBeNull()
   expect(container.querySelector("[data-auth-panel]")).not.toBeNull()
   expect(document.documentElement.classList.contains("dark")).toBe(false)
   window.localStorage.clear()

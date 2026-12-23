@@ -33,7 +33,7 @@ export function IllustratedEmptyState({
 }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-16 text-center">
-      {/* The auth panel's hand-drawn spark, floating free on the page — a
+      {/* The hand-drawn spark, floating free on the page — a
           containing tile at this size reads as a placeholder swatch, not an
           illustration. */}
       <div className={cn(CASCADE, "zoom-in-95 motion-reduce:zoom-in-100 mb-3")}>

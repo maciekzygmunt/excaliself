@@ -51,6 +51,7 @@ export function SsoButtons({
         {providers.map((provider) => (
           <Button
             key={provider.id}
+            size="lg"
             className="w-full"
             disabled={pending !== null}
             onClick={() => signIn(provider.id)}

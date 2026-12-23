@@ -48,6 +48,8 @@ function DeadInvitePage() {
       <Button
         render={<Link to="/login" />}
         nativeButton={false}
+        variant="primary"
+        size="lg"
         className="w-full"
       >
         {m.auth_go_to_sign_in()}
@@ -80,7 +82,7 @@ function JoinPage({
       subtitle={m.auth_invite_subtitle()}
     >
       {error && (
-        <p role="alert" className="mb-4 text-center text-sm text-destructive">
+        <p role="alert" className="mb-4 text-sm text-destructive">
           {error === "account_not_linked" ? notLinked() : m.auth_login_failed()}
         </p>
       )}
@@ -176,7 +178,13 @@ function RegisterForm({ token }: { token: string }) {
       </FieldGroup>
       <form.Subscribe selector={(s) => [s.canSubmit, s.isSubmitting] as const}>
         {([canSubmit, isSubmitting]) => (
-          <Button type="submit" className="w-full" disabled={!canSubmit}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            className="mt-2 w-full"
+            disabled={!canSubmit}
+          >
             {isSubmitting ? m.auth_invite_submitting() : m.auth_invite_submit()}
           </Button>
         )}

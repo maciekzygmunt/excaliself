@@ -47,6 +47,8 @@ function DeadResetPage() {
       <Button
         render={<Link to="/login" />}
         nativeButton={false}
+        variant="primary"
+        size="lg"
         className="w-full"
       >
         {m.auth_go_to_sign_in()}
@@ -131,7 +133,13 @@ function SetNewPasswordPage({ email }: { email: string }) {
           selector={(s) => [s.canSubmit, s.isSubmitting] as const}
         >
           {([canSubmit, isSubmitting]) => (
-            <Button type="submit" className="w-full" disabled={!canSubmit}>
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              className="mt-2 w-full"
+              disabled={!canSubmit}
+            >
               {isSubmitting ? m.auth_reset_submitting() : m.auth_reset_submit()}
             </Button>
           )}

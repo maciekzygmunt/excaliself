@@ -39,7 +39,7 @@ function SsoSetup({ providers }: { providers: SsoProvider[] }) {
       subtitle={m.auth_setup_sso_subtitle()}
     >
       {error && (
-        <p role="alert" className="mb-4 text-center text-sm text-destructive">
+        <p role="alert" className="mb-4 text-sm text-destructive">
           {m.auth_login_failed()}
         </p>
       )}
@@ -112,7 +112,13 @@ function PasswordSetup() {
           selector={(s) => [s.canSubmit, s.isSubmitting] as const}
         >
           {([canSubmit, isSubmitting]) => (
-            <Button type="submit" className="w-full" disabled={!canSubmit}>
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              className="mt-2 w-full"
+              disabled={!canSubmit}
+            >
               {isSubmitting ? m.auth_setup_submitting() : m.auth_setup_submit()}
             </Button>
           )}

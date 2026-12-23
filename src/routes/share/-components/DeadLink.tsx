@@ -10,7 +10,7 @@ export function DeadLink() {
       <Button
         render={<Link to="/" />}
         nativeButton={false}
-        variant="outline"
+        size="lg"
         className="w-full"
       >
         {m.guest_go_home()}

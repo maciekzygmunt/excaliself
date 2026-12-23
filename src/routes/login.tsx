@@ -54,7 +54,7 @@ function LoginPage() {
   return (
     <AuthPage title={m.auth_login_title()} subtitle={m.auth_login_subtitle()}>
       {error && (
-        <p role="alert" className="mb-4 text-center text-sm text-destructive">
+        <p role="alert" className="mb-4 text-sm text-destructive">
           {Object.hasOwn(errors, error)
             ? errors[error]()
             : m.auth_login_failed()}
@@ -69,9 +69,7 @@ function LoginPage() {
         }
       />
       {ssoOnly ? (
-        <div className="text-center text-xs text-muted-foreground">
-          {howToJoin}
-        </div>
+        <div className="text-xs text-muted-foreground">{howToJoin}</div>
       ) : (
         <SignInForm
           // A document load, so nothing cached for another account survives.
@@ -79,7 +77,7 @@ function LoginPage() {
             window.location.href = resolveRedirect(redirect)
           }}
         >
-          <div className="space-y-1 pt-2 text-center text-xs text-muted-foreground">
+          <div className="space-y-1 text-xs text-muted-foreground">
             {howToJoin}
             <p>{m.auth_login_forgot()}</p>
           </div>

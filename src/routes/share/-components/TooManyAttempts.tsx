@@ -13,7 +13,13 @@ export function TooManyAttempts({ onRetry }: Props) {
       title={m.guest_throttled_title()}
       subtitle={m.guest_throttled_subtitle()}
     >
-      <Button type="button" className="w-full" onClick={onRetry}>
+      <Button
+        type="button"
+        variant="primary"
+        size="lg"
+        className="w-full"
+        onClick={onRetry}
+      >
         {m.guest_try_again()}
       </Button>
     </AuthPage>

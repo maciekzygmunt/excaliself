@@ -18,15 +18,14 @@ function renderShell() {
   )
 }
 
-test("the identity mark renders above the title — the E tile is gone", () => {
+test("the wordmark renders above the title", () => {
   const { container } = renderShell()
-  expect(screen.queryByText("E")).toBeNull()
   const heading = screen.getByRole("heading", { name: "Welcome back" })
-  const mark = container.querySelector('svg[viewBox="0 0 22 25"]')
-  expect(mark).not.toBeNull()
+  const lockup = container.querySelector('svg[viewBox="0 0 150 24"]')
+  expect(lockup).not.toBeNull()
   expect(
     // biome-ignore lint/style/noNonNullAssertion: asserted non-null above
-    mark!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    lockup!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
 })
 
@@ -37,18 +36,10 @@ test("title, subtitle and the page's form content all render", () => {
   expect(screen.getByRole("button", { name: "Sign in" })).toBeDefined()
 })
 
-test("the illustration panel carries the tagline and hides at phone widths", () => {
-  renderShell()
-  const tagline = screen.getByText(
-    "Self-hosted Excalidraw, for you and your team.",
-  )
-  const panel = tagline.closest("[data-auth-panel]")
-  expect(panel).not.toBeNull()
-  // The app's single breakpoint: the panel exists only from md (768px) up.
-  // biome-ignore lint/style/noNonNullAssertion: asserted non-null above
-  const classes = panel!.className
-  expect(classes).toContain("hidden")
-  expect(classes).toContain("md:flex")
+test("the drawing is decorative: screen readers skip it", () => {
+  const { container } = renderShell()
+  const drawing = container.querySelector("[data-auth-panel] img")
+  expect(drawing?.getAttribute("alt")).toBe("")
 })
 
 test("always light — the OS preference is never consulted", () => {
@@ -68,9 +59,4 @@ test("always light — the device's stored dark choice is ignored too", () => {
   document.documentElement.classList.add("dark")
   renderShell()
   expect(document.documentElement.classList.contains("dark")).toBe(false)
-})
-
-test("no wordmark lockup renders on auth pages — mark only", () => {
-  const { container } = renderShell()
-  expect(container.querySelector('svg[viewBox="0 0 150 24"]')).toBeNull()
 })
