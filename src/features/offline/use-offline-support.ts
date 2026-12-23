@@ -39,7 +39,8 @@ export function useOfflineSupport(owner: string) {
     }),
   )
 
-  const { data: drawings } = useQuery(drawingsQueryOptions())
+  const { data: drawings, dataUpdatedAt } = useQuery(drawingsQueryOptions())
+  // biome-ignore lint/correctness/useExhaustiveDependencies(dataUpdatedAt): each refetch retries, also when the list came back the same
   useEffect(() => {
     if (!supported || !drawings) return
     const names = new Map(
@@ -50,7 +51,7 @@ export function useOfflineSupport(owner: string) {
         Promise.all(
           kept.flatMap(({ id, name }) => {
             const listed = names.get(id)
-            // An open editor keeps its copy; a later list change retries.
+            // An open editor keeps its copy; the next refetch retries.
             if (listed === undefined)
               return [forgetUnheldDeviceDrawing(owner, id)]
             return listed === name
@@ -60,5 +61,5 @@ export function useOfflineSupport(owner: string) {
         ),
       )
       .catch(() => {})
-  }, [supported, owner, drawings])
+  }, [supported, owner, drawings, dataUpdatedAt])
 }

@@ -15,7 +15,7 @@ export const liveDrawingsQueryOptions = () =>
 
 const NOBODY: ReadonlyMap<string, LiveDrawing> = new Map()
 
-// One function, so every subscriber shares one Map per result.
+// Defined once, so it runs again only for a new result.
 const byDrawingId = (live: LiveSnapshot): ReadonlyMap<string, LiveDrawing> =>
   new Map(live.drawings.map((entry) => [entry.drawingId, entry]))
 
