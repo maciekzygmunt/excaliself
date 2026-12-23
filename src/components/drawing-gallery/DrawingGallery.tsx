@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
   Copy,
@@ -512,13 +513,29 @@ export function Preview({
 }) {
   const src = drawingPreviewUrl(drawing)
   const [ready, setReady] = useState(false)
-  // By URL, so an edited drawing gets a new try.
-  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  // By URL, so an edited drawing starts over.
+  const [failed, setFailed] = useState({ src, times: 0 })
+  const failures = failed.src === src ? failed.times : 0
+  const fail = () => setFailed({ src, times: failures + 1 })
+  // An image doesn't tell a lost connection from a drawing with nothing to
+  // show, so the first failure asks again. The query retries, also on
+  // reconnect; once it has the image, the card gets a second try.
+  const { data: available } = useQuery({
+    queryKey: ["drawing-preview", src],
+    queryFn: async () => {
+      const response = await fetch(src)
+      if (response.status >= 500) throw new Error("Preview failed to load")
+      return response.status === 200
+    },
+    enabled: failures === 1,
+    // Long enough for a server restart.
+    retry: 5,
+  })
   // A server-rendered image can settle before React listens for its events.
   const settle = useCallback((img: HTMLImageElement | null) => {
     if (!img?.complete) return
     if (img.naturalWidth > 0) setReady(true)
-    else setFailedSrc(img.getAttribute("src"))
+    else setFailed({ src: img.getAttribute("src") ?? "", times: 1 })
   }, [])
 
   return (
@@ -526,7 +543,7 @@ export function Preview({
     // card's stretched link, so it would otherwise paint above the link and
     // swallow clicks on the whole preview area.
     <div className="pointer-events-none relative h-full w-full">
-      {failedSrc === src ? (
+      {failures > 1 || (failures === 1 && !available) ? (
         <div
           role="img"
           aria-label={m.gallery_no_preview()}
@@ -543,7 +560,7 @@ export function Preview({
           decoding="async"
           draggable={false}
           onLoad={() => setReady(true)}
-          onError={() => setFailedSrc(src)}
+          onError={fail}
           // Reduced-motion keeps the fade: opacity-only is already the gentle form.
           //
           // In dark chrome, element colors assume a light canvas (default stroke

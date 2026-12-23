@@ -626,3 +626,30 @@ test("an open gallery keeps its edit times current", () => {
   act(() => vi.advanceTimersByTime(5 * 60_000))
   expect(screen.getByText("5m ago")).toBeTruthy()
 })
+
+test("a preview lost to a bad connection comes back; an empty drawing isn't asked for again", async () => {
+  const fetchPreview = vi.fn(async (url: string) => ({
+    status: url.includes("/lost/") ? 200 : 204,
+  }))
+  vi.stubGlobal("fetch", fetchPreview)
+  render(
+    <DrawingGallery
+      {...defaultProps}
+      drawings={[
+        makeDrawing({ id: "lost", name: "Lost" }),
+        makeDrawing({ id: "empty", name: "Empty" }),
+      ]}
+    />,
+  )
+  fireEvent.error(screen.getByAltText("Preview of Lost"))
+  fireEvent.error(screen.getByAltText("Preview of Empty"))
+  expect(screen.queryByAltText("Preview of Lost")).toBeNull()
+
+  const retried = await screen.findByAltText("Preview of Lost")
+  expect(screen.queryByAltText("Preview of Empty")).toBeNull()
+
+  // Fetched, but unreadable: the placeholder stays.
+  fireEvent.error(retried)
+  expect(screen.queryByAltText("Preview of Lost")).toBeNull()
+  expect(fetchPreview).toHaveBeenCalledTimes(2)
+})

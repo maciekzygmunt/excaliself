@@ -7,6 +7,7 @@ import type { Db } from "@/db"
 import { drawings } from "@/db/schema"
 import { renderSvg } from "@/features/mcp/export/svg"
 import { visibleTo } from "@/features/spaces/access"
+import { previewScene } from "./preview-scene"
 import { parseSceneElements } from "./search"
 
 const compress = promisify(gzip)
@@ -20,11 +21,12 @@ const INVALID_XML_CHARS =
   /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g
 
 /**
- * The stored scene as an SVG, or null when there is nothing to draw. Embedded
- * images are left out, so a card never pulls megabytes.
+ * The stored scene as an SVG, or null when there is nothing to draw or it
+ * would take too long. Embedded images are left out, so a card never pulls
+ * megabytes.
  */
 export async function renderPreview(data: string): Promise<string | null> {
-  const elements = parseSceneElements(data)
+  const elements = previewScene(parseSceneElements(data) ?? [])
   if (!elements) return null
   const rendered = await renderSvg(elements, new Map(), {
     darkMode: false,
@@ -59,7 +61,8 @@ export async function previewResponse(
         new URL(request.url).searchParams.get("v") === version
           ? "private, max-age=31536000, immutable"
           : "private, no-cache",
-      etag: `"${version}"`,
+      // Weak: the same for the gzipped and the plain body.
+      etag: `W/"${version}"`,
       vary: "Cookie, Accept-Encoding",
     }
   }
@@ -72,7 +75,7 @@ export async function previewResponse(
       .where(visible)
     if (!drawing) return noPreview(404)
     const headers = headersFor(drawing.updatedAt)
-    if (known.includes(headers.etag))
+    if (known.includes(headers.etag.slice(2)))
       return new Response(null, { status: 304, headers })
   }
 
@@ -89,7 +92,9 @@ export async function previewResponse(
   if (!svg) return noPreview(204)
 
   // Sketchy paths are long and shrink to about a third.
-  const gzipped = /\bgzip\b/.test(request.headers.get("accept-encoding") ?? "")
+  const gzipped = /\bgzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/.test(
+    request.headers.get("accept-encoding") ?? "",
+  )
   return new Response(gzipped ? new Uint8Array(await compress(svg)) : svg, {
     headers: {
       ...headersFor(drawing.updatedAt),

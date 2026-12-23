@@ -4,7 +4,7 @@ import { beforeAll, expect, test } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
-import { drawings, users } from "@/db/schema"
+import { drawings, spaceMembers, spaces, users } from "@/db/schema"
 import { previewResponse, renderPreview } from "./preview"
 
 const editedAt = new Date("2026-03-01T10:00:00.123Z")
@@ -70,7 +70,7 @@ test("a known preview is not sent again, until an edit", async () => {
 })
 
 test("nothing to draw, or nothing to see, is not cached", async () => {
-  const etag = `"${editedAt.getTime()}"`
+  const etag = (await get("plan")).headers.get("etag") ?? ""
   for (const [status, response] of [
     [204, await get("blank")],
     [204, await get("broken")],
@@ -82,6 +82,42 @@ test("nothing to draw, or nothing to see, is not cached", async () => {
     expect(response.status).toBe(status)
     expect(response.headers.get("cache-control")).toBe("no-store")
   }
+})
+
+test("a shared drawing's preview follows access, also for a known ETag", async () => {
+  const space = "lessons"
+  const viewer = "b"
+  await db.insert(users).values({ id: "e", email: "e@example.com", name: "E" })
+  await db.insert(spaces).values({ id: space, name: "Lessons" })
+  await db.insert(spaceMembers).values([
+    { spaceId: space, userId: viewer, permission: "view" },
+    { spaceId: space, userId: "e", permission: "edit" },
+  ])
+  await db.insert(drawings).values({
+    id: "lesson",
+    name: "lesson",
+    data: JSON.stringify({ elements: [box] }),
+    createdBy: demoAdmin.id,
+    space,
+    updatedAt: editedAt,
+  })
+  const etag = `W/"${editedAt.getTime()}"`
+  const statuses = async (userId: string) => [
+    (await get("lesson", { userId })).status,
+    (await get("lesson", { userId, etag })).status,
+  ]
+  expect(await statuses(viewer)).toEqual([200, 304])
+
+  // A space's trash is only for members who can edit there.
+  await db
+    .update(drawings)
+    .set({ deletedAt: editedAt })
+    .where(eq(drawings.id, "lesson"))
+  expect(await statuses("e")).toEqual([200, 304])
+  expect(await statuses(viewer)).toEqual([404, 404])
+
+  await db.delete(spaceMembers).where(eq(spaceMembers.userId, "e"))
+  expect(await statuses("e")).toEqual([404, 404])
 })
 
 test("control characters in a text leave the image readable", async () => {
