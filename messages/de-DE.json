@@ -910,6 +910,8 @@
   "app_go_home": "Zur Startseite",
   "auth_email_label": "E-Mail",
   "auth_password_label": "Passwort",
+  "auth_show_password": "Passwort anzeigen",
+  "auth_hide_password": "Passwort ausblenden",
   "auth_new_password_label": "Neues Passwort",
   "auth_confirm_password_label": "Passwort bestätigen",
   "auth_email_invalid": "Gib eine gültige E-Mail-Adresse ein",

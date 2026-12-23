@@ -943,6 +943,8 @@
   "app_go_home": "Ir a Inicio",
   "auth_email_label": "Correo electrónico",
   "auth_password_label": "Contraseña",
+  "auth_show_password": "Mostrar contraseña",
+  "auth_hide_password": "Ocultar contraseña",
   "auth_new_password_label": "Nueva contraseña",
   "auth_confirm_password_label": "Confirma la contraseña",
   "auth_email_invalid": "Introduce un correo electrónico válido",

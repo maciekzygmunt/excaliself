@@ -877,6 +877,8 @@
   "app_go_home": "前往主页",
   "auth_email_label": "邮箱",
   "auth_password_label": "密码",
+  "auth_show_password": "显示密码",
+  "auth_hide_password": "隐藏密码",
   "auth_new_password_label": "新密码",
   "auth_confirm_password_label": "确认密码",
   "auth_email_invalid": "请输入有效的邮箱地址",

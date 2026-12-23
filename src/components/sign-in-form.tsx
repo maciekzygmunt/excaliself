@@ -59,7 +59,7 @@ export function SignInForm({ onSignedIn, children }: Props) {
               field={field}
               label={m.auth_password_label()}
               type="password"
-              placeholder="••••••••••"
+              revealable
               autoComplete="current-password"
               required
             />

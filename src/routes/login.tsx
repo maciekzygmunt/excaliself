@@ -77,7 +77,7 @@ function LoginPage() {
             window.location.href = resolveRedirect(redirect)
           }}
         >
-          <div className="space-y-1 text-xs text-muted-foreground">
+          <div className="space-y-1 pt-1 text-xs text-muted-foreground">
             {howToJoin}
             <p>{m.auth_login_forgot()}</p>
           </div>

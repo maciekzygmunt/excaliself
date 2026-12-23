@@ -341,8 +341,8 @@ code {
   }
 }
 
-/* Wells are made for white panels. On the grey logged-out pages the same
-   fields read as disabled, so there they are white with a 3:1 edge. */
+/* Keep the auth fields distinct from the grey page without changing
+   the inset fields on white panels inside the app. */
 .auth-form {
   [data-slot="field-group"] {
     gap: 1.25rem;
@@ -351,20 +351,40 @@ code {
     gap: 0.5rem;
   }
   [data-slot="field-label"] {
-    color: var(--foreground);
+    color: var(--sidebar-foreground);
+    line-height: 1.25rem;
   }
   [data-slot="input"] {
     height: 2.5rem;
-    background: var(--panel);
-    box-shadow: none;
+    background: color-mix(in srgb, var(--panel) 70%, var(--background));
+    border-color: var(--input);
+    box-shadow:
+      inset 0 1px 2px #18181b08,
+      0 1px #ffffff8c;
+    transition: none;
     &::placeholder {
-      color: var(--muted-foreground);
+      color: #767680;
     }
-    &:not(:focus-visible, [aria-invalid="true"]) {
-      border-color: #85858d;
+    &:hover {
+      border-color: var(--keycap-border-hover);
     }
-    &:focus-visible {
+    &:focus {
+      background: var(--panel);
+      border-color: var(--iris);
       box-shadow: 0 0 0 3px var(--iris-ring);
+    }
+    &[aria-invalid="true"] {
+      border-color: var(--destructive);
+    }
+  }
+  button[type="submit"] {
+    transition: scale 130ms ease-out;
+    &:active {
+      scale: 0.985;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+      scale: 1;
     }
   }
 }

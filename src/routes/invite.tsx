@@ -156,7 +156,7 @@ function RegisterForm({ token }: { token: string }) {
               field={field}
               label={m.auth_password_label()}
               type="password"
-              placeholder="••••••••••"
+              revealable
               autoComplete="new-password"
               required
             />
@@ -169,7 +169,7 @@ function RegisterForm({ token }: { token: string }) {
               field={field}
               label={m.auth_confirm_password_label()}
               type="password"
-              placeholder="••••••••••"
+              revealable
               autoComplete="new-password"
               required
             />

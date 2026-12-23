@@ -101,7 +101,7 @@ function PasswordSetup() {
                 field={field}
                 label={m.auth_password_label()}
                 type="password"
-                placeholder="••••••••••"
+                revealable
                 autoComplete="new-password"
                 required
               />

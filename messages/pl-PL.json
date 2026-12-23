@@ -976,6 +976,8 @@
   "app_go_home": "Przejdź do strony głównej",
   "auth_email_label": "E-mail",
   "auth_password_label": "Hasło",
+  "auth_show_password": "Pokaż hasło",
+  "auth_hide_password": "Ukryj hasło",
   "auth_new_password_label": "Nowe hasło",
   "auth_confirm_password_label": "Powtórz hasło",
   "auth_email_invalid": "Podaj prawidłowy adres e-mail",

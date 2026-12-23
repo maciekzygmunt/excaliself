@@ -19,13 +19,11 @@ function renderShell() {
 }
 
 test("the wordmark renders above the title", () => {
-  const { container } = renderShell()
+  renderShell()
   const heading = screen.getByRole("heading", { name: "Welcome back" })
-  const lockup = container.querySelector('svg[viewBox="0 0 150 24"]')
-  expect(lockup).not.toBeNull()
+  const brand = screen.getByText("Excaliself")
   expect(
-    // biome-ignore lint/style/noNonNullAssertion: asserted non-null above
-    lockup!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    brand.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
 })
 

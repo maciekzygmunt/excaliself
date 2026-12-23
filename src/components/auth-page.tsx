@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 import drafts from "@/assets/auth/drafts.svg"
 import draftsPhone from "@/assets/auth/drafts-phone.svg"
 import draftsTall from "@/assets/auth/drafts-tall.svg"
-import { Lockup } from "@/components/identity"
+import { Mark } from "@/components/identity"
 import { useApplyTheme } from "@/hooks/use-theme"
 
 type Props = {
@@ -22,13 +22,16 @@ export function AuthPage({ title, subtitle, children }: Props) {
   useApplyTheme("light")
   return (
     <div className="relative flex min-h-dvh bg-background pt-60 md:pt-0">
-      <div className="z-10 flex w-full flex-col items-center rounded-t-3xl bg-background px-4 pt-8 pb-10 shadow-[0_0_0_1px_var(--border),0_16px_48px_rgba(0,0,0,0.08)] md:relative md:w-1/2 md:justify-center md:rounded-none md:px-10 md:py-24 md:shadow-none">
-        <Lockup className="mb-9 h-6 w-auto self-start text-iris md:absolute md:top-10 md:left-10 md:mb-0" />
-        <div className="auth-form w-full max-w-sm">
-          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] text-foreground">
+      <div className="z-10 flex w-full flex-col items-center rounded-t-3xl bg-background px-5 pt-8 pb-10 shadow-[0_0_0_1px_var(--border),0_16px_48px_#0001] md:relative md:w-1/2 md:justify-center md:rounded-none md:px-[clamp(24px,4vw,56px)] md:py-22 md:shadow-none">
+        <div className="mb-8 flex w-full max-w-90 items-center gap-[9px] text-[19px] font-semibold leading-6 tracking-[-0.04em] text-foreground md:absolute md:top-9 md:left-9 md:mb-0 md:w-auto">
+          <Mark className="h-6 w-auto text-iris" />
+          Excaliself
+        </div>
+        <div className="auth-form w-full max-w-90">
+          <h1 className="text-2xl font-semibold leading-[30px] tracking-[-0.03em] text-foreground">
             {title}
           </h1>
-          <p className="mt-1.5 mb-8 text-sm text-pretty wrap-anywhere text-muted-foreground">
+          <p className="mt-[5px] mb-8 text-sm text-pretty wrap-anywhere text-muted-foreground">
             {subtitle}
           </p>
           {children}

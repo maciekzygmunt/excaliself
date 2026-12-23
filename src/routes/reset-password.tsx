@@ -109,7 +109,7 @@ function SetNewPasswordPage({ email }: { email: string }) {
                 field={field}
                 label={m.auth_new_password_label()}
                 type="password"
-                placeholder="••••••••••"
+                revealable
                 autoComplete="new-password"
                 required
               />
@@ -122,7 +122,7 @@ function SetNewPasswordPage({ email }: { email: string }) {
                 field={field}
                 label={m.auth_confirm_password_label()}
                 type="password"
-                placeholder="••••••••••"
+                revealable
                 autoComplete="new-password"
                 required
               />
