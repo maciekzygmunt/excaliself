@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm"
 import { db } from "@/db"
 
 // Shorter than the Dockerfile's 5 s healthcheck timeout, so a stuck database
-// still gets an answer.
+// still gets an answer. Startup is not covered: importing db waits for the
+// migrations.
 const DB_TIMEOUT_MS = 3_000
 
 const answer = (status: string, code = 200) =>

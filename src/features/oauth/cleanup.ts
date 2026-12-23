@@ -2,7 +2,7 @@
 // server boot, next to the trash purge.
 
 import { setInterval } from "node:timers"
-import { and, eq, isNull, lt, notExists } from "drizzle-orm"
+import { and, eq, inArray, isNull, lt, notExists } from "drizzle-orm"
 import type { Db } from "@/db"
 import { oauthClients, oauthGrants } from "@/db/schema"
 
@@ -21,22 +21,37 @@ export async function deleteUnusedOAuthRows(db: Db, now = new Date()) {
         lt(oauthGrants.codeExpiresAt, now),
       ),
     )
-  await db
-    .delete(oauthClients)
-    .where(
-      and(
-        lt(
-          oauthClients.createdAt,
-          new Date(now.getTime() - UNUSED_CLIENT_TTL_MS),
-        ),
-        notExists(
-          db
-            .select({ id: oauthGrants.id })
-            .from(oauthGrants)
-            .where(eq(oauthGrants.clientId, oauthClients.id)),
-        ),
+  await db.transaction(async (tx) => {
+    const unused = and(
+      lt(
+        oauthClients.createdAt,
+        new Date(now.getTime() - UNUSED_CLIENT_TTL_MS),
+      ),
+      notExists(
+        tx
+          .select({ id: oauthGrants.id })
+          .from(oauthGrants)
+          .where(eq(oauthGrants.clientId, oauthClients.id)),
       ),
     )
+    // The lock waits for a grant being inserted right now, and the delete then
+    // checks again, so it never takes a client a member just approved.
+    const locked = await tx
+      .select({ id: oauthClients.id })
+      .from(oauthClients)
+      .where(unused)
+      .for("update")
+    if (locked.length === 0) return
+    await tx.delete(oauthClients).where(
+      and(
+        inArray(
+          oauthClients.id,
+          locked.map((client) => client.id),
+        ),
+        unused,
+      ),
+    )
+  })
 }
 
 /** Runs the cleanup now and then hourly. A failed pass is logged. */

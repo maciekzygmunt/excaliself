@@ -1,4 +1,3 @@
-DROP INDEX "comment_threads_drawing";--> statement-breakpoint
 CREATE INDEX "access_tokens_user" ON "access_tokens" USING btree ("userId");--> statement-breakpoint
 CREATE INDEX "accounts_user" ON "accounts" USING btree ("userId","providerId");--> statement-breakpoint
 CREATE INDEX "comment_threads_open" ON "comment_threads" USING btree ("drawingId") WHERE "comment_threads"."resolvedAt" is null;--> statement-breakpoint
@@ -20,4 +19,5 @@ CREATE INDEX "oauth_grants_untraded_expiry" ON "oauth_grants" USING btree ("code
 CREATE INDEX "sessions_user" ON "sessions" USING btree ("userId");--> statement-breakpoint
 CREATE INDEX "share_redirects_drawing" ON "share_redirects" USING btree ("drawingId");--> statement-breakpoint
 CREATE INDEX "stars_drawing" ON "stars" USING btree ("drawingId");--> statement-breakpoint
+DROP INDEX "comment_threads_drawing";--> statement-breakpoint
 CREATE INDEX "comment_threads_drawing" ON "comment_threads" USING btree ("drawingId","createdAt");
