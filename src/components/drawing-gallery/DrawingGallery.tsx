@@ -11,7 +11,15 @@ import {
   UserRound,
   Users,
 } from "lucide-react"
-import { lazy, memo, Suspense, useCallback, useMemo, useState } from "react"
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { LiveAvatarStack } from "@/components/live-badge"
 import { RenameDialog } from "@/components/rename-dialog"
 import {
@@ -315,10 +323,7 @@ const DrawingCard = memo(function DrawingCard({
                 </span>
               </>
             )}
-            {/* Server and client can straddle a minute boundary */}
-            <span suppressHydrationWarning className="shrink-0">
-              {formatAgo(drawing.updatedAt)}
-            </span>
+            <TimeAgo at={drawing.updatedAt} />
           </span>
         </div>
         <CardActions
@@ -341,6 +346,22 @@ const DrawingCard = memo(function DrawingCard({
     </div>
   )
 })
+
+function subscribeHalfMinute(onChange: () => void) {
+  const timer = setInterval(onChange, 30_000)
+  return () => clearInterval(timer)
+}
+
+/** "5m ago", kept current by its own timer: an unchanged card never re-renders. */
+function TimeAgo({ at }: { at: Date }) {
+  const label = () => formatAgo(at)
+  return (
+    // Server and client can straddle a minute boundary
+    <span suppressHydrationWarning className="shrink-0">
+      {useSyncExternalStore(subscribeHalfMinute, label, label)}
+    </span>
+  )
+}
 
 /**
  * Who made a Team drawing, as a byline face in the footer. The Live stack

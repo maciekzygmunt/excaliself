@@ -600,15 +600,29 @@ test("the loaded grid fades in instead of swapping in a single frame", () => {
 })
 
 test("selecting another card re-renders only that card", () => {
-  const drawings = ["d1", "d2", "d3"].map((id) => makeDrawing({ id }))
+  const drawings = [1, 2, 3].map((day) =>
+    makeDrawing({ id: `d${day}`, updatedAt: new Date(2026, 0, day) }),
+  )
   render(<DrawingGallery {...defaultProps} drawings={drawings} selectable />)
   fireEvent.click(screen.getByRole("checkbox", { name: /Drawing d1/ }))
 
-  // Every card formats its edit time once per render.
-  const renders = vi.mocked(formatAgo)
-  renders.mockClear()
+  // Every card formats its edit time when it renders.
+  const formatted = vi.mocked(formatAgo)
+  formatted.mockClear()
   fireEvent.click(screen.getByRole("checkbox", { name: /Drawing d2/ }))
 
   expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(2)
-  expect(renders).toHaveBeenCalledTimes(1)
+  expect(new Set(formatted.mock.calls.map(([at]) => at))).toEqual(
+    new Set([drawings[1].updatedAt]),
+  )
+})
+
+test("an open gallery keeps its edit times current", () => {
+  vi.useFakeTimers()
+  const drawing = makeDrawing({ id: "d1", updatedAt: new Date() })
+  render(<DrawingGallery {...defaultProps} drawings={[drawing]} />)
+  expect(screen.getByText("just now")).toBeTruthy()
+
+  act(() => vi.advanceTimersByTime(5 * 60_000))
+  expect(screen.getByText("5m ago")).toBeTruthy()
 })
