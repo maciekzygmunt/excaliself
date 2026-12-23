@@ -18,7 +18,7 @@ import { loadRoomScene, saveRoomScene } from "./scene-store"
 export const rooms: RoomRegistry = processSingleton("collab-rooms", () => {
   const registry = createRoomRegistry(
     (roomId) => loadRoomScene(db, roomId),
-    (roomId, elements) => saveRoomScene(db, roomId, elements),
+    (roomId, elements, state) => saveRoomScene(db, roomId, elements, state),
   )
   registerShutdownFlush(() => closeAllRooms(registry))
   // Unref'd, so it never holds the process open.

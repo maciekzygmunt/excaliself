@@ -13,6 +13,7 @@ import {
   getScenePayloadSignature,
   type ScenePayload,
   selectOversizedImages,
+  useDrawingScene,
   useKnownStoredIds,
   useReloadSceneAfterRoom,
   useSaveScenePayload,
@@ -42,6 +43,8 @@ const PAYLOAD: ScenePayload = {
   files: [],
   fileIds: [],
   keepFileIds: [],
+  searchText: "",
+  dataHash: 0,
 }
 
 const DRAWING = {
@@ -128,6 +131,49 @@ test("a refused save leaves the cache alone and refetches the share and drawing"
   ).toBe(DRAWING.data)
 })
 
+test("a save mirrored into the cache does not re-render the open canvas", async () => {
+  vi.mocked(saveDrawingScene).mockResolvedValue({
+    status: "saved",
+    missingFileIds: [],
+    overCapFileIds: [],
+    evictedFiles: [],
+    updatedAt: savedAt,
+  })
+  const { queryClient, saveRef } = renderSaver({
+    ...DRAWING,
+    storedFileIds: ["img"],
+  })
+  let renders = 0
+  const { result } = renderHook(
+    () => {
+      renders++
+      return useDrawingScene("d1")
+    },
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      ),
+    },
+  )
+  const opened = result.current
+  const onOpen = renders
+  const save = (payload: Partial<ScenePayload>) =>
+    act(async () => {
+      await saveRef.current?.({ ...PAYLOAD, ...payload })
+      // The cache tells its observers in a later task.
+      await new Promise((resolve) => setTimeout(resolve))
+    })
+
+  await save({ ...withImages("img"), data: '{"elements":["new"]}' })
+  expect(renders).toBe(onOpen)
+
+  await save(withImages("img", "two"))
+  expect(result.current.drawing?.storedFileIds).toEqual(["img", "two"])
+  expect(result.current.initialData).toBe(opened.initialData)
+})
+
 const file = (fileId: string) => ({
   fileId,
   mimeType: "image/png",
@@ -199,7 +245,7 @@ function renderReload() {
   const api = { updateScene: vi.fn() }
   const hook = renderHook(
     ({ isSharedSpace }) =>
-      useReloadSceneAfterRoom("d1", isSharedSpace, api as never),
+      useReloadSceneAfterRoom("d1", isSharedSpace, api as never, () => {}),
     {
       initialProps: { isSharedSpace: true },
       wrapper: ({ children }: { children: ReactNode }) => (

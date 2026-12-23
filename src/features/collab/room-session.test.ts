@@ -32,14 +32,18 @@ import {
   rejoinLinkVisitors,
   rejoinUser,
   roomElements,
-  type SceneLoader,
   type SceneSaver,
+  sceneOf,
   sweepSilentParticipants,
   terminateRoom,
   trashRoom,
 } from "./room-session"
+import type { StoredScene } from "./scene-store"
 
 const ROOM = "drawing-1"
+
+/** What a save keeps between writes is `scene-store`'s; see its own tests. */
+type TestLoader = (roomId: string) => Promise<Omit<StoredScene, "saveState">>
 
 /** Stands in for a crossws Peer: records what it was sent and what it fanned out. */
 function fakePeer(id: string) {
@@ -60,11 +64,11 @@ function fakePeer(id: string) {
     published,
     topics,
     closes,
-    send: (data) => {
-      sent.push(data)
+    send: (frame) => {
+      sent.push(JSON.parse(frame))
     },
-    publish: (topic, data) => {
-      published.push({ topic, data })
+    publish: (topic, frame) => {
+      published.push({ topic, data: JSON.parse(frame) })
     },
     subscribe: (topic) => {
       topics.push(topic)
@@ -81,11 +85,28 @@ function fakePeer(id: string) {
  * about persistence. The flush tests below build their own with a recording
  * saver.
  */
-const registryFrom = (load: SceneLoader, save: SceneSaver = async () => {}) =>
-  createRoomRegistry(load, save)
+const registryFrom = (
+  load: TestLoader,
+  save: SceneSaver = async () => {},
+  now?: () => number,
+) =>
+  createRoomRegistry(
+    async (roomId) => ({
+      ...(await load(roomId)),
+      saveState: { envelope: {}, fileIds: null, sweptAt: 0 },
+    }),
+    save,
+    now,
+  )
+
+/** The Room's scene, or undefined with no Room open. */
+const sceneIn = (registry: RoomRegistry) => {
+  const room = registry.rooms.get(ROOM)
+  return room && sceneOf(room)
+}
 
 /** A registry over an empty stored drawing — the presence tests' default. */
-const emptyRegistry = (load?: SceneLoader) =>
+const emptyRegistry = (load?: TestLoader) =>
   registryFrom(
     load ?? (async () => ({ elements: [], access: null, readable: true })),
   )
@@ -286,6 +307,17 @@ test("a seat that keeps up is left alone", async () => {
   await receiveFromPeer(registry, ROOM, ada, cursorFrame)
 
   expect(grace.closes).toEqual([])
+})
+
+test("a seat that stops reading its corrections is hung up on", async () => {
+  const registry = recordingRegistry([element("a", 5)])
+  const ada = fakePeer("peer-ada")
+  await joinRoom(registry, ROOM, ada, member("Ada"))
+  ada.bufferedAmount = MAX_SEAT_BUFFERED_BYTES * 2
+
+  await receiveFromPeer(registry, ROOM, ada, sceneUpdate([element("a", 1)]))
+
+  expect(ada.closes).toEqual([{ code: 1000, reason: "Rejoin" }])
 })
 
 test("a joiner still taking in a large scene is not hung up on", async () => {
@@ -672,7 +704,7 @@ test("an edit is relayed to the rest of the room and merged into the Room's copy
       },
     },
   ])
-  expect(registry.rooms.get(ROOM)?.elements).toEqual([element("rect", 1)])
+  expect(sceneIn(registry)).toEqual([element("rect", 1)])
 })
 
 test("a stale edit is refused, and its sender is handed the version that won", async () => {
@@ -696,17 +728,13 @@ test("a stale edit is refused, and its sender is handed the version that won", a
     sceneUpdate([element("rect", 2, { text: "loser" })]),
   )
 
-  // The room hears the winner, not the stale claim...
-  expect(elementsOf(grace.published.at(-1)?.data)).toEqual([
-    element("rect", 9, { text: "winner" }),
-  ])
-  // ...and so does the peer that sent it, which is how it converges.
+  // The room already has the winner, so it hears nothing...
+  expect(grace.published).toEqual([])
+  // ...but the peer that sent it is told, which is how it converges.
   expect(elementsOf(framesOf(grace, "SCENE_UPDATE").at(-1))).toEqual([
     element("rect", 9, { text: "winner" }),
   ])
-  expect(registry.rooms.get(ROOM)?.elements).toEqual([
-    element("rect", 9, { text: "winner" }),
-  ])
+  expect(sceneIn(registry)).toEqual([element("rect", 9, { text: "winner" })])
 })
 
 test("an accepted edit needs no correction back to its sender", async () => {
@@ -745,7 +773,7 @@ test("a new element past the room's element cap is refused, and nobody hears it"
     sceneUpdate([element("one-more", 1)]),
   )
 
-  expect(registry.rooms.get(ROOM)?.elements).toHaveLength(MAX_ROOM_ELEMENTS)
+  expect(sceneIn(registry)).toHaveLength(MAX_ROOM_ELEMENTS)
   expect(ada.published).toEqual([])
 })
 
@@ -764,7 +792,7 @@ test("a delta past the room's byte cap is refused", async () => {
     ]),
   )
 
-  expect(registry.rooms.get(ROOM)?.elements).toEqual([
+  expect(sceneIn(registry)).toEqual([
     element("big", 1, { text: "x".repeat(MAX_ROOM_SCENE_BYTES) }),
   ])
   expect(ada.published).toEqual([])
@@ -782,7 +810,7 @@ test("the byte cap counts UTF-8 bytes, not characters", async () => {
     sceneUpdate([element("cjk", 1, { text })]),
   )
 
-  expect(registry.rooms.get(ROOM)?.elements).toEqual([])
+  expect(sceneIn(registry)).toEqual([])
 })
 
 test("a full room still takes edits that don't grow it", async () => {
@@ -797,7 +825,7 @@ test("a full room still takes edits that don't grow it", async () => {
     sceneUpdate([element("big", 2, { text: "short", isDeleted: true })]),
   )
 
-  expect(registry.rooms.get(ROOM)?.elements).toEqual([
+  expect(sceneIn(registry)).toEqual([
     element("big", 2, { text: "short", isDeleted: true }),
   ])
 })
@@ -827,10 +855,7 @@ test("an edit that arrives before the scene has loaded still merges into it", as
   release()
   await Promise.all([joined, edited])
 
-  expect(registry.rooms.get(ROOM)?.elements.map((e) => e.id)).toEqual([
-    "stored",
-    "drawn",
-  ])
+  expect(sceneIn(registry)?.map((e) => e.id)).toEqual(["stored", "drawn"])
 })
 
 test("a Room whose drawing cannot be read hangs up, so clients retry a fresh read", async () => {
@@ -1035,7 +1060,7 @@ test("a PING is answered while the room is still reading its scene", async () =>
 /** A registry over an empty drawing whose clock the test drives by hand. */
 function clockedRegistry() {
   let clock = 1_000_000
-  const registry = createRoomRegistry(
+  const registry = registryFrom(
     async () => ({ elements: [], access: null, readable: true }),
     async () => {},
     () => clock,
@@ -1149,7 +1174,7 @@ test("the sweep leaves a room alone while everyone is still talking", async () =
 test("a sweep that empties the room writes the scene and takes the room with it", async () => {
   let clock = 1_000_000
   const writes: string[][] = []
-  const registry = createRoomRegistry(
+  const registry = registryFrom(
     async () => ({ elements: [], access: null, readable: true }),
     async (_, elements) => {
       writes.push(elements.map((el) => el.id))
@@ -1213,9 +1238,9 @@ function recordingRegistry(
       access: options.access ?? { space: "private", createdBy: "owner-1" },
       readable: options.readable ?? true,
     }),
-    async (roomId, elements) => {
+    async (roomId, elements, state) => {
       writes.push(elements)
-      await save?.(roomId, elements)
+      return save?.(roomId, elements, state)
     },
   )
   return Object.assign(registry, { writes })
@@ -1375,6 +1400,126 @@ test("a failed write is retried, and the empty room stays until it lands", async
   }
 })
 
+test("people joining an edited room don't put off its write", async () => {
+  vi.useFakeTimers()
+  try {
+    const registry = recordingRegistry()
+    const ada = fakePeer("peer-ada")
+    await joinRoom(registry, ROOM, ada, member("Ada"))
+    await receiveFromPeer(registry, ROOM, ada, sceneUpdate([element("a", 1)]))
+
+    for (const id of ["peer-1", "peer-2", "peer-3"]) {
+      await vi.advanceTimersByTimeAsync(ROOM_FLUSH_INTERVAL_MS / 3)
+      await joinRoom(registry, ROOM, fakePeer(id), guest)
+    }
+    expect(registry.writes.map(idsOf)).toEqual([["a"]])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+// The owner stopped sharing, and saved on their own before the retry.
+test("a room that could not save adopts what was stored meanwhile", async () => {
+  vi.useFakeTimers()
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    let attempts = 0
+    const registry = recordingRegistry([element("a", 1)], async () => {
+      if (attempts++ === 0) throw new Error("down")
+      return attempts === 2 ? [element("a", 5), element("solo", 1)] : undefined
+    })
+    const ada = fakePeer("peer-ada")
+    await joinRoom(registry, ROOM, ada, member("Ada"))
+    await receiveFromPeer(registry, ROOM, ada, sceneUpdate([element("a", 2)]))
+    await leaveRoom(registry, ROOM, ada)
+
+    const grace = fakePeer("peer-grace")
+    await joinRoom(registry, ROOM, grace, guest)
+    await vi.advanceTimersByTimeAsync(ROOM_FLUSH_INTERVAL_MS)
+    expect(elementsOf(framesOf(grace, "SCENE_UPDATE")[0])).toEqual([
+      element("a", 5),
+      element("solo", 1),
+    ])
+
+    await receiveFromPeer(registry, ROOM, grace, sceneUpdate([element("b", 1)]))
+    await leaveRoom(registry, ROOM, grace)
+    expect(registry.writes.at(-1)).toEqual([
+      element("a", 5),
+      element("b", 1),
+      element("solo", 1),
+    ])
+  } finally {
+    errors.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
+test("a failed write leaves no retry when a later one landed", async () => {
+  vi.useFakeTimers()
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    let fail = (_: Error) => {}
+    const registry = recordingRegistry([], () =>
+      registry.writes.length > 1
+        ? Promise.resolve(undefined)
+        : new Promise((_, reject) => {
+            fail = reject
+          }),
+    )
+    const ada = fakePeer("peer-ada")
+    await joinRoom(registry, ROOM, ada, member("Ada"))
+    await receiveFromPeer(registry, ROOM, ada, sceneUpdate([element("a", 1)]))
+    await vi.advanceTimersByTimeAsync(ROOM_FLUSH_INTERVAL_MS)
+    await receiveFromPeer(registry, ROOM, ada, sceneUpdate([element("a", 2)]))
+    const ended = terminateRoom(registry, ROOM)
+    await vi.advanceTimersByTimeAsync(0)
+    fail(new Error("down"))
+    await ended
+
+    // The owner saves on their own from here, so nothing may write after it.
+    expect(registry.rooms.has(ROOM)).toBe(false)
+    await vi.advanceTimersByTimeAsync(ROOM_FLUSH_INTERVAL_MS * 10)
+    expect(registry.writes).toHaveLength(2)
+  } finally {
+    errors.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
+test("a room stays while a second write waits behind the first", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  const outcomes: {
+    resolve: (stored: undefined) => void
+    reject: (e: Error) => void
+  }[] = []
+  const registry = recordingRegistry(
+    [],
+    () => new Promise((resolve, reject) => outcomes.push({ resolve, reject })),
+  )
+  const visit = async (id: string, version: number) => {
+    const peer = fakePeer(id)
+    await joinRoom(registry, ROOM, peer, member(id))
+    const edit = sceneUpdate([element("a", version)])
+    await receiveFromPeer(registry, ROOM, peer, edit)
+    return leaveRoom(registry, ROOM, peer)
+  }
+  const first = visit("ada", 1)
+  await vi.waitFor(() => expect(outcomes).toHaveLength(1))
+  // Comes and goes while that write is still running.
+  const second = visit("grace", 2)
+  await new Promise((resolve) => setTimeout(resolve))
+
+  outcomes[0].resolve(undefined)
+  await vi.waitFor(() => expect(outcomes).toHaveLength(2))
+  outcomes[1].reject(new Error("down"))
+  await Promise.all([first, second])
+
+  // Version 2 is only in memory, so a new visitor must find this Room.
+  const [stored] = (await roomElements(registry, ROOM)) ?? []
+  expect(stored).toMatchObject({ id: "a", version: 2 })
+  errors.mockRestore()
+})
+
 test("shutdown writes every room holding unsaved work, then asks peers to reconnect", async () => {
   const registry = recordingRegistry()
   const ada = fakePeer("peer-ada")
@@ -1404,8 +1549,8 @@ test("shutdown writes every room holding unsaved work, then asks peers to reconn
 
 test("an edit sent during the shutdown write is refused, so its sender keeps it", async () => {
   let finishSave: (() => void) | undefined
-  const saveFinished = new Promise<void>((resolve) => {
-    finishSave = resolve
+  const saveFinished = new Promise<undefined>((resolve) => {
+    finishSave = () => resolve(undefined)
   })
   const registry = recordingRegistry([], () => saveFinished)
   const ada = fakePeer("peer-ada")
@@ -1451,8 +1596,8 @@ test("a join during shutdown is refused and starts no room", async () => {
 
 test("a rejoin during the final write keeps the room alive", async () => {
   let release: () => void = () => {}
-  const held = new Promise<void>((resolve) => {
-    release = resolve
+  const held = new Promise<undefined>((resolve) => {
+    release = () => resolve(undefined)
   })
   const registry = recordingRegistry([], () => held)
   const ada = fakePeer("peer-ada")
@@ -2122,7 +2267,7 @@ test("an edit a deleted member sends after the eviction is refused", async () =>
   )
 
   expect(outcome).toBe("evicted")
-  expect(registry.rooms.get(ROOM)?.elements).toEqual([])
+  expect(sceneIn(registry)).toEqual([])
 })
 
 test("a forged version jump is dropped, so a member's next edit still wins", async () => {
@@ -2135,7 +2280,7 @@ test("a forged version jump is dropped, so a member's next edit still wins", asy
   const ada = fakePeer("peer-ada")
   await joinRoom(registry, ROOM, intruder, guest)
   await joinRoom(registry, ROOM, ada, member("Ada"))
-  const stored = () => registry.rooms.get(ROOM)?.elements ?? []
+  const stored = () => sceneIn(registry) ?? []
 
   const jump = 2 ** 20
   await receiveFromPeer(
@@ -2186,7 +2331,7 @@ test("a view-only seat's edits never reach the scene or the room", async () => {
     sceneUpdate([element("forged", 1)]),
   )
 
-  expect(registry.rooms.get(ROOM)?.elements).toEqual([])
+  expect(sceneIn(registry)).toEqual([])
   expect(viewer.published).toEqual([])
   expect(viewer.sent[0]).toMatchObject({
     type: "ROOM_JOINED",
@@ -2223,4 +2368,122 @@ test("proposals follow the room's growth exception even for a scene over the lim
       element("larger", 2, { text: "longer than before" }),
     ]),
   ).toBe(true)
+})
+
+// Every tab repeats its whole scene 20 seconds after an edit.
+test("a full sync of an unchanged scene is neither relayed nor written", async () => {
+  vi.useFakeTimers()
+  try {
+    const stored = [
+      element("a", 3, { index: "a0" }),
+      element("b", 2, { index: "a1" }),
+    ]
+    const registry = recordingRegistry(stored)
+    const ada = fakePeer("peer-ada")
+    await joinRoom(registry, ROOM, ada, member("Ada"))
+    ada.sent.length = 0
+    ada.published.length = 0
+
+    await receiveFromPeer(registry, ROOM, ada, sceneUpdate(stored))
+    await vi.advanceTimersByTimeAsync(ROOM_FLUSH_INTERVAL_MS)
+
+    expect(ada.published).toEqual([])
+    expect(ada.sent).toEqual([])
+    expect(registry.writes).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("a full sync relays only what the room lacked", async () => {
+  const { registry, ada } = await roomOf([
+    element("a", 1, { index: "a0" }),
+    element("c", 1, { index: "a2" }),
+  ])
+
+  await receiveFromPeer(
+    registry,
+    ROOM,
+    ada,
+    sceneUpdate([
+      element("a", 1, { index: "a0" }),
+      element("b", 1, { index: "a1" }),
+      element("c", 2, { index: "a2" }),
+    ]),
+  )
+
+  expect(idsOf(elementsOf(ada.published.at(-1)?.data) ?? [])).toEqual([
+    "b",
+    "c",
+  ])
+  expect(sceneIn(registry)?.map((el) => [el.id, el.version])).toEqual([
+    ["a", 1],
+    ["b", 1],
+    ["c", 2],
+  ])
+})
+
+test("sending an element to the back reorders the room's scene", async () => {
+  const { registry, ada } = await roomOf([
+    element("a", 1, { index: "a1" }),
+    element("b", 1, { index: "a2" }),
+  ])
+
+  await receiveFromPeer(
+    registry,
+    ROOM,
+    ada,
+    sceneUpdate([element("b", 2, { index: "a0" })]),
+  )
+
+  expect(idsOf(sceneIn(registry) ?? [])).toEqual(["b", "a"])
+})
+
+// The same edit with an index filled in, as a load does to old elements.
+test("an index alone still reaches the room", async () => {
+  const { registry, ada } = await roomOf([element("a", 1, { index: null })])
+
+  await receiveFromPeer(
+    registry,
+    ROOM,
+    ada,
+    sceneUpdate([element("a", 1, { index: "a0" })]),
+  )
+
+  expect(sceneIn(registry)).toEqual([element("a", 1, { index: "a0" })])
+  expect(ada.published).toHaveLength(1)
+})
+
+test("an empty room whose write keeps failing retries less and less often, and never drops it", async () => {
+  vi.useFakeTimers()
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    const registry = recordingRegistry([], async () => {
+      throw new Error("refused")
+    })
+    const ada = fakePeer("peer-ada")
+    await joinRoom(registry, ROOM, ada, member("Ada"))
+    await receiveFromPeer(registry, ROOM, ada, sceneUpdate([element("a", 1)]))
+    await leaveRoom(registry, ROOM, ada)
+    expect(registry.writes).toHaveLength(1)
+
+    // 15s, then 30s, then 60s.
+    await vi.advanceTimersByTimeAsync(ROOM_FLUSH_INTERVAL_MS * 7)
+    expect(registry.writes).toHaveLength(4)
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(registry.writes.length).toBeLessThanOrEqual(4 + 30)
+
+    // Someone comes back: their edits get the normal delay again.
+    const grace = fakePeer("peer-grace")
+    await joinRoom(registry, ROOM, grace, guest)
+    expect(elementsOf(framesOf(grace, "SCENE_INIT")[0])).toEqual([
+      element("a", 1),
+    ])
+    const before = registry.writes.length
+    await vi.advanceTimersByTimeAsync(ROOM_FLUSH_INTERVAL_MS)
+    expect(registry.writes.length).toBe(before + 1)
+  } finally {
+    errors.mockRestore()
+    vi.useRealTimers()
+  }
 })

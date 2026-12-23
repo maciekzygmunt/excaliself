@@ -24,6 +24,7 @@ import type {
   Participant,
   PointerUpdate,
   SceneElement,
+  ServerMessage,
 } from "./protocol"
 import {
   DRAWING_TRASHED_CLOSE_CODE,
@@ -44,6 +45,18 @@ import { useRoomFiles } from "./use-room-files"
 
 /** Drop (not queue) cursor/viewport frames past this; they supersede themselves. */
 const BACKPRESSURE_BYTES = 8 * 1024
+
+/** Messages that act on the canvas, so they wait until it has its own scene. */
+type CanvasMessage = Extract<
+  ServerMessage,
+  {
+    type:
+      | "SCENE_INIT"
+      | "SCENE_UPDATE"
+      | "FOLLOWED_BY"
+      | "USER_VISIBLE_SCENE_BOUNDS"
+  }
+>
 
 /** What Excalidraw's `onPointerUpdate` hands us; selection comes from appState. */
 type PointerMove = Omit<PointerUpdate, "selectedElementIds">
@@ -115,7 +128,16 @@ export function useRoom(options: {
   const onSceneUnreadableRef = useRef(onSceneUnreadable)
   onSceneUnreadableRef.current = onSceneUnreadable
 
+  // The canvas resets its scene as it finishes loading, after it hands out its
+  // API. The room is dialed before that; what it sends for the canvas waits.
+  const canvasReadyRef = useRef(false)
+  const heldRef = useRef<CanvasMessage[]>([])
+
+  const cursorFrameRef = useRef(0)
   const pushCollaborators = useCallback(() => {
+    cancelAnimationFrame(cursorFrameRef.current)
+    cursorFrameRef.current = 0
+    if (!canvasReadyRef.current) return
     apiRef.current?.updateScene({
       collaborators: toCollaborators({
         participants: participantsRef.current,
@@ -124,6 +146,12 @@ export function useRoom(options: {
       }),
     })
   }, [])
+
+  /** Cursors of a whole room redraw the canvas once per frame, not per message. */
+  const queueCollaborators = useCallback(() => {
+    if (cursorFrameRef.current === 0)
+      cursorFrameRef.current = requestAnimationFrame(pushCollaborators)
+  }, [pushCollaborators])
 
   const setRoster = useCallback(
     (roster: Participant[]) => {
@@ -138,12 +166,16 @@ export function useRoom(options: {
     [pushCollaborators],
   )
 
-  const send = useCallback((message: ClientMessage) => {
+  const sendFrame = useCallback((frame: string) => {
     const socket = socketRef.current
     if (socket?.readyState !== WebSocket.OPEN) return false
-    socket.send(JSON.stringify(message))
+    socket.send(frame)
     return true
   }, [])
+  const send = useCallback(
+    (message: ClientMessage) => sendFrame(JSON.stringify(message)),
+    [sendFrame],
+  )
 
   const isBackedUp = useCallback(
     () => (socketRef.current?.bufferedAmount ?? 0) > BACKPRESSURE_BYTES,
@@ -168,11 +200,10 @@ export function useRoom(options: {
     (elements: SceneElement[]) => {
       let sent = false
       for (const frame of splitSceneFrames(elements))
-        sent =
-          send({ type: "SCENE_UPDATE", payload: { elements: frame } }) || sent
+        sent = sendFrame(frame) || sent
       return sent
     },
-    [send],
+    [sendFrame],
   )
 
   /** Re-sends the full scene once after a broadcast; an idle room stays quiet. */
@@ -214,22 +245,65 @@ export function useRoom(options: {
         api.getAppState(),
       )
       // Before updateScene: it fires onChange synchronously and would echo this merge.
-      broadcasterRef.current.received(remote, reconciled)
+      const behind = broadcasterRef.current.received(remote, reconciled)
       api.updateScene({
         elements: reconciled,
         captureUpdate: CaptureUpdateAction.NEVER,
       })
-      fetchMissing(reconciled)
+      // Only these can name an image this tab hasn't seen.
+      fetchMissing(remote)
+      if (behind) queueFullSync()
       return reconciled
     },
-    [fetchMissing],
+    [fetchMissing, queueFullSync],
   )
+
+  const applyToCanvas = useCallback(
+    (message: CanvasMessage) => {
+      switch (message.type) {
+        case "FOLLOWED_BY":
+        case "USER_VISIBLE_SCENE_BOUNDS":
+          followRef.current.handleServerMessage(message)
+          return
+
+        case "SCENE_INIT": {
+          const merged = applyRemoteScene(message.payload.elements)
+          if (!merged) return
+          sceneInitializedRef.current = true
+          if (sendScene(broadcasterRef.current.catchUp(merged))) queueFullSync()
+          return
+        }
+
+        case "SCENE_UPDATE":
+          applyRemoteScene(message.payload.elements)
+          return
+
+        default:
+          return message satisfies never
+      }
+    },
+    [applyRemoteScene, sendScene, queueFullSync],
+  )
+
+  useEffect(() => {
+    if (!excalidrawAPI) return
+    const unsubscribe = excalidrawAPI.onEvent("editor:initialize", () => {
+      canvasReadyRef.current = true
+      pushCollaborators()
+      for (const message of heldRef.current.splice(0)) applyToCanvas(message)
+    })
+    return () => {
+      unsubscribe()
+      canvasReadyRef.current = false
+    }
+  }, [excalidrawAPI, pushCollaborators, applyToCanvas])
 
   /** Runs on every close: the room may have restarted, so "seen" state is stale. */
   const forgetConnection = useCallback(() => {
     selfConnectionIdRef.current = null
     setSelfConnectionId(null)
     pointersRef.current.clear()
+    heldRef.current = []
     setRoster([])
     followRef.current.reset()
     if (fullSyncTimerRef.current !== null) {
@@ -240,11 +314,8 @@ export function useRoom(options: {
     sceneInitializedRef.current = false
   }, [setRoster])
 
-  // Dial only once the canvas exists, so SCENE_INIT has somewhere to land.
-  const canvasReady = excalidrawAPI !== null
-
   useEffect(() => {
-    if (!room || !canvasReady) return
+    if (!room) return
 
     // Shared across dials so the wait grows over a whole outage.
     const backoff = createReconnectBackoff()
@@ -295,33 +366,16 @@ export function useRoom(options: {
             setRoster(message.payload.participants)
             return
 
-          case "FOLLOWED_BY":
-          case "USER_VISIBLE_SCENE_BOUNDS":
-            followRef.current.handleServerMessage(message)
-            return
-
-          case "SCENE_INIT": {
-            const merged = applyRemoteScene(message.payload.elements)
-            if (!merged) return
-            sceneInitializedRef.current = true
-            if (sendScene(broadcasterRef.current.catchUp(merged)))
-              queueFullSync()
-            return
-          }
-
-          case "SCENE_UPDATE":
-            applyRemoteScene(message.payload.elements)
-            return
-
           case "MOUSE_LOCATION": {
             const { connectionId, ...pointer } = message.payload
             pointersRef.current.set(connectionId, pointer)
-            pushCollaborators()
+            queueCollaborators()
             return
           }
 
           default:
-            return message satisfies never
+            if (canvasReadyRef.current) applyToCanvas(message)
+            else heldRef.current.push(message)
         }
       })
 
@@ -373,13 +427,10 @@ export function useRoom(options: {
     }
   }, [
     room,
-    canvasReady,
     send,
-    sendScene,
-    queueFullSync,
     setRoster,
-    pushCollaborators,
-    applyRemoteScene,
+    queueCollaborators,
+    applyToCanvas,
     forgetConnection,
   ])
 
@@ -435,20 +486,39 @@ export function useRoom(options: {
     [followedParticipant],
   )
 
-  return {
-    self,
-    others,
-    connectionStatus,
-    /** Null until the first join. */
-    canEdit,
-    onChange,
-    onPointerUpdate,
-    followedParticipant,
-    userToFollow,
-    onScrollChange: follow.onScrollChange,
-    toggleFollow: follow.toggleFollow,
-    stopFollowing: follow.stopFollowing,
-    flushUploads,
-    imagesLoaded,
-  }
+  const { onScrollChange, toggleFollow, stopFollowing } = follow
+  // Stable, so the canvas's memoized chrome can depend on it.
+  return useMemo(
+    () => ({
+      self,
+      others,
+      connectionStatus,
+      /** Null until the first join. */
+      canEdit,
+      onChange,
+      onPointerUpdate,
+      followedParticipant,
+      userToFollow,
+      onScrollChange,
+      toggleFollow,
+      stopFollowing,
+      flushUploads,
+      imagesLoaded,
+    }),
+    [
+      self,
+      others,
+      connectionStatus,
+      canEdit,
+      onChange,
+      onPointerUpdate,
+      followedParticipant,
+      userToFollow,
+      onScrollChange,
+      toggleFollow,
+      stopFollowing,
+      flushUploads,
+      imagesLoaded,
+    ],
+  )
 }

@@ -57,7 +57,7 @@ async function teamDrawing(id: string, extra: unknown[] = []) {
 const roomFor = () =>
   createRoomRegistry(
     (id) => loadRoomScene(db, id),
-    (id, elements) => saveRoomScene(db, id, elements),
+    (id, elements, state) => saveRoomScene(db, id, elements, state),
   )
 
 function recordingPeer(id: string) {
@@ -66,8 +66,8 @@ function recordingPeer(id: string) {
   const peer: RoomPeer = {
     id,
     bufferedAmount: 0,
-    send: (data) => void sent.push(data),
-    publish: (_topic, data) => void published.push(data),
+    send: (frame) => void sent.push(JSON.parse(frame)),
+    publish: (_topic, frame) => void published.push(JSON.parse(frame)),
     subscribe: () => {},
     close: () => {},
   }
@@ -137,15 +137,12 @@ test("SCENE_INIT leaves out month-old tombstones but keeps recent ones", async (
 })
 
 // A tab asleep since before the delete reconnects with the element as it was,
-// to a Room loaded fresh from a save. Peers who joined since never got the
-// month-old tombstone, so it is not published to them.
+// to a Room loaded fresh from a save. Peers have the Room's version already, so
+// nothing is published to them.
 test("a tab with a pre-delete copy is corrected after a save and reload", async () => {
   await teamDrawing("converge")
-  await saveRoomScene(
-    db,
-    "converge",
-    (await loadRoomScene(db, "converge")).elements,
-  )
+  const loaded = await loadRoomScene(db, "converge")
+  await saveRoomScene(db, "converge", loaded.elements, loaded.saveState)
   const registry = roomFor()
   const member = recordingPeer("member")
   await joinRoom(registry, "converge", member.peer, {
@@ -180,10 +177,9 @@ test("a tab with a pre-delete copy is corrected after a save and reload", async 
     ["recent", true],
     ["old", true],
   ])
-  const broadcast = member.published.at(-1)
-  expect(
-    broadcast?.type === "SCENE_UPDATE" && ids(broadcast.payload.elements),
-  ).toEqual(["recent"])
+  expect(member.published.map((frame) => frame.type)).not.toContain(
+    "SCENE_UPDATE",
+  )
 })
 
 // A guest who kept element ids could send a stale copy on purpose.

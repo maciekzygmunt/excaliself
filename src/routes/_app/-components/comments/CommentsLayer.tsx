@@ -3,7 +3,10 @@
 // exports, the Room, and undo.
 
 import { CaptureUpdateAction } from "@excalidraw/excalidraw"
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types"
+import type {
+  AppState,
+  ExcalidrawImperativeAPI,
+} from "@excalidraw/excalidraw/types"
 import { useQuery } from "@tanstack/react-query"
 import {
   CheckIcon,
@@ -11,11 +14,18 @@ import {
   UnlinkIcon,
   XIcon,
 } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import {
-  type AnchorElement,
   anchorAt,
   type NewAnchor,
   pinPosition,
@@ -44,57 +54,91 @@ const CARD_WIDTH = 320
 const PANEL_WIDTH = 320
 const SHOW_RESOLVED_KEY = "excaliself:comments:show-resolved"
 
-type View = {
-  scrollX: number
-  scrollY: number
-  zoom: number
-  width: number
-  height: number
-  elements: readonly AnchorElement[]
-  placing: boolean
-}
+const isPlacing = ({ activeTool }: Pick<AppState, "activeTool">) =>
+  activeTool.type === "custom" &&
+  activeTool.customType === COMMENT_TOOL.customType
 
-/** The canvas's scroll, zoom, size, and elements, read once per frame. */
-function useCanvasView(api: ExcalidrawImperativeAPI | null): View | null {
-  const [view, setView] = useState<View | null>(null)
+/** Whether the canvas is in comment mode. */
+function usePlacing(api: ExcalidrawImperativeAPI | null) {
+  const [placing, setPlacing] = useState(false)
   useEffect(() => {
     if (!api) return
+    setPlacing(isPlacing(api.getAppState()))
+    return api.onChange((_, state) => setPlacing(isPlacing(state)))
+  }, [api])
+  return placing
+}
+
+/**
+ * Runs `place` before each paint of the host, and once per frame while the
+ * canvas moves or its scene changes. It writes to the DOM, so a pan or a zoom
+ * renders nothing.
+ */
+function usePlacedOnCanvas(
+  api: ExcalidrawImperativeAPI | null,
+  /** False when there is nothing to place. */
+  enabled: boolean,
+  place: () => void,
+) {
+  const placeRef = useRef(place)
+  placeRef.current = place
+  useLayoutEffect(() => placeRef.current())
+  useEffect(() => {
+    if (!api || !enabled) return
     let frame = 0
-    const read = () => {
-      frame = 0
-      const state = api.getAppState()
-      const next: View = {
-        scrollX: state.scrollX,
-        scrollY: state.scrollY,
-        zoom: state.zoom.value,
-        width: state.width,
-        height: state.height,
-        // The same array until the scene changes.
-        elements: api.getSceneElementsIncludingDeleted(),
-        placing:
-          state.activeTool.type === "custom" &&
-          state.activeTool.customType === COMMENT_TOOL.customType,
-      }
-      setView((current) =>
-        current &&
-        (Object.keys(next) as (keyof View)[]).every(
-          (key) => current[key] === next[key],
-        )
-          ? current
-          : next,
-      )
-    }
     const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(read)
+      frame ||= requestAnimationFrame(() => {
+        frame = 0
+        placeRef.current()
+      })
     }
-    read()
     const unsubscribe = [api.onChange(schedule), api.onScrollChange(schedule)]
     return () => {
       cancelAnimationFrame(frame)
       for (const off of unsubscribe) off()
     }
-  }, [api])
-  return view
+  }, [api, enabled])
+}
+
+type ScreenPoint = { left: number; top: number }
+
+/** Puts a node on its anchor, or hides it when that is off the canvas. */
+function placePin(
+  node: HTMLElement,
+  { left, top }: ScreenPoint,
+  { width, height }: AppState,
+) {
+  const visible =
+    left > -40 && top > -40 && left < width + 40 && top < height + 40
+  node.style.visibility = visible ? "" : "hidden"
+  if (visible) node.style.transform = `translate3d(${left}px, ${top}px, 0)`
+}
+
+/**
+ * Puts a card beside its pin, inside the canvas and clear of the panel. In
+ * the lower half it grows up from the pin, so it never gets squeezed.
+ */
+function placeCard(
+  { style }: HTMLElement,
+  pin: ScreenPoint,
+  view: AppState,
+  panelOpen: boolean,
+) {
+  const right = view.width - 8 - (panelOpen ? PANEL_WIDTH + 12 : 0)
+  const width = Math.min(CARD_WIDTH, view.width - 16)
+  const left =
+    pin.left + 24 + width <= right
+      ? pin.left + 24
+      : Math.max(8, pin.left - 24 - width)
+  const growsUp = pin.top > view.height / 2
+  const inset = Math.round(
+    Math.max(8, growsUp ? view.height - pin.top - 8 : pin.top - 24),
+  )
+  style.top = growsUp ? "auto" : "0"
+  style.bottom = growsUp ? "0" : "auto"
+  style.width = `${width}px`
+  style.maxHeight = `${view.height - inset - 8}px`
+  style.transform = `translate3d(${Math.round(left)}px, ${growsUp ? -inset : inset}px, 0)`
 }
 
 function readShowResolved(): boolean {
@@ -138,26 +182,25 @@ type Props = {
   onPanelOpenChange: (open: boolean) => void
 }
 
-export function CommentsLayer({
+const NO_THREADS: CommentThread[] = []
+
+export const CommentsLayer = memo(function CommentsLayer({
   drawingId,
   excalidrawAPI,
   readOnly,
   panelOpen,
   onPanelOpenChange,
 }: Props) {
-  const { data: threads = [] } = useQuery(commentThreadsQueryOptions(drawingId))
-  const view = useCanvasView(excalidrawAPI)
+  const { data: threads = NO_THREADS } = useQuery(
+    commentThreadsQueryOptions(drawingId),
+  )
+  const placing = usePlacing(excalidrawAPI)
   const [showResolved, setShowResolved] = useShowResolved()
   const [openThreadId, setOpenThreadId] = useState<string | null>(null)
   const [draft, setDraft] = useState<NewAnchor | null>(null)
   const start = useStartThread(drawingId)
   const markRead = useMarkRead(drawingId)
 
-  const elementsById = useMemo(
-    () => new Map((view?.elements ?? []).map((el) => [el.id, el])),
-    [view?.elements],
-  )
-  const placing = view?.placing ?? false
   const openThread = threads.find((thread) => thread.id === openThreadId)
 
   // Comment mode closes what is open, whatever started it: the panel's
@@ -246,41 +289,63 @@ export function CommentsLayer({
     if (openThreadId && !openThread && !start.isPending) setOpenThreadId(null)
   }, [openThreadId, openThread, start.isPending])
 
-  if (!view) return null
-
-  const toScreen = (point: { x: number; y: number }) => ({
-    left: (point.x + view.scrollX) * view.zoom,
-    top: (point.y + view.scrollY) * view.zoom,
-  })
-  const onScreen = ({ left, top }: { left: number; top: number }) =>
-    left > -40 && top > -40 && left < view.width + 40 && top < view.height + 40
-
-  /**
-   * A card beside its pin, inside the canvas and clear of the panel. In the
-   * lower half it grows up from the pin, so it never gets squeezed.
-   */
-  const cardStyle = (pin: { left: number; top: number }) => {
-    const right = view.width - 8 - (panelOpen ? PANEL_WIDTH + 12 : 0)
-    const width = Math.min(CARD_WIDTH, view.width - 16)
-    const left =
-      pin.left + 24 + width <= right
-        ? pin.left + 24
-        : Math.max(8, pin.left - 24 - width)
-    if (pin.top > view.height / 2) {
-      const bottom = Math.max(8, view.height - pin.top - 8)
-      return { left, bottom, width, maxHeight: view.height - bottom - 8 }
+  const pins = useRef(new Map<string, HTMLElement>())
+  const draftPin = useRef<HTMLDivElement>(null)
+  /** The open thread's card, or the draft's. */
+  const card = useRef<HTMLDivElement>(null)
+  // Threads whose shape is gone.
+  const [detachedIds, setDetachedIds] = useState<readonly string[]>([])
+  usePlacedOnCanvas(excalidrawAPI, threads.length > 0 || draft !== null, () => {
+    if (!excalidrawAPI) return
+    const view = excalidrawAPI.getAppState()
+    const elements = excalidrawAPI.getSceneElementsMapIncludingDeleted()
+    const toScreen = (point: { x: number; y: number }) => ({
+      left: (point.x + view.scrollX) * view.zoom.value,
+      top: (point.y + view.scrollY) * view.zoom.value,
+    })
+    const detached: string[] = []
+    for (const thread of threads) {
+      const position = pinPosition(thread, elements)
+      if (position.detached) detached.push(thread.id)
+      const pin = toScreen(position)
+      const node = pins.current.get(thread.id)
+      if (node) placePin(node, pin, view)
+      if (thread.id === openThreadId && card.current)
+        placeCard(card.current, pin, view, panelOpen)
     }
-    const top = Math.max(8, pin.top - 24)
-    return { left, top, width, maxHeight: view.height - top - 8 }
-  }
+    if (draft) {
+      const pin = toScreen(draft)
+      if (draftPin.current) placePin(draftPin.current, pin, view)
+      if (card.current) placeCard(card.current, pin, view, panelOpen)
+    }
+    setDetachedIds((current) =>
+      current.length === detached.length &&
+      current.every((id, i) => id === detached[i])
+        ? current
+        : detached,
+    )
+  })
+
+  const listed = useMemo(
+    () =>
+      sortForList(
+        threads.filter((thread) => thread.resolvedAt === null || showResolved),
+      ),
+    [threads, showResolved],
+  )
+
+  if (!excalidrawAPI) return null
 
   const focusThread = (thread: CommentThread) => {
-    if (!excalidrawAPI) return
-    const point = pinPosition(thread, elementsById)
+    const point = pinPosition(
+      thread,
+      excalidrawAPI.getSceneElementsMapIncludingDeleted(),
+    )
+    const { width, height, zoom } = excalidrawAPI.getAppState()
     excalidrawAPI.updateScene({
       appState: {
-        scrollX: view.width / 2 / view.zoom - point.x,
-        scrollY: view.height / 2 / view.zoom - point.y,
+        scrollX: width / 2 / zoom.value - point.x,
+        scrollY: height / 2 / zoom.value - point.y,
       },
       captureUpdate: CaptureUpdateAction.NEVER,
     })
@@ -292,37 +357,38 @@ export function CommentsLayer({
     (thread) =>
       thread.resolvedAt === null || showResolved || thread.id === openThreadId,
   )
-  const openPin = openThread && toScreen(pinPosition(openThread, elementsById))
-  const draftPin = draft && toScreen(draft)
 
   return (
     <>
       {/* z-[3]: above the canvas, below Excalidraw's menus (z 4). */}
       <div className="pointer-events-none absolute inset-0 z-[3] overflow-hidden">
-        {shown.map((thread) => {
-          const position = pinPosition(thread, elementsById)
-          const pin = toScreen(position)
-          if (!onScreen(pin)) return null
-          return (
+        {shown.map((thread) => (
+          // The wrapper holds the position, clear of the pin's own scale.
+          <div
+            key={thread.id}
+            ref={(node) => {
+              if (node) pins.current.set(thread.id, node)
+              return () => {
+                pins.current.delete(thread.id)
+              }
+            }}
+            className="absolute top-0 left-0"
+          >
             <ThreadPin
-              key={thread.id}
               thread={thread}
-              detached={position.detached}
+              detached={detachedIds.includes(thread.id)}
               active={thread.id === openThreadId}
-              style={pin}
               onClick={() => {
                 setDraft(null)
                 setOpenThreadId(thread.id === openThreadId ? null : thread.id)
               }}
             />
-          )
-        })}
-        {draftPin && (
-          <span
-            aria-hidden
-            className="absolute size-7 -translate-y-full rounded-full rounded-bl-none border-2 border-white bg-iris shadow-md"
-            style={draftPin}
-          />
+          </div>
+        ))}
+        {draft && (
+          <div ref={draftPin} aria-hidden className="absolute top-0 left-0">
+            <span className="absolute size-7 -translate-y-full rounded-full rounded-bl-none border-2 border-white bg-iris shadow-md" />
+          </div>
         )}
       </div>
 
@@ -334,11 +400,11 @@ export function CommentsLayer({
         </div>
       )}
 
-      {openThread && openPin && (
+      {openThread && !draft && (
         <div
+          ref={card}
           // Above the panel: a narrow canvas has no room beside it.
-          className="absolute z-20 flex overflow-hidden rounded-lg bg-popover shadow-lg ring-1 ring-border"
-          style={cardStyle(openPin)}
+          className="absolute top-0 left-0 z-20 flex overflow-hidden rounded-lg bg-popover shadow-lg ring-1 ring-border"
         >
           <div className="min-w-0 flex-1">
             <CommentThreadCard
@@ -346,7 +412,7 @@ export function CommentsLayer({
               key={openThread.id}
               drawingId={drawingId}
               thread={openThread}
-              detached={pinPosition(openThread, elementsById).detached}
+              detached={detachedIds.includes(openThread.id)}
               readOnly={readOnly}
               onClose={() => setOpenThreadId(null)}
             />
@@ -354,10 +420,10 @@ export function CommentsLayer({
         </div>
       )}
 
-      {draft && draftPin && (
+      {draft && (
         <div
-          className="absolute z-20 rounded-lg bg-popover p-3 shadow-lg ring-1 ring-border"
-          style={cardStyle(draftPin)}
+          ref={card}
+          className="absolute top-0 left-0 z-20 rounded-lg bg-popover p-3 shadow-lg ring-1 ring-border"
         >
           <CommentComposer
             placeholder={m.comments_add_placeholder()}
@@ -382,43 +448,31 @@ export function CommentsLayer({
 
       {panelOpen && (
         <CommentsPanel
-          threads={sortForList(
-            threads.filter(
-              (thread) => thread.resolvedAt === null || showResolved,
-            ),
-          )}
-          detachedIds={
-            new Set(
-              threads
-                .filter((thread) => pinPosition(thread, elementsById).detached)
-                .map((thread) => thread.id),
-            )
-          }
+          threads={listed}
+          detachedIds={detachedIds}
           openThreadId={openThreadId}
           readOnly={readOnly}
           placing={placing}
           showResolved={showResolved}
           onShowResolvedChange={setShowResolved}
-          onAdd={() => excalidrawAPI?.setActiveTool(COMMENT_TOOL)}
+          onAdd={() => excalidrawAPI.setActiveTool(COMMENT_TOOL)}
           onSelect={focusThread}
           onClose={() => onPanelOpenChange(false)}
         />
       )}
     </>
   )
-}
+})
 
 function ThreadPin({
   thread,
   detached,
   active,
-  style,
   onClick,
 }: {
   thread: CommentThread
   detached: boolean
   active: boolean
-  style: { left: number; top: number }
   onClick: () => void
 }) {
   const first = thread.comments[0]
@@ -447,7 +501,6 @@ function ThreadPin({
         detached &&
           "ring-dashed outline-dashed outline-1 outline-muted-foreground",
       )}
-      style={style}
     >
       {resolved ? (
         <CheckIcon className="size-4 text-muted-foreground" />
@@ -474,7 +527,7 @@ function CommentsPanel({
   onClose,
 }: {
   threads: CommentThread[]
-  detachedIds: Set<string>
+  detachedIds: readonly string[]
   openThreadId: string | null
   readOnly: boolean
   placing: boolean
@@ -560,7 +613,7 @@ function CommentsPanel({
                     </span>
                     {(replies > 0 ||
                       thread.resolvedAt ||
-                      detachedIds.has(thread.id)) && (
+                      detachedIds.includes(thread.id)) && (
                       <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                         {replies > 0 && m.comments_replies({ count: replies })}
                         {thread.resolvedAt && (
@@ -569,7 +622,7 @@ function CommentsPanel({
                             {m.comments_resolved()}
                           </span>
                         )}
-                        {detachedIds.has(thread.id) && (
+                        {detachedIds.includes(thread.id) && (
                           <span className="flex items-center gap-1">
                             <UnlinkIcon className="size-3" />
                             {m.comments_shape_deleted()}

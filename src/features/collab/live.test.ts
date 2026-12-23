@@ -1,6 +1,5 @@
 import { expect, test } from "vitest"
 import { liveFor, MAX_LIVE_AVATARS } from "./live"
-import type { ServerMessage } from "./protocol"
 import {
   createRoomRegistry,
   joinRoom,
@@ -15,8 +14,8 @@ const OWNER = "user-owner"
 const fakePeer = (id: string): RoomPeer => ({
   id,
   bufferedAmount: 0,
-  send: (_data: ServerMessage) => {},
-  publish: (_topic: string, _data: ServerMessage) => {},
+  send: (_frame: string) => {},
+  publish: (_topic: string, _frame: string) => {},
   subscribe: (_topic: string) => {},
   close: (_code: number, _reason: string) => {},
 })
@@ -26,6 +25,7 @@ const ownedByOwner: SceneLoader = async () => ({
   elements: [],
   access: { space: "private", createdBy: OWNER },
   readable: true,
+  saveState: { envelope: {}, fileIds: null, sweptAt: 0 },
 })
 
 /** Presence, not persistence — these rooms never write. */
@@ -99,6 +99,7 @@ test("drawings someone else owns are not the caller's business", async () => {
     elements: [],
     access: { space: "private", createdBy: "someone-else" },
     readable: true,
+    saveState: { envelope: {}, fileIds: null, sweptAt: 0 },
   }))
   await joinRoom(registry, "d1", fakePeer("p1"), guest("Quiet Otter"))
 
@@ -110,6 +111,7 @@ test("a Team room shows for every member, minus their own tabs", async () => {
     elements: [],
     access: { space: "team", createdBy: "someone-else" },
     readable: true,
+    saveState: { envelope: {}, fileIds: null, sweptAt: 0 },
   }))
   await joinRoom(registry, "d1", fakePeer("p1"), member(OWNER, "Owner"))
   await joinRoom(registry, "d1", fakePeer("p2"), member("u:ada", "Ada"))
@@ -195,6 +197,7 @@ test("a space's count is people across its rooms, once each, minus the caller", 
       createdBy: OWNER,
     },
     readable: true,
+    saveState: { envelope: {}, fileIds: null, sweptAt: 0 },
   }))
   await joinRoom(registry, "t1", fakePeer("p1"), member("u:ada", "Ada"))
   await joinRoom(registry, "t1", fakePeer("p2"), member("u:ada", "Ada"))

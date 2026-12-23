@@ -5,6 +5,7 @@ import type {
   BinaryFileData,
   BinaryFiles,
   ExcalidrawImperativeAPI,
+  ExcalidrawProps,
 } from "@excalidraw/excalidraw/types"
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -16,6 +17,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -78,11 +80,19 @@ import { COMMENT_TOOL, CommentsLayer } from "./comments/CommentsLayer"
 import { DrawingEditCard } from "./DrawingEditCard"
 import { DrawingPaletteContext } from "./DrawingPaletteContext"
 import { useMoveToSpaceDialog } from "./MoveToSpaceDialog"
-import { SaveStatusPill } from "./SaveStatusPill"
+import { AutoSaveStatusPill } from "./SaveStatusPill"
 import { ShareDialog } from "./ShareDialog"
 import { TopLeftControls } from "./TopLeftControls"
 
 import "@excalidraw/excalidraw/index.css"
+
+const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
+  canvasActions: {
+    loadScene: false,
+    saveToActiveFile: false,
+    toggleTheme: false,
+  },
+}
 
 const SharingDot = () => (
   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
@@ -125,7 +135,8 @@ export function DrawingCanvas({
   const { toggleSidebar } = useSidebar()
   const canvasTheme = useCanvasTheme()
 
-  const { drawing, initialData, isDataCorrupt } = useDrawingScene(drawingId)
+  const { drawing, initialData, isDataCorrupt, setDataCorrupt } =
+    useDrawingScene(drawingId)
   const { getInitialData, initialState, observeViewport } = useDrawingViewport(
     drawingId,
     initialData,
@@ -190,15 +201,19 @@ export function DrawingCanvas({
   // shared space (another tab, another device) flips without waiting for its
   // next save to be refused. Nothing moves back to Private, so either source
   // saying shared wins; the list, updated by every move, comes first.
-  const { data: listed } = useQuery({
+  const { data: listedSpace } = useQuery({
     ...drawingsQueryOptions(),
-    select: (drawings) => drawings.find((d) => d.id === drawingId),
+    select: (drawings) => drawings.find((d) => d.id === drawingId)?.space,
   })
   // Renames patch the list too. Trashed drawings are only in the detail.
-  const drawingName = listed?.name ?? drawing?.name
+  const { data: listedName } = useQuery({
+    ...drawingsQueryOptions(),
+    select: (drawings) => drawings.find((d) => d.id === drawingId)?.name,
+  })
+  const drawingName = listedName ?? drawing?.name
   // A shared space's drawing is always a Room, joined by id; a Private one
   // only while its Share link exists. Either way the Room is the only writer.
-  const sharedSpaceId = [listed?.space, drawing?.space].find(
+  const sharedSpaceId = [listedSpace, drawing?.space].find(
     (space) => space !== undefined && isSharedSpace(space),
   )
   const inSharedSpace = sharedSpaceId !== undefined
@@ -265,6 +280,7 @@ export function DrawingCanvas({
     drawingId,
     isLive,
     excalidrawAPI,
+    setDataCorrupt,
   )
 
   // The room refused this tab though the link still works, so nothing here
@@ -342,7 +358,7 @@ export function DrawingCanvas({
   })
   const device = useDeviceCopy(
     userId,
-    drawing,
+    drawingId,
     knownStoredIds,
     supportsDeviceDrawings() &&
       drawing?.space === PRIVATE_SPACE &&
@@ -384,6 +400,8 @@ export function DrawingCanvas({
         const result = await saveScenePayload(payload)
         if (result === "saved") {
           deviceSaved(payload)
+          // Saved over it, after "Edit anyway".
+          setDataCorrupt(false)
           setWaiting(false)
           setSaveFailed(false)
         }
@@ -397,12 +415,11 @@ export function DrawingCanvas({
         return "skipped" as const
       }
     },
-    [saveScenePayload, deviceSaving, flushDevice, setWaiting],
+    [saveScenePayload, deviceSaving, flushDevice, setWaiting, setDataCorrupt],
   )
 
   const {
-    saving,
-    saved,
+    status: saveStatus,
     handleChange,
     flush: flushAutoSave,
   } = useAutoSave({
@@ -486,9 +503,11 @@ export function DrawingCanvas({
           toastImageTooLarge()
         }
       }
-      handleChange({ elements, appState, files })
+      // One object, so both savers share the payload built from it.
+      const scene = { elements, appState, files }
+      handleChange(scene)
       // No-op until the device copy is kept.
-      deviceChange({ elements, appState, files })
+      deviceChange(scene)
       // No-op until the room is joined.
       roomChange(elements, appState, files)
     },
@@ -505,15 +524,159 @@ export function DrawingCanvas({
     ],
   )
 
-  const handleNameSubmit = (newName: string) => {
-    const trimmed = newName.trim()
-    if (!trimmed || trimmed === drawingName) return
-    renameMutation.mutate({
-      data: { id: drawingId, updateData: { name: trimmed } },
-    })
-  }
-
   const embeds = useEmbeds(excalidrawAPI, !canEdit)
+  const embedsMenu = embeds.menu
+  const connectionStatus = room.connectionStatus
+  const isShared = share != null
+  const name = drawingName ?? ""
+  const rename = renameMutation.mutate
+
+  // Excalidraw skips a render only when every prop is the one it had, its
+  // children too, and rendering its whole UI is what makes a re-render slow.
+  const renderTopLeftUI = useCallback(
+    () => (
+      <TopLeftControls
+        // `key` resets the uncontrolled input when the cached drawing name
+        // changes from outside (e.g., rename triggered in the sidebar).
+        key={name}
+        initialName={name}
+        readOnly={!canEdit}
+        onToggleSidebar={toggleSidebar}
+        onSubmit={(newName) => {
+          const trimmed = newName.trim()
+          if (!trimmed || trimmed === name) return
+          rename({ data: { id: drawingId, updateData: { name: trimmed } } })
+        }}
+      />
+    ),
+    [name, canEdit, toggleSidebar, rename, drawingId],
+  )
+  const renderTopRightUI = useCallback(
+    // On a phone these are in the menu, and null keeps Excalidraw's own
+    // Library button there.
+    (isMobile: boolean) =>
+      isMobile ? null : (
+        <>
+          <PresenceAvatars room={room} className={PRESENCE_CLASS} />
+          <CommentsButton
+            drawingId={drawingId}
+            active={commentsOpen}
+            onClick={toggleComments}
+            className={SHARE_BUTTON_CLASS}
+          />
+          {canEdit && (
+            <Button
+              data-tour="share"
+              onClick={() => setShareOpen(true)}
+              aria-label={m.drawing_share()}
+              title={m.drawing_share()}
+              className={SHARE_BUTTON_CLASS}
+            >
+              <Share2Icon className="h-3.5 w-3.5" />
+              <span className={SHARE_LABEL_CLASS}>{m.drawing_share()}</span>
+              {isShared && <SharingDot />}
+            </Button>
+          )}
+        </>
+      ),
+    [room, drawingId, commentsOpen, toggleComments, canEdit, isShared],
+  )
+  const canvasChildren = useMemo(
+    () => (
+      <>
+        <MainMenu>
+          <MenuReconnecting
+            status={connectionStatus}
+            className={PRESENCE_MENU_ROW_CLASS}
+          />
+          <MenuParticipants room={room} className={PRESENCE_MENU_ROW_CLASS} />
+          <MainMenu.Item
+            icon={<PanelLeftIcon className="h-4 w-4" />}
+            onSelect={toggleSidebar}
+          >
+            {m.drawing_menu_drawings()}
+          </MainMenu.Item>
+          {canEdit && (
+            <MainMenu.Item
+              className={SHARE_MENU_ITEM_CLASS}
+              icon={<Share2Icon className="h-4 w-4" />}
+              onSelect={() => setShareOpen(true)}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                {m.drawing_share()}
+                {isShared && <SharingDot />}
+              </span>
+            </MainMenu.Item>
+          )}
+          <MainMenu.Item
+            // Trashed drawings have no top-right bar, so the menu is the way in.
+            className={readOnly ? undefined : SHARE_MENU_ITEM_CLASS}
+            icon={<MessageSquareIcon className="h-4 w-4" />}
+            onSelect={toggleComments}
+          >
+            {m.comments_title()}
+          </MainMenu.Item>
+          {canEdit && requestMoveToSpace && moveLabel && (
+            <MainMenu.Item
+              icon={<Users className="h-4 w-4" />}
+              onSelect={() =>
+                requestMoveToSpace(
+                  { type: "drawing", id: drawingId, space },
+                  name,
+                )
+              }
+            >
+              {moveLabel}
+            </MainMenu.Item>
+          )}
+          <MainMenu.Separator />
+          <MainMenu.DefaultItems.LoadScene />
+          <MainMenu.DefaultItems.SaveToActiveFile />
+          {embedsMenu}
+          <MainMenu.DefaultItems.Export />
+          <MainMenu.DefaultItems.SaveAsImage />
+          <MainMenu.DefaultItems.SearchMenu />
+          <MainMenu.DefaultItems.Help />
+          <MainMenu.DefaultItems.ClearCanvas />
+          <MainMenu.Separator />
+          <MainMenu.Group title={m.drawing_menu_excalidraw_links()}>
+            <MainMenu.DefaultItems.Socials />
+          </MainMenu.Group>
+          <MainMenu.Separator />
+          <MainMenu.DefaultItems.ChangeCanvasBackground />
+        </MainMenu>
+        {/* No autosave in read-only mode, so no save status to report. */}
+        {!readOnly && (
+          <FooterRightPortal>
+            <ReconnectingIndicator
+              status={connectionStatus}
+              className="order-first mr-2 h-auto self-stretch"
+            />
+            {canEdit && (
+              <AutoSaveStatusPill status={saveStatus} onDevice={onDevice} />
+            )}
+          </FooterRightPortal>
+        )}
+      </>
+    ),
+    [
+      room,
+      connectionStatus,
+      toggleSidebar,
+      canEdit,
+      isShared,
+      readOnly,
+      toggleComments,
+      requestMoveToSpace,
+      moveLabel,
+      drawingId,
+      space,
+      name,
+      embedsMenu,
+      saveStatus,
+      onDevice,
+    ],
+  )
   if (!drawing || drawingName === undefined || !initialData) return null
 
   return (
@@ -547,135 +710,11 @@ export function DrawingCanvas({
         onExport={room.imagesLoaded}
         userToFollow={room.userToFollow}
         viewportStatusFrame={followStatusFrame}
-        renderTopLeftUI={() => (
-          <TopLeftControls
-            // `key` resets the uncontrolled input when the cached drawing name
-            // changes from outside (e.g., rename triggered in the sidebar).
-            key={drawingName}
-            initialName={drawingName}
-            readOnly={!canEdit}
-            onToggleSidebar={toggleSidebar}
-            onSubmit={handleNameSubmit}
-          />
-        )}
-        renderTopRightUI={
-          readOnly
-            ? undefined
-            : // On a phone these are in the menu, and null keeps Excalidraw's
-              // own Library button there.
-              (isMobile) =>
-                isMobile ? null : (
-                  <>
-                    <PresenceAvatars room={room} className={PRESENCE_CLASS} />
-                    <CommentsButton
-                      drawingId={drawingId}
-                      active={commentsOpen}
-                      onClick={toggleComments}
-                      className={SHARE_BUTTON_CLASS}
-                    />
-                    {canEdit && (
-                      <Button
-                        data-tour="share"
-                        onClick={() => setShareOpen(true)}
-                        aria-label={m.drawing_share()}
-                        title={m.drawing_share()}
-                        className={SHARE_BUTTON_CLASS}
-                      >
-                        <Share2Icon className="h-3.5 w-3.5" />
-                        <span className={SHARE_LABEL_CLASS}>
-                          {m.drawing_share()}
-                        </span>
-                        {share && <SharingDot />}
-                      </Button>
-                    )}
-                  </>
-                )
-        }
-        UIOptions={{
-          canvasActions: {
-            loadScene: false,
-            saveToActiveFile: false,
-            toggleTheme: false,
-          },
-        }}
+        renderTopLeftUI={renderTopLeftUI}
+        renderTopRightUI={readOnly ? undefined : renderTopRightUI}
+        UIOptions={UI_OPTIONS}
       >
-        <MainMenu>
-          <MenuReconnecting
-            status={room.connectionStatus}
-            className={PRESENCE_MENU_ROW_CLASS}
-          />
-          <MenuParticipants room={room} className={PRESENCE_MENU_ROW_CLASS} />
-          <MainMenu.Item
-            icon={<PanelLeftIcon className="h-4 w-4" />}
-            onSelect={toggleSidebar}
-          >
-            {m.drawing_menu_drawings()}
-          </MainMenu.Item>
-          {canEdit && (
-            <MainMenu.Item
-              className={SHARE_MENU_ITEM_CLASS}
-              icon={<Share2Icon className="h-4 w-4" />}
-              onSelect={() => setShareOpen(true)}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                {m.drawing_share()}
-                {share != null && <SharingDot />}
-              </span>
-            </MainMenu.Item>
-          )}
-          <MainMenu.Item
-            // Trashed drawings have no top-right bar, so the menu is the way in.
-            className={readOnly ? undefined : SHARE_MENU_ITEM_CLASS}
-            icon={<MessageSquareIcon className="h-4 w-4" />}
-            onSelect={toggleComments}
-          >
-            {m.comments_title()}
-          </MainMenu.Item>
-          {canEdit && requestMoveToSpace && moveLabel && (
-            <MainMenu.Item
-              icon={<Users className="h-4 w-4" />}
-              onSelect={() =>
-                requestMoveToSpace(
-                  { type: "drawing", id: drawingId, space },
-                  drawingName,
-                )
-              }
-            >
-              {moveLabel}
-            </MainMenu.Item>
-          )}
-          <MainMenu.Separator />
-          <MainMenu.DefaultItems.LoadScene />
-          <MainMenu.DefaultItems.SaveToActiveFile />
-          {embeds.menu}
-          <MainMenu.DefaultItems.Export />
-          <MainMenu.DefaultItems.SaveAsImage />
-          <MainMenu.DefaultItems.SearchMenu />
-          <MainMenu.DefaultItems.Help />
-          <MainMenu.DefaultItems.ClearCanvas />
-          <MainMenu.Separator />
-          <MainMenu.Group title={m.drawing_menu_excalidraw_links()}>
-            <MainMenu.DefaultItems.Socials />
-          </MainMenu.Group>
-          <MainMenu.Separator />
-          <MainMenu.DefaultItems.ChangeCanvasBackground />
-        </MainMenu>
-        {/* No autosave in read-only mode, so no save status to report. */}
-        {!readOnly && (
-          <FooterRightPortal>
-            <ReconnectingIndicator
-              status={room.connectionStatus}
-              className="order-first mr-2 h-auto self-stretch"
-            />
-            {canEdit && (
-              <SaveStatusPill
-                saving={saving && !onDevice}
-                saved={saved}
-                onDevice={onDevice}
-              />
-            )}
-          </FooterRightPortal>
-        )}
+        {canvasChildren}
       </Excalidraw>
       {embeds.controls}
       {/* Trashed: the banner's palette section stands in. */}

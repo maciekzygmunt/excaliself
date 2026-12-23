@@ -48,15 +48,21 @@ function boxOf(element: AnchorElement): Box {
       width: element.width,
       height: element.height,
     }
-  const xs = points.map(([x]) => x)
-  const ys = points.map(([, y]) => y)
-  const minX = Math.min(...xs)
-  const minY = Math.min(...ys)
+  // A loop, as a long pen stroke has more points than a call takes arguments.
+  let [[minX, minY]] = points
+  let maxX = minX
+  let maxY = minY
+  for (const [x, y] of points) {
+    if (x < minX) minX = x
+    else if (x > maxX) maxX = x
+    if (y < minY) minY = y
+    else if (y > maxY) maxY = y
+  }
   return {
     x: element.x + minX,
     y: element.y + minY,
-    width: Math.max(...xs) - minX,
-    height: Math.max(...ys) - minY,
+    width: maxX - minX,
+    height: maxY - minY,
   }
 }
 
@@ -112,7 +118,6 @@ export function anchorAt(
   elements: readonly AnchorElement[],
   tolerance: number,
 ): NewAnchor {
-  const byId = new Map(elements.map((element) => [element.id, element]))
   let hit: AnchorElement | undefined
   let hitArea = Number.POSITIVE_INFINITY
   for (const element of elements) {
@@ -132,8 +137,9 @@ export function anchorAt(
       hitArea = area
     }
   }
-  if (hit?.containerId) {
-    const container = byId.get(hit.containerId)
+  const containerId = hit?.containerId
+  if (containerId) {
+    const container = elements.find((element) => element.id === containerId)
     if (container && !container.isDeleted) hit = container
   }
   if (!hit) return { x: point.x, y: point.y }

@@ -1,5 +1,12 @@
-import { useMutation } from "@tanstack/react-query"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { MutationObserver, useQueryClient } from "@tanstack/react-query"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { useDebounceCallback } from "./use-debounce-callback"
 
 const DEBOUNCE_MS = 300
@@ -30,7 +37,47 @@ type Options<TData, TPayload> = {
   onError?: (error: unknown) => void
 }
 
-type SaveVars<TPayload> = { payload: TPayload; sig: string }
+type SaveVars<TData, TPayload> = {
+  data: TData
+  payload: TPayload
+  sig: string
+}
+
+type SaveStatus = { saving: boolean; saved: boolean }
+
+/** Outside React state, so a save re-renders its indicator and not the canvas. */
+function createSaveStatus() {
+  let status: SaveStatus = { saving: false, saved: false }
+  let clearSaved: ReturnType<typeof setTimeout> | undefined
+  const listeners = new Set<() => void>()
+  const set = (next: Partial<SaveStatus>) => {
+    status = { ...status, ...next }
+    for (const listener of listeners) listener()
+  }
+  return {
+    get: () => status,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    setSaving: (saving: boolean) => {
+      if (status.saving !== saving) set({ saving })
+    },
+    /** "Saved" clears itself after a moment. */
+    markSaved: () => {
+      clearTimeout(clearSaved)
+      clearSaved = setTimeout(() => set({ saved: false }), SAVED_INDICATOR_MS)
+      if (!status.saved) set({ saved: true })
+    },
+  }
+}
+
+export type SaveStatusStore = ReturnType<typeof createSaveStatus>
+
+export const useSaveStatus = (store: SaveStatusStore): SaveStatus =>
+  useSyncExternalStore(store.subscribe, store.get, store.get)
 
 export function useAutoSave<TData, TPayload>({
   toPayload,
@@ -48,7 +95,7 @@ export function useAutoSave<TData, TPayload>({
   const pausedRef = useRef(paused)
   pausedRef.current = paused
 
-  const [saved, setSaved] = useState(false)
+  const [status] = useState(createSaveStatus)
   const initializedRef = useRef(false)
   const lastSavedSigRef = useRef<string | null>(null)
   const pendingSigRef = useRef<string | null>(null)
@@ -58,28 +105,42 @@ export function useAutoSave<TData, TPayload>({
 
   // All bookkeeping lives in mutation-level callbacks: unlike per-mutate
   // callbacks, they run even after unmount, so the post-settle re-check and
-  // error reporting survive the unmount flush.
-  const { mutateAsync, isPending } = useMutation({
-    mutationFn: (vars: SaveVars<TPayload>) =>
-      handlersRef.current.onSave(vars.payload),
-    scope: scopeId ? { id: scopeId } : undefined,
-    onSuccess: (result, { sig }) => {
-      // A skip must not record its signature, or dedup would never retry it.
-      if (result === "saved") {
-        lastSavedSigRef.current = sig
-        setSaved(true)
-      }
-      // The user may have kept editing — or undone back to the previously
-      // saved state — while this save was in flight. If the latest state no
-      // longer matches what was committed, save it now.
-      const latest = latestDataRef.current
-      if (latest != null && !pausedRef.current) performSaveRef.current(latest)
-    },
-    onError: (err) => handlersRef.current.onError?.(err),
-    onSettled: (_data, _err, { sig }) => {
-      if (pendingSigRef.current === sig) pendingSigRef.current = null
-    },
-  })
+  // error reporting survive the unmount flush. An observer rather than
+  // `useMutation`, which would re-render the canvas around every save.
+  const queryClient = useQueryClient()
+  const observer = useMemo(
+    () =>
+      new MutationObserver(queryClient, {
+        mutationFn: (vars: SaveVars<TData, TPayload>) =>
+          handlersRef.current.onSave(vars.payload),
+        scope: scopeId ? { id: scopeId } : undefined,
+        // A finished save would otherwise hold its whole scene for minutes. Not
+        // 0: a save paused offline is checked again at this interval.
+        gcTime: 10_000,
+        onSuccess: (result, { data, sig }) => {
+          // A skip must not record its signature, or dedup would never retry it.
+          if (result === "saved") {
+            lastSavedSigRef.current = sig
+            status.markSaved()
+          }
+          // The user may have kept editing — or undone back to the previously
+          // saved state — while this save was in flight. If the latest state no
+          // longer matches what was committed, save it now.
+          const latest = latestDataRef.current
+          if (latest != null && latest !== data && !pausedRef.current)
+            performSaveRef.current(latest)
+        },
+        onError: (err) => handlersRef.current.onError?.(err),
+        onSettled: (_data, _err, { sig }) => {
+          if (pendingSigRef.current === sig) pendingSigRef.current = null
+        },
+      }),
+    [queryClient, scopeId, status],
+  )
+  useEffect(
+    () => observer.subscribe(({ isPending }) => status.setSaving(isPending)),
+    [observer, status],
+  )
 
   const performSave = useCallback(
     (data: TData) => {
@@ -90,11 +151,11 @@ export function useAutoSave<TData, TPayload>({
       }
       pendingSigRef.current = sig
       // `flush` awaits the rejection; the catch only silences unawaited saves.
-      const settled = mutateAsync({ payload, sig })
+      const settled = observer.mutate({ data, payload, sig })
       settled.catch(() => {})
       inFlightRef.current = settled
     },
-    [mutateAsync],
+    [observer],
   )
   performSaveRef.current = performSave
 
@@ -149,22 +210,10 @@ export function useAutoSave<TData, TPayload>({
     if (initializedRef.current && latest != null) runDebouncedSave(latest)
   }, [paused, runDebouncedSave])
 
-  // Auto-clear the "Saved" indicator after a moment.
-  useEffect(() => {
-    if (!saved) return
-    const id = setTimeout(() => setSaved(false), SAVED_INDICATOR_MS)
-    return () => clearTimeout(id)
-  }, [saved])
-
   // Flush any pending save on unmount so the user doesn't lose work.
   useEffect(() => {
     return () => flushDebouncedSave()
   }, [flushDebouncedSave])
 
-  return {
-    saving: isPending,
-    saved,
-    handleChange,
-    flush,
-  }
+  return { status, handleChange, flush }
 }

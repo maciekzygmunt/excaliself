@@ -4,7 +4,6 @@ import { randomUUID } from "node:crypto"
 import { and, eq, inArray, isNull, notExists, sql } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawingFiles, drawings, PRIVATE_SPACE, shares } from "@/db/schema"
-import { storedImageBytes } from "@/features/collab/room-file-store"
 import {
   MAX_DRAWING_IMAGE_BYTES,
   parseFileUpload,
@@ -130,7 +129,10 @@ export async function writeDrawingScene(
       return { status: revisions ? "conflict" : "shared" } as const
 
     const existing = await tx
-      .select({ fileId: drawingFiles.fileId })
+      .select({
+        fileId: drawingFiles.fileId,
+        size: sql<number>`octet_length(${drawingFiles.bytes})`,
+      })
       .from(drawingFiles)
       .where(eq(drawingFiles.drawingId, id))
     const existingFileIds = new Set(existing.map((row) => row.fileId))
@@ -151,15 +153,16 @@ export async function writeDrawingScene(
     if (fileIdsToRemove.length > 0)
       await tx.delete(drawingFiles).where(rowsOf(fileIdsToRemove))
 
-    // Measured after the delete, so removing images frees room for new ones.
-    const measureBudget = async () =>
-      MAX_DRAWING_IMAGE_BYTES - (await storedImageBytes(tx, id))
-    let budget = newFiles.length > 0 ? await measureBudget() : 0
+    // Removed images free room for new ones.
+    const removed = new Set(fileIdsToRemove)
+    let budget = MAX_DRAWING_IMAGE_BYTES
+    for (const { fileId, size } of existing)
+      if (!removed.has(fileId)) budget -= size
     const needed = newFiles.reduce((sum, file) => sum + file.byteLength, 0)
     // Images in use come before removed ones. Their bytes go to the client,
     // as an undo may still want them.
     let evictedFiles: PersistedFile[] = []
-    if (needed > budget && kept.length > 0) {
+    if (newFiles.length > 0 && needed > budget && kept.length > 0) {
       const evicted = await tx
         .delete(drawingFiles)
         .where(rowsOf(kept))
@@ -169,12 +172,12 @@ export async function writeDrawingScene(
           bytes: drawingFiles.bytes,
           createdAt: drawingFiles.createdAt,
         })
-      evictedFiles = evicted.map(({ bytes, ...file }) => ({
-        ...file,
+      evictedFiles = evicted.map(({ bytes, ...file }) => {
+        budget += bytes.length
         // PGlite answers with a plain Uint8Array.
-        dataUrl: bytesToDataUrl(file.mimeType, Buffer.from(bytes)),
-      }))
-      budget = await measureBudget()
+        const dataUrl = bytesToDataUrl(file.mimeType, Buffer.from(bytes))
+        return { ...file, dataUrl }
+      })
     }
     const rowsToInsert = []
     const overCapFileIds: string[] = []

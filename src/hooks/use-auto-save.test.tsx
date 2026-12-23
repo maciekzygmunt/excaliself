@@ -2,7 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, render } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { expect, test, vi } from "vitest"
-import { type SaveOutcome, useAutoSave } from "./use-auto-save"
+import {
+  type SaveOutcome,
+  type SaveStatusStore,
+  useAutoSave,
+  useSaveStatus,
+} from "./use-auto-save"
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient()
@@ -14,6 +19,7 @@ function Harness({
   onChangeRef,
   flushRef,
   savedRef,
+  rendersRef,
   onError,
   paused = false,
   skipInitialChange = false,
@@ -25,11 +31,13 @@ function Harness({
     current: ((options?: { resend?: boolean }) => Promise<void>) | null
   }
   savedRef?: { current: boolean }
+  /** Counts the host's renders. */
+  rendersRef?: { current: number }
   onError?: (error: unknown) => void
   paused?: boolean
   skipInitialChange?: boolean
 }) {
-  const { handleChange, flush, saved } = useAutoSave<string, string>({
+  const { handleChange, flush, status } = useAutoSave<string, string>({
     toPayload: (d) => d,
     getSignature: (p) => p,
     onSave: async (payload) =>
@@ -40,6 +48,18 @@ function Harness({
   })
   onChangeRef.current = handleChange
   if (flushRef) flushRef.current = flush
+  if (rendersRef) rendersRef.current++
+  return <Status status={status} savedRef={savedRef} />
+}
+
+function Status({
+  status,
+  savedRef,
+}: {
+  status: SaveStatusStore
+  savedRef?: { current: boolean }
+}) {
+  const { saved } = useSaveStatus(status)
   if (savedRef) savedRef.current = saved
   return null
 }
@@ -357,6 +377,30 @@ test("a write that stored nothing neither claims Saved nor counts as committed",
   expect(onSave).toHaveBeenCalledTimes(2)
   expect(onSave).toHaveBeenLastCalledWith("refused")
   expect(savedRef.current).toBe(true)
+})
+
+test("a save re-renders its indicator, not the canvas that hosts it", async () => {
+  const onChangeRef = { current: null as ((data: string) => void) | null }
+  const flushRef = { current: null as (() => Promise<void>) | null }
+  const savedRef = { current: false }
+  const rendersRef = { current: 0 }
+  render(
+    <Harness
+      onSave={() => Promise.resolve()}
+      onChangeRef={onChangeRef}
+      flushRef={flushRef}
+      savedRef={savedRef}
+      rendersRef={rendersRef}
+    />,
+    { wrapper },
+  )
+
+  act(() => onChangeRef.current?.("edit"))
+  await act(async () => {
+    await flushRef.current?.()
+  })
+  expect(savedRef.current).toBe(true)
+  expect(rendersRef.current).toBe(1)
 })
 
 // Regression: flush() swallowed the rejection, so a handoff proceeded on a

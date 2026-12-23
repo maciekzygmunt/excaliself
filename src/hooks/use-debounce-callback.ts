@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react"
+import { useCallback, useMemo, useRef } from "react"
 
 type DebouncedCallback<TArgs extends unknown[]> = {
   /** Schedule (or reschedule) the callback to fire after the delay. */
@@ -49,5 +49,5 @@ export function useDebounceCallback<TArgs extends unknown[]>(
 
   // No cleanup on unmount: whether a pending invocation should be cancelled,
   // flushed, or left to fire is the caller's policy via cancel()/flush().
-  return { run, cancel, flush }
+  return useMemo(() => ({ run, cancel, flush }), [run, cancel, flush])
 }

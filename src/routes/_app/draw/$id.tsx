@@ -1,27 +1,41 @@
 import { onlineManager, useQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 import { createClientOnlyFn } from "@tanstack/react-start"
-import { lazy, Suspense, useEffect, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Mark } from "@/components/identity"
 import { currentUserQueryOptions } from "@/features/account/queries"
+import { commentThreadsQueryOptions } from "@/features/comments/queries"
+import { drawingEditQueryOptions } from "@/features/drawing-edits/queries"
 import {
   drawingQueryOptions,
   drawingsQueryOptions,
 } from "@/features/drawings/queries"
+import type { getDrawing } from "@/features/drawings/server"
 import {
   deviceDrawingRecord,
   supportsDeviceDrawings,
 } from "@/features/offline/store"
 import { syncDeviceDrawingNow, toastCopied } from "@/features/offline/sync"
+import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { useDocumentTitle } from "@/lib/document-title"
 import { m } from "@/paraglide/messages"
 import { TrashedDrawingBanner } from "../-components/TrashedDrawingBanner"
 
 // Client-only so the server bundle never includes @excalidraw/excalidraw
-const DrawingCanvas = lazy(
-  createClientOnlyFn(() => import("../-components/DrawingCanvas")),
+const loadDrawingCanvas = createClientOnlyFn(
+  () => import("../-components/DrawingCanvas"),
 )
+const DrawingCanvas = lazy(loadDrawingCanvas)
+
+// What the page reads, so a save mirrored into the cache doesn't re-render it.
+const pageDrawing = (drawing: Awaited<ReturnType<typeof getDrawing>>) =>
+  drawing && {
+    id: drawing.id,
+    name: drawing.name,
+    deletedAt: drawing.deletedAt,
+    trashRootId: drawing.trashRootId,
+  }
 
 // The branded canvas loader (spec §4.3): the iris spark mark alone, gently
 // pulsing — no text, static under reduced motion.
@@ -44,6 +58,12 @@ export const Route = createFileRoute("/_app/draw/$id")({
   loader: async ({ params, context, preload }) => {
     const { queryClient } = context
     const detail = drawingQueryOptions(params.id)
+    // What the canvas needs next loads alongside the drawing, not after it.
+    // Failures are the canvas's to report.
+    loadDrawingCanvas().catch(() => {})
+    void queryClient.prefetchQuery(drawingShareQueryOptions(params.id))
+    void queryClient.prefetchQuery(commentThreadsQueryOptions(params.id))
+    void queryClient.prefetchQuery(drawingEditQueryOptions(params.id))
     // Edits this device kept go up first, so the canvas opens on them. If
     // they can't, the offline page opens this device's version.
     const offlinePage = redirect({
@@ -64,16 +84,18 @@ export const Route = createFileRoute("/_app/draw/$id")({
     }
     // Unreachable: open the copy kept on this device, if any.
     // Offline, the fetch would wait for the network instead of failing.
-    const keptHere = () =>
-      owner
-        ? deviceDrawingRecord(owner, params.id).catch(() => undefined)
-        : undefined
+    let kept: ReturnType<typeof deviceDrawingRecord> | undefined
+    const keptHere = () => {
+      if (owner)
+        kept ??= deviceDrawingRecord(owner, params.id).catch(() => undefined)
+      return kept
+    }
     // Another tab may have uploaded this device's edits: a cached scene, or a
     // cached "not found", that differs from the clean copy is stale.
     const cached = queryClient.getQueryData(detail.queryKey)
     if (cached !== undefined) {
-      const kept = await keptHere()
-      if (kept?.status === "clean" && kept.data !== cached?.data)
+      const copy = await keptHere()
+      if (copy?.status === "clean" && copy.data !== cached?.data)
         queryClient.removeQueries({ queryKey: detail.queryKey, exact: true })
     }
     // A cached scene has no images, so this comes before it too.
@@ -102,7 +124,10 @@ export const Route = createFileRoute("/_app/draw/$id")({
 function DrawingPage() {
   const { id } = Route.useParams()
   const navigate = useNavigate()
-  const { data: drawing } = useQuery(drawingQueryOptions(id))
+  const { data: drawing } = useQuery({
+    ...drawingQueryOptions(id),
+    select: pageDrawing,
+  })
   const { copied } = Route.useLoaderData()
 
   // Deferred: on a fresh page load the Toaster, a later sibling, subscribes
@@ -140,6 +165,10 @@ function DrawingPage() {
     drawingId: string
     name: string | null
   } | null>(null)
+  const handleLinkDead = useCallback(
+    (name: string | null) => setTrashedBy({ drawingId: id, name }),
+    [id],
+  )
 
   if (isGone) return <LoadingState />
 
@@ -167,7 +196,7 @@ function DrawingPage() {
             key={`${id}:${isTrashed}`}
             drawingId={id}
             readOnly={isTrashed}
-            onLinkDead={(name) => setTrashedBy({ drawingId: id, name })}
+            onLinkDead={handleLinkDead}
           />
         </Suspense>
       </div>

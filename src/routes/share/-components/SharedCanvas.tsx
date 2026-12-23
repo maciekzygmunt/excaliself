@@ -46,6 +46,15 @@ const PRESENCE_MENU_ROW_CLASS = "@min-[72rem]/canvas:hidden!"
 // On a phone, view mode shows a button to leave it, which a viewer can't do.
 const VIEW_ONLY_CLASS = "[&_button.disable-view-mode]:hidden!"
 
+const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
+  canvasActions: {
+    loadScene: false,
+    saveToActiveFile: false,
+    toggleTheme: false,
+    clearCanvas: false,
+  },
+}
+
 type Props = {
   drawing: { id: string; name: string; data: string }
   /** The images the server holds; the canvas fetches their bytes. */
@@ -67,9 +76,9 @@ export function SharedCanvas({
   onLinkDead,
   onSceneUnreadable,
 }: Props) {
-  const initialData = useMemo(
+  // Read once: the Room owns the scene from here on.
+  const [initialData] = useState(
     () => buildInitialSceneData({ data: drawing.data }).initialData,
-    [drawing.data],
   )
   const { getInitialData, initialState, observeViewport } = useDrawingViewport(
     drawing.id,
@@ -119,6 +128,90 @@ export function SharedCanvas({
   const shownName = isGuest ? name : (room.self?.name ?? name)
   const canEdit = room.canEdit ?? permission === "edit"
   const embeds = useEmbeds(excalidrawAPI, !canEdit)
+  const embedsMenu = embeds.menu
+  const connectionStatus = room.connectionStatus
+  const guestColor = room.self?.color ?? null
+
+  // Excalidraw skips a render only when every prop is the one it had, its
+  // children too.
+  const renderTopLeftUI = useCallback(
+    () => <GuestTitle name={drawing.name} className="hidden lg:flex" />,
+    [drawing.name],
+  )
+  const renderTopRightUI = useCallback(
+    // On a phone this row has no room, so it all moves to the menu.
+    (isMobile: boolean) =>
+      isMobile ? null : (
+        <>
+          <ReconnectingIndicator
+            status={connectionStatus}
+            className={PRESENCE_CLASS}
+          />
+          <PresenceAvatars room={room} className={PRESENCE_CLASS} />
+          <GuestNamePill
+            name={shownName}
+            color={guestColor}
+            editable={isGuest}
+            onNameChange={handleNameChange}
+            className={NAME_PILL_CLASS}
+          />
+        </>
+      ),
+    [room, connectionStatus, shownName, guestColor, isGuest, handleNameChange],
+  )
+  const canvasChildren = useMemo(
+    () => (
+      <>
+        {/* A custom menu replaces the default, so its items are restated. */}
+        <MainMenu>
+          {/* Stands in for the top-left title where that one is hidden. */}
+          <div className="lg:hidden">
+            <GuestTitle name={drawing.name} className="px-2 py-2" />
+            <MainMenu.Separator />
+          </div>
+          <MenuReconnecting
+            status={connectionStatus}
+            className={PRESENCE_MENU_ROW_CLASS}
+          />
+          <MenuParticipants room={room} className={PRESENCE_MENU_ROW_CLASS} />
+          <div className={NAME_MENU_ROW_CLASS}>
+            <GuestNamePill
+              name={shownName}
+              color={guestColor}
+              editable={isGuest}
+              onNameChange={handleNameChange}
+              className="h-9 w-full max-w-none bg-transparent px-2 shadow-none"
+            />
+            <MainMenu.Separator />
+          </div>
+          {isGuest && <MenuSignIn token={token} />}
+          {embedsMenu}
+          <MainMenu.DefaultItems.Export />
+          <MainMenu.DefaultItems.SaveAsImage />
+          <MainMenu.DefaultItems.SearchMenu />
+          <MainMenu.DefaultItems.Help />
+          <MainMenu.Separator />
+          <MainMenu.Group title={m.guest_excalidraw_links()}>
+            <MainMenu.DefaultItems.Socials />
+          </MainMenu.Group>
+        </MainMenu>
+        <FooterRightPortal>
+          <GuestAttribution token={token} showSignIn={isGuest} />
+        </FooterRightPortal>
+      </>
+    ),
+    [
+      drawing.name,
+      room,
+      connectionStatus,
+      shownName,
+      guestColor,
+      isGuest,
+      handleNameChange,
+      token,
+      embedsMenu,
+    ],
+  )
 
   return (
     <div
@@ -145,73 +238,11 @@ export function SharedCanvas({
         onScrollChange={room.onScrollChange}
         userToFollow={room.userToFollow}
         viewportStatusFrame={followStatusFrame}
-        renderTopLeftUI={() => (
-          <GuestTitle name={drawing.name} className="hidden lg:flex" />
-        )}
-        // On a phone this row has no room, so it all moves to the menu.
-        renderTopRightUI={(isMobile) =>
-          isMobile ? null : (
-            <>
-              <ReconnectingIndicator
-                status={room.connectionStatus}
-                className={PRESENCE_CLASS}
-              />
-              <PresenceAvatars room={room} className={PRESENCE_CLASS} />
-              <GuestNamePill
-                name={shownName}
-                color={room.self?.color ?? null}
-                editable={isGuest}
-                onNameChange={handleNameChange}
-                className={NAME_PILL_CLASS}
-              />
-            </>
-          )
-        }
-        UIOptions={{
-          canvasActions: {
-            loadScene: false,
-            saveToActiveFile: false,
-            toggleTheme: false,
-            clearCanvas: false,
-          },
-        }}
+        renderTopLeftUI={renderTopLeftUI}
+        renderTopRightUI={renderTopRightUI}
+        UIOptions={UI_OPTIONS}
       >
-        {/* A custom menu replaces the default, so its items are restated. */}
-        <MainMenu>
-          {/* Stands in for the top-left title where that one is hidden. */}
-          <div className="lg:hidden">
-            <GuestTitle name={drawing.name} className="px-2 py-2" />
-            <MainMenu.Separator />
-          </div>
-          <MenuReconnecting
-            status={room.connectionStatus}
-            className={PRESENCE_MENU_ROW_CLASS}
-          />
-          <MenuParticipants room={room} className={PRESENCE_MENU_ROW_CLASS} />
-          <div className={NAME_MENU_ROW_CLASS}>
-            <GuestNamePill
-              name={shownName}
-              color={room.self?.color ?? null}
-              editable={isGuest}
-              onNameChange={handleNameChange}
-              className="h-9 w-full max-w-none bg-transparent px-2 shadow-none"
-            />
-            <MainMenu.Separator />
-          </div>
-          {isGuest && <MenuSignIn token={token} />}
-          {embeds.menu}
-          <MainMenu.DefaultItems.Export />
-          <MainMenu.DefaultItems.SaveAsImage />
-          <MainMenu.DefaultItems.SearchMenu />
-          <MainMenu.DefaultItems.Help />
-          <MainMenu.Separator />
-          <MainMenu.Group title={m.guest_excalidraw_links()}>
-            <MainMenu.DefaultItems.Socials />
-          </MainMenu.Group>
-        </MainMenu>
-        <FooterRightPortal>
-          <GuestAttribution token={token} showSignIn={isGuest} />
-        </FooterRightPortal>
+        {canvasChildren}
       </Excalidraw>
       {embeds.controls}
     </div>

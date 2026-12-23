@@ -210,10 +210,22 @@ export function survivingLinks(
   links: EmbedLink[],
 ) {
   if (!links.length || previous === html) return links
-  const before = prepareHtml(previous).stableKeys
-  const after = prepareHtml(html).stableKeys
-  return links.filter(
+  return linksBetween(
+    prepareHtml(previous).stableKeys,
+    prepareHtml(html).stableKeys,
+    links,
+  )
+}
+
+type StableKeys = ReturnType<typeof prepareHtml>["stableKeys"]
+
+/** `survivingLinks` between two sources that are already parsed. */
+export const linksBetween = (
+  before: StableKeys,
+  after: StableKeys,
+  links: EmbedLink[],
+) =>
+  links.filter(
     ({ button }) =>
       before.has(button) && before.get(button) === after.get(button),
   )
-}

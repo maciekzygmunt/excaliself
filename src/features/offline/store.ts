@@ -15,6 +15,8 @@ export type DeviceDrawing = {
   status: "clean" | "pending"
   /** The editor session that wrote the latest draft. */
   writer?: string
+  /** Its stored images. Missing on copies kept before this was recorded. */
+  fileIds?: readonly string[]
 }
 
 type StoredFile = PersistedFile & { owner: string; drawingId: string }
@@ -133,24 +135,52 @@ const done = <T>(request: IDBRequest<T>) =>
     request.onerror = () => reject(request.error)
   })
 
+type Stores = {
+  drawings: IDBObjectStore
+  files: IDBObjectStore
+  /** Call after a write: every tab hears of it once it commits. */
+  changed: () => void
+}
+
 /** Runs `body` in one transaction; resolves once it commits. */
 async function transact<T>(
   mode: IDBTransactionMode,
-  body: (stores: {
-    drawings: IDBObjectStore
-    files: IDBObjectStore
-  }) => Promise<T>,
+  body: (stores: Stores) => Promise<T>,
 ): Promise<T> {
-  const tx = (await openDatabase()).transaction([DRAWINGS, FILES], mode)
+  return run([DRAWINGS, FILES], mode, (tx, changed) =>
+    body({
+      drawings: tx.objectStore(DRAWINGS),
+      files: tx.objectStore(FILES),
+      changed,
+    }),
+  )
+}
+
+/** As `transact`, without locking the images. */
+async function transactRecords<T>(
+  mode: IDBTransactionMode,
+  body: (stores: Omit<Stores, "files">) => Promise<T>,
+): Promise<T> {
+  return run([DRAWINGS], mode, (tx, changed) =>
+    body({ drawings: tx.objectStore(DRAWINGS), changed }),
+  )
+}
+
+async function run<T>(
+  stores: string[],
+  mode: IDBTransactionMode,
+  body: (tx: IDBTransaction, changed: () => void) => Promise<T>,
+): Promise<T> {
+  const tx = (await openDatabase()).transaction(stores, mode)
   const committed = new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve()
     tx.onabort = () => reject(tx.error ?? new Error("Device write aborted"))
   })
+  let wrote = false
   let result: T
   try {
-    result = await body({
-      drawings: tx.objectStore(DRAWINGS),
-      files: tx.objectStore(FILES),
+    result = await body(tx, () => {
+      wrote = true
     })
   } catch (error) {
     committed.catch(() => {})
@@ -162,7 +192,7 @@ async function transact<T>(
     throw error
   }
   await committed
-  if (mode === "readwrite") {
+  if (wrote) {
     changes.dispatchEvent(new Event("change"))
     openChannel().postMessage("change")
   }
@@ -177,8 +207,10 @@ async function storedFileIds(files: IDBObjectStore, owner: string, id: string) {
   return new Set(keys.map((key) => (key as [string, string, string])[2]))
 }
 
-const sameIds = (a: ReadonlySet<string>, b: readonly string[]) =>
-  a.size === b.length && b.every((fileId) => a.has(fileId))
+function sameIds(a: Iterable<string>, b: readonly string[]) {
+  const ids = new Set(a)
+  return ids.size === b.length && b.every((fileId) => ids.has(fileId))
+}
 
 function putFiles(
   files: IDBObjectStore,
@@ -209,7 +241,7 @@ export const readDeviceDrawing = (owner: string, id: string) =>
 
 /** The record without its images. */
 export const deviceDrawingRecord = (owner: string, id: string) =>
-  transact(
+  transactRecords(
     "readonly",
     ({ drawings }): Promise<DeviceDrawing | undefined> =>
       done(drawings.get([owner, id])),
@@ -217,7 +249,7 @@ export const deviceDrawingRecord = (owner: string, id: string) =>
 
 /** Names only: a key cursor on the names index never loads scenes or images. */
 export const listDeviceDrawings = (owner: string) =>
-  transact(
+  transactRecords(
     "readonly",
     ({ drawings }) =>
       new Promise<{ id: string; name: string }[]>((resolve, reject) => {
@@ -236,7 +268,7 @@ export const listDeviceDrawings = (owner: string) =>
   )
 
 export const listPendingDeviceDrawings = (owner: string) =>
-  transact("readonly", async ({ drawings }) => {
+  transactRecords("readonly", async ({ drawings }) => {
     // An index's getAllKeys gives primary keys: [owner, id].
     const keys = await done(
       drawings.index("status").getAllKeys([owner, "pending"]),
@@ -284,11 +316,11 @@ export function keepDeviceDrawing(
   baseRevision: string,
 ) {
   const { id, name, data } = drawing
-  return transact("readwrite", async ({ drawings, files }) => {
+  const fileIds = drawing.files.map((file) => file.fileId)
+  return transact("readwrite", async ({ drawings, files, changed }) => {
     const current: DeviceDrawing | undefined = await done(
       drawings.get([owner, id]),
     )
-    const fileIds = drawing.files.map((file) => file.fileId)
     if (await isKept(files, current, baseRevision, fileIds)) return
     drawings.put({
       owner,
@@ -297,73 +329,135 @@ export function keepDeviceDrawing(
       data,
       baseRevision,
       status: "clean",
+      fileIds,
     } satisfies DeviceDrawing)
     files.delete(filesOf(owner, id))
     putFiles(files, owner, id, drawing.files)
+    changed()
   })
 }
 
 /** Follows a rename made online. Unsent edits stay as they are. */
 export function renameDeviceDrawing(owner: string, id: string, name: string) {
-  return transact("readwrite", async ({ drawings }) => {
+  return transactRecords("readwrite", async ({ drawings, changed }) => {
     const current: DeviceDrawing | undefined = await done(
       drawings.get([owner, id]),
     )
-    if (current && current.name !== name) drawings.put({ ...current, name })
+    if (!current || current.name === name) return
+    drawings.put({ ...current, name })
+    changed()
   })
 }
+
+type DraftScene = Pick<
+  ScenePayload,
+  "data" | "files" | "fileIds" | "keepFileIds"
+>
 
 /**
  * Stores an edit. False when the drawing isn't kept on this device. A writer
  * taking over from another brings `base`, the version its edits build on;
  * its own later drafts keep the base its saves advanced.
  */
-export function writeDeviceDraft(
+export const writeDeviceDraft = (
   owner: string,
   id: string,
-  scene: ScenePayload,
+  scene: DraftScene,
+  writer: string,
+  base: string | null,
+) =>
+  // It may take two transactions, so tabs take turns and the later draft wins.
+  navigator.locks.request(`excaliself:offline-draft:${owner}:${id}`, () =>
+    storeDraft(owner, id, scene, writer, base),
+  )
+
+async function storeDraft(
+  owner: string,
+  id: string,
+  scene: DraftScene,
   writer: string,
   base: string | null,
 ) {
-  return transact("readwrite", async ({ drawings, files }) => {
+  // By id: an image the canvas is still loading keeps its bytes here.
+  const used = new Set([...scene.fileIds, ...scene.keepFileIds])
+  const draftOf = (current: DeviceDrawing): DeviceDrawing => ({
+    ...current,
+    data: scene.data,
+    status: "pending",
+    writer,
+    baseRevision: current.writer === writer ? current.baseRevision : base,
+  })
+  // Most edits leave the images alone, so the first try never locks them.
+  // It gives back the record when they did change.
+  const seen = await transactRecords(
+    "readwrite",
+    async ({ drawings, changed }) => {
+      const current: DeviceDrawing | undefined = await done(
+        drawings.get([owner, id]),
+      )
+      if (!current) return false
+      const held = current.fileIds
+      if (
+        !held?.every((fileId) => used.has(fileId)) ||
+        !scene.files.every(({ fileId }) => held.includes(fileId))
+      )
+        return current
+      if (current.data !== scene.data) {
+        drawings.put(draftOf(current))
+        changed()
+      }
+      return true
+    },
+  )
+  if (typeof seen === "boolean") return seen
+  return transact("readwrite", async ({ drawings, files, changed }) => {
     const current: DeviceDrawing | undefined = await done(
       drawings.get([owner, id]),
     )
     if (!current) return false
+    // Another tab kept the server's version since the first try. This edit
+    // doesn't build on it.
+    const moved = current.data !== seen.data
     const storedIds = await storedFileIds(files, owner, id)
-    // By id: an image the canvas is still loading keeps its bytes here.
-    const used = new Set([...scene.fileIds, ...scene.keepFileIds])
     const added = scene.files.filter((file) => !storedIds.has(file.fileId))
-    if (current.data !== scene.data || added.length > 0)
-      drawings.put({
-        ...current,
-        data: scene.data,
-        status: "pending",
-        writer,
-        baseRevision: current.writer === writer ? current.baseRevision : base,
-      })
+    drawings.put({
+      ...(current.data !== scene.data || added.length > 0
+        ? draftOf(moved ? { ...seen, name: current.name } : current)
+        : current),
+      fileIds: [
+        ...[...storedIds].filter((fileId) => used.has(fileId)),
+        ...added.map((file) => file.fileId),
+      ],
+    })
     putFiles(files, owner, id, added)
     for (const fileId of storedIds)
       if (!used.has(fileId)) files.delete([owner, id, fileId])
+    changed()
     return true
   })
 }
 
 /** Adds images the server already holds. Not an edit, so the status stays. */
-export function addDeviceImages(
+export async function addDeviceImages(
   owner: string,
   id: string,
   images: readonly PersistedFile[],
 ) {
+  // Most opens find them all here already, and need no lock on the images.
+  const listed = (await deviceDrawingRecord(owner, id))?.fileIds
+  if (images.every(({ fileId }) => listed?.includes(fileId))) return
   return transact("readwrite", async ({ drawings, files }) => {
-    if (!(await done(drawings.get([owner, id])))) return
-    const storedIds = await storedFileIds(files, owner, id)
-    putFiles(
-      files,
-      owner,
-      id,
-      images.filter((image) => !storedIds.has(image.fileId)),
+    const current: DeviceDrawing | undefined = await done(
+      drawings.get([owner, id]),
     )
+    if (!current) return
+    const storedIds = await storedFileIds(files, owner, id)
+    const added = images.filter((image) => !storedIds.has(image.fileId))
+    putFiles(files, owner, id, added)
+    drawings.put({
+      ...current,
+      fileIds: [...storedIds, ...added.map((image) => image.fileId)],
+    })
   })
 }
 
@@ -372,7 +466,7 @@ export function addDeviceImages(
  * copy holds just that. A later draft of the same writer builds on it; one
  * of another editor keeps its base, so its upload can't overwrite this save.
  */
-export function markDeviceDrawingSaved(
+export async function markDeviceDrawingSaved(
   owner: string,
   id: string,
   saved: {
@@ -384,16 +478,23 @@ export function markDeviceDrawingSaved(
   revision: string,
   writer: string | undefined,
 ) {
-  return transact("readwrite", async ({ drawings, files }) => {
+  // An older copy doesn't list its images, so those are read first.
+  const listed = (await deviceDrawingRecord(owner, id))?.fileIds
+  const olderIds = listed
+    ? []
+    : await transact("readonly", async ({ files }) => [
+        ...(await storedFileIds(files, owner, id)),
+      ])
+  return transactRecords("readwrite", async ({ drawings, changed }) => {
     const current: DeviceDrawing | undefined = await done(
       drawings.get([owner, id]),
     )
     if (!current) return
-    const storedIds = await storedFileIds(files, owner, id)
+    const fileIds = current.fileIds ?? olderIds
     const same =
       current.data === saved.data &&
-      saved.fileIds.every((fileId) => storedIds.has(fileId)) &&
-      [...storedIds].every(
+      saved.fileIds.every((fileId) => fileIds.includes(fileId)) &&
+      fileIds.every(
         (fileId) =>
           saved.fileIds.includes(fileId) || saved.keepFileIds?.includes(fileId),
       )
@@ -402,7 +503,9 @@ export function markDeviceDrawingSaved(
       ...current,
       baseRevision: revision,
       status: same ? "clean" : "pending",
+      fileIds,
     })
+    changed()
   })
 }
 
@@ -414,9 +517,11 @@ export function createDeviceDrawing(owner: string, name: string) {
     data: JSON.stringify({ elements: [], appState: {} }),
     baseRevision: null,
     status: "pending",
+    fileIds: [],
   }
-  return transact("readwrite", async ({ drawings }) => {
+  return transactRecords("readwrite", async ({ drawings, changed }) => {
     drawings.put(drawing)
+    changed()
     return drawing
   })
 }
@@ -430,7 +535,7 @@ export function moveToNewDeviceDrawing(
   id: string,
   name: string,
 ) {
-  return transact("readwrite", async ({ drawings, files }) => {
+  return transact("readwrite", async ({ drawings, files, changed }) => {
     const current: DeviceDrawing | undefined = await done(
       drawings.get([owner, id]),
     )
@@ -447,27 +552,32 @@ export function moveToNewDeviceDrawing(
     files.delete(filesOf(owner, id))
     drawings.put(copy)
     putFiles(files, owner, copy.id, stored)
+    changed()
     return copy
   })
 }
 
 /** Drops a copy that holds no unsaved edits. */
-export function forgetDeviceDrawing(owner: string, id: string) {
-  return transact("readwrite", async ({ drawings, files }) => {
+export async function forgetDeviceDrawing(owner: string, id: string) {
+  // Checked first: usually there is nothing to drop, and no lock to take.
+  if ((await deviceDrawingRecord(owner, id))?.status !== "clean") return
+  return transact("readwrite", async ({ drawings, files, changed }) => {
     const current: DeviceDrawing | undefined = await done(
       drawings.get([owner, id]),
     )
     if (current?.status !== "clean") return
     drawings.delete([owner, id])
     files.delete(filesOf(owner, id))
+    changed()
   })
 }
 
 /** Drops every copy an account kept. For an account that was deleted. */
 export function purgeDeviceDrawings(owner: string) {
   const all = IDBKeyRange.bound([owner], [owner, []])
-  return transact("readwrite", async ({ drawings, files }) => {
+  return transact("readwrite", async ({ drawings, files, changed }) => {
     drawings.delete(all)
     files.delete(all)
+    changed()
   })
 }

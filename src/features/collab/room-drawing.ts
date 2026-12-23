@@ -27,16 +27,19 @@ export async function resolveRoomForDrawing(
   if (!session || !drawingId) return { status: "refused" }
   const { user } = session
 
-  const [drawing] = await db
-    .select({
-      id: drawings.id,
-      space: drawings.space,
-      createdBy: drawings.createdBy,
-      deletedAt: drawings.deletedAt,
-    })
-    .from(drawings)
-    .where(eq(drawings.id, drawingId))
-  const member = { id: user.id, spaces: await memberSpaces(db, user.id) }
+  const [[drawing], spaces] = await Promise.all([
+    db
+      .select({
+        id: drawings.id,
+        space: drawings.space,
+        createdBy: drawings.createdBy,
+        deletedAt: drawings.deletedAt,
+      })
+      .from(drawings)
+      .where(eq(drawings.id, drawingId)),
+    memberSpaces(db, user.id),
+  ])
+  const member = { id: user.id, spaces }
   if (
     !drawing ||
     !canSee(drawing, member) ||

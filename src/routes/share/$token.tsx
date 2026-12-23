@@ -19,9 +19,10 @@ import { SignInGate } from "./-components/SignInGate"
 import { TooManyAttempts } from "./-components/TooManyAttempts"
 
 // Client-only, so Excalidraw stays out of the server bundle.
-const SharedCanvas = lazy(
-  createClientOnlyFn(() => import("./-components/SharedCanvas")),
+const loadSharedCanvas = createClientOnlyFn(
+  () => import("./-components/SharedCanvas"),
 )
+const SharedCanvas = lazy(loadSharedCanvas)
 
 const LoadingState = () => (
   <div
@@ -40,6 +41,8 @@ export const Route = createFileRoute("/share/$token")({
     "full" in search ? { full: true } : {},
   // Re-runs per navigation (staleTime 0), so a stopped link dies on next load.
   loader: async ({ params }) => {
+    // Alongside the drawing, not after it. A failure is the render's to report.
+    loadSharedCanvas().catch(() => {})
     const visit = await resolveShareToken({ data: params.token })
     // The drawing page applies the usual Team access rule.
     if (visit.status === "moved")
