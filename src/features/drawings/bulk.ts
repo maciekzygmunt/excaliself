@@ -7,6 +7,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawings, stars } from "@/db/schema"
 import { assertFolderTarget } from "@/features/folders/ownership"
+import { lockFolderTreeOf } from "@/features/folders/tree-lock"
 import { editableBy, visibleLiveTo } from "@/features/spaces/access"
 
 // Live drawings the caller can change, among `ids`.
@@ -60,7 +61,7 @@ export async function starDrawings(
           .where(
             and(
               eq(stars.userId, userId),
-              inArray(stars.drawingId, ids),
+              inArray(stars.drawingId, db.select({ id: seen.id }).from(seen)),
               allSeen,
             ),
           )
@@ -81,20 +82,14 @@ export async function moveDrawingsToFolder(
   folderId: string | null,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const targetSpace = folderId
-      ? await assertFolderTarget(tx, userId, folderId)
-      : undefined
+    // To the top too: several row locks could deadlock with a folder's trash.
+    const spaces = folderId
+      ? [await assertFolderTarget(tx, userId, folderId)]
+      : await lockFolderTreeOf(tx, "place", userId, drawings, ids)
     const moved = await tx
       .update(drawings)
       .set({ folderId, updatedAt: new Date() })
-      .where(
-        and(
-          editable(userId, ids),
-          targetSpace === undefined
-            ? undefined
-            : eq(drawings.space, targetSpace),
-        ),
-      )
+      .where(and(editable(userId, ids), inArray(drawings.space, spaces)))
       .returning({ id: drawings.id })
     assertAll(moved, ids)
   })

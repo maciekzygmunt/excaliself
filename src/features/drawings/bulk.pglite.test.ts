@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { eq, inArray } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm"
 import { beforeAll, expect, test } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
@@ -18,6 +18,7 @@ import {
   restoreDrawingUnit,
   restoreDrawingUnits,
 } from "@/features/trash/restore"
+import { trashFolderUnit } from "@/features/trash/trash"
 import { moveDrawingsToFolder, starDrawings, trashDrawings } from "./bulk"
 
 const member = { id: "member-b", email: "b@example.com", name: "B" }
@@ -163,3 +164,31 @@ test("a move to Team takes only Private drawings, to Team root, and redirects me
       .where(eq(shareRedirects.token, "m-token")),
   ).toEqual([{ drawingId: "m-1" }])
 }, 30_000)
+
+// Postgres takes 65,535 values in a statement, so each id may appear only once.
+test("a selection of 33,000 drawings can be starred, unstarred, moved, trashed and restored", async () => {
+  await db.insert(folders).values({
+    id: "big-folder",
+    name: "Big",
+    space: "private",
+    createdBy: member.id,
+  })
+  await db.execute(
+    sql`insert into drawings (id, name, space, "createdBy", "folderId", "createdAt", "updatedAt") select 'big-' || i, 'Big', 'private', ${member.id}, 'big-folder', now(), now() from generate_series(1, 33000) i`,
+  )
+  const ids = Array.from({ length: 33_000 }, (_, i) => `big-${i + 1}`)
+
+  await starDrawings(db, member.id, ids, true)
+  await starDrawings(db, member.id, ids, false)
+  await trashDrawings(db, member.id, ids)
+  await trashFolderUnit(db, member.id, "big-folder")
+  await restoreDrawingUnits(db, member.id, ids)
+  await moveDrawingsToFolder(db, member.id, ids, null)
+
+  expect(
+    await db
+      .select({ id: drawings.id })
+      .from(drawings)
+      .where(and(eq(drawings.name, "Big"), isNotNull(drawings.folderId))),
+  ).toEqual([])
+}, 60_000)

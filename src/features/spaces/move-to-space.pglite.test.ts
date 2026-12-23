@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { inArray } from "drizzle-orm"
+import { inArray, sql } from "drizzle-orm"
 import { beforeAll, expect, test } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
@@ -351,4 +351,39 @@ test("trashed items, and targets that are trashed or in another space, are refus
       "Folder not found",
     )
   expect(await spaceOf(drawings, ["r-live"])).toEqual({ "r-live": "team" })
+}, 30_000)
+
+test("a folder takes its drawings along when the mover loses edit access mid-move", async () => {
+  await db.insert(folders).values({ ...team("race-folder")[0] })
+  await db
+    .insert(drawings)
+    .values({ ...team("race-drawing")[0], folderId: "race-folder" })
+  // Stands in for an admin whose change commits between the two updates.
+  await db.execute(sql`
+    create function downgrade() returns trigger language plpgsql as $$ begin
+      update space_members set permission = 'view'
+      where "spaceId" = 'team' and "userId" = 'both';
+      return null;
+    end $$`)
+  await db.execute(
+    sql`create trigger downgrade after update on folders for each statement execute function downgrade()`,
+  )
+
+  const moved = await moveToSpace(
+    db,
+    both.id,
+    { type: "folder", id: "race-folder" },
+    "acme",
+    null,
+    "team",
+  )
+  await db.execute(sql`drop trigger downgrade on folders`)
+
+  expect(moved).toEqual(["race-drawing"])
+  expect(await spaceOf(folders, ["race-folder"])).toEqual({
+    "race-folder": "acme",
+  })
+  expect(await spaceOf(drawings, ["race-drawing"])).toEqual({
+    "race-drawing": "acme",
+  })
 }, 30_000)

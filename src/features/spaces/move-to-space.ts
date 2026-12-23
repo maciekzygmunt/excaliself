@@ -99,15 +99,12 @@ export async function moveToSpace(
           parentId: sql`case when ${eq(folders.id, item.id)} then ${targetFolderId}::text else ${folders.parentId} end`,
         })
         .where(inArray(folders.id, folderIds))
+      // No second access check: the caller may have lost access since the
+      // first, and the drawings must not stay behind.
       moved = await tx
         .update(drawings)
         .set({ space })
-        .where(
-          and(
-            inArray(drawings.folderId, folderIds),
-            inSource(drawings, actor, sourceSpace),
-          ),
-        )
+        .where(inArray(drawings.folderId, folderIds))
         .returning({ id: drawings.id })
     }
 

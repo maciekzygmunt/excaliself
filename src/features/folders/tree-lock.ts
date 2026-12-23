@@ -26,8 +26,8 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
  *   placements, never during a change, so the target folder stays live and in
  *   its space, and a space being deleted gets no new rows.
  *
- * Moving a row to the top of its own space needs no lock: it depends on no
- * folder.
+ * Moving one drawing to the top of its own space needs no lock: it depends on
+ * no folder, and one row can't deadlock.
  */
 export async function lockFolderTree(
   tx: Tx,

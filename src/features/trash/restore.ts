@@ -122,19 +122,19 @@ export async function restoreDrawingUnits(
     }))
     const moved = landed.filter((unit) => unit.landingId !== unit.folderId)
     if (moved.length > 0) {
-      const cases = moved.map(
-        (unit) =>
-          sql`when ${inArray(drawings.id, unit.ids)} then ${unit.landingId}::text`,
+      // Two arrays, not a value per drawing: a statement has a value limit.
+      const rows = moved.flatMap(({ ids, landingId }) =>
+        ids.map((id) => ({ id, landingId })),
       )
+      const landedIds = sql.param(rows.map((row) => row.id))
+      const landingIds = sql.param(rows.map((row) => row.landingId))
       await tx
         .update(drawings)
-        .set({ folderId: sql`case ${sql.join(cases, sql` `)} end` })
-        .where(
-          inArray(
-            drawings.id,
-            moved.flatMap((unit) => unit.ids),
-          ),
+        .set({ folderId: sql`landing."folderId"` })
+        .from(
+          sql`unnest(${landedIds}::text[], ${landingIds}::text[]) as landing("id", "folderId")`,
         )
+        .where(eq(drawings.id, sql`landing."id"`))
     }
     return { originalFolderGone: landed.some((unit) => unit.originalGone) }
   })

@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm"
 import { beforeAll, expect, test } from "vitest"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
-import { folders, users } from "@/db/schema"
+import { drawings, folders, users } from "@/db/schema"
+import { moveDrawingsToFolder } from "@/features/drawings/bulk"
 import { insertDrawing } from "@/features/drawings/create"
 import { lockFolderTree, lockFolderTreeOf, type Tx } from "./tree-lock"
 
@@ -98,4 +99,21 @@ test("a drawing at the top of Private takes no lock; one in a shared space does"
 
   expect(await create("private")).toEqual([])
   expect(await create("team")).toHaveLength(1)
+}, 30_000)
+
+test("several drawings moved to the top take the lock, so they can't deadlock with a folder's trash", async () => {
+  await db.insert(drawings).values(
+    ["d1", "d2"].map((id) => ({
+      id,
+      name: id,
+      space: "private",
+      createdBy: "ada",
+    })),
+  )
+
+  expect(
+    await locksAfter((tx) =>
+      moveDrawingsToFolder(tx, "ada", ["d1", "d2"], null),
+    ),
+  ).toHaveLength(1)
 }, 30_000)
