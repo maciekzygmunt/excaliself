@@ -6,6 +6,7 @@ import { gzip } from "node:zlib"
 import { and, eq } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawings } from "@/db/schema"
+import { fontFilesFor } from "@/features/mcp/export/fonts"
 import { renderSvg } from "@/features/mcp/export/svg"
 import { visibleTo } from "@/features/spaces/access"
 import { previewScene } from "./preview-scene"
@@ -41,6 +42,9 @@ export async function renderPreview(data: string): Promise<string | null> {
       scale: 1,
       target: "svg",
     })
+  // Builds the fonts' index, which every export shares, on the first call.
+  // Stopped halfway, it would lack fonts until the server restarts.
+  fontFilesFor(new Map([[5, " "]]), "svg")
   // Only `vm` can stop running code. The limit covers all the drawing: the
   // renderer first awaits when it reads the fonts, after that.
   const rendered: Awaited<ReturnType<typeof render>> = await runInNewContext(
