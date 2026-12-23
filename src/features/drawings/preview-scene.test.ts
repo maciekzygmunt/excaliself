@@ -102,33 +102,12 @@ test("arrow labels go where Excalidraw's export puts them, not where they were s
   }
 }, 30_000)
 
-test("a frame's name is cut to its frame", () => {
-  const names = (width: number, name = "Quarterly planning") =>
-    previewScene([{ ...base, type: "frame", width, name }])?.[0].name
-  expect(names(400)).toBe("Quarterly planning")
-  expect(names(80)).toBe("Quarterly ...")
-  expect(names(5)).toBe(" ")
-})
-
-test("a scene too heavy to hatch is filled plainly", () => {
-  const box = { ...base, type: "rectangle" }
-  const huge = { ...box, width: 1e7, height: 1e7 }
-  expect(previewScene([box])).toEqual([box])
-  expect(previewScene([huge, box])?.map((e) => e.fillStyle)).toEqual([
-    "solid",
-    "solid",
-  ])
-})
-
-test("a scene too heavy to draw at all has no preview", async () => {
-  const ellipse = { ...base, type: "ellipse", width: 1e12, height: 1e12 }
-  const scribble = {
-    ...base,
-    type: "freedraw",
-    points: Array.from({ length: 600_000 }, (_, i) => [i, 0]),
-  }
-  for (const element of [ellipse, scribble])
-    expect(await renderPreview(JSON.stringify({ elements: [element] }))).toBe(
-      null,
-    )
+test("a frame's name, or its default one, is cut to its frame", () => {
+  const nameAt = (width: number, name?: string) =>
+    previewScene([{ ...base, type: "frame", width, name }])[0].name
+  expect(nameAt(400, "Quarterly planning")).toBe("Quarterly planning")
+  expect(nameAt(80, "Quarterly planning")).toBe("Quarterly ...")
+  expect(nameAt(5, "Quarterly planning")).toBe(" ")
+  expect(nameAt(400)).toBe("Frame")
+  expect(nameAt(18)).toBe("...")
 })

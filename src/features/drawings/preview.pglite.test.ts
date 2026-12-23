@@ -60,7 +60,7 @@ test("a preview is an SVG the browser keeps while its version is current", async
 
 test("a known preview is not sent again, until an edit", async () => {
   const etag = (await get("plan")).headers.get("etag") ?? ""
-  expect((await get("plan", { etag: `W/${etag}` })).status).toBe(304)
+  expect((await get("plan", { etag })).status).toBe(304)
 
   await db
     .update(drawings)
@@ -82,6 +82,21 @@ test("nothing to draw, or nothing to see, is not cached", async () => {
     expect(response.status).toBe(status)
     expect(response.headers.get("cache-control")).toBe("no-store")
   }
+})
+
+test("a scene that takes too long is given up on, and not tried each visit", async () => {
+  const huge = { ...box, width: 1e12, height: 1e12, fillStyle: "hachure" }
+  const heavy = { ...huge, backgroundColor: "#ffc9c9" }
+  await db.insert(drawings).values({
+    id: "heavy",
+    name: "heavy",
+    data: JSON.stringify({ elements: [heavy] }),
+    createdBy: demoAdmin.id,
+    updatedAt: editedAt,
+  })
+  const response = await get("heavy")
+  expect(response.status).toBe(204)
+  expect(response.headers.get("cache-control")).toBe("private, max-age=3600")
 })
 
 test("a shared drawing's preview follows access, also for a known ETag", async () => {

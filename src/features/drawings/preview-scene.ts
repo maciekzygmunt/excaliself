@@ -1,6 +1,5 @@
-// Gets a stored scene ready for its Gallery preview: bounds the work, and
-// fixes up what the server's SVG renderer takes as stored but Excalidraw
-// works out on export.
+// Gets a stored scene ready for its Gallery preview: fixes up what the
+// server's SVG renderer takes as stored but Excalidraw works out on export.
 
 import {
   type Element,
@@ -16,72 +15,22 @@ import {
 
 type RawElement = Record<string, unknown>
 
-// Work is counted in steps of about 10 µs. Rendering blocks the server, so a
-// scene past the first limit gets no preview, and one past the second gets
-// plain fills, which look the same as dense hatching at a card's size.
-const MAX_WORK = 50_000
-const MAX_HATCH_LINES = 20_000
-
-const HATCH_PASSES: Record<string, number> = {
-  hachure: 1,
-  zigzag: 2,
-  "cross-hatch": 2,
-}
-
-function size({ points, width, height }: Element) {
-  if (!points.length) return Math.abs(width) + Math.abs(height)
-  let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity]
-  for (const [x, y] of points) {
-    x1 = Math.min(x1, x)
-    y1 = Math.min(y1, y)
-    x2 = Math.max(x2, x)
-    y2 = Math.max(y2, y)
-  }
-  return x2 - x1 + (y2 - y1)
-}
-
-/** The steps to draw an element, besides its hatching. */
-const workOf = (element: Element) =>
-  2 +
-  element.points.length / 10 +
-  element.text.split("\n").length +
-  element.text.length / 100 +
-  // rough.js draws a bigger ellipse with more segments.
-  (element.type === "ellipse" ? Math.sqrt(size(element)) : 0)
-
-/** The lines rough.js hatches an element with, at most. */
-function hatchLines(element: Element) {
-  if (element.fillStyle === "solid") return 0
-  if (element.backgroundColor === "transparent") return 0
-  const gap = Math.max(Math.round(element.strokeWidth * 4), 0.1)
-  return (size(element) / gap) * (HATCH_PASSES[element.fillStyle] ?? 1e9)
-}
-
-/** The scene to render, or null when that would take too long. */
-export function previewScene(raw: RawElement[]): RawElement[] | null {
+/** The scene's elements, as the renderer should draw them. */
+export function previewScene(raw: RawElement[]): RawElement[] {
   const scene = raw
     .filter((element) => !element.isDeleted)
     .map((source) => ({ source, element: readElement(source) }))
-  let work = 0
-  let hatching = 0
-  for (const { element } of scene) {
-    work += workOf(element)
-    hatching += hatchLines(element)
-  }
-  if (work > MAX_WORK) return null
-
   const arrows = new Map(
     scene.flatMap(({ element }) =>
       element.type === "arrow" ? [[element.id, element] as const] : [],
     ),
   )
   return scene.map(({ source, element }) => {
-    if (hatching > MAX_HATCH_LINES && element.fillStyle !== "solid")
-      return { ...source, fillStyle: "solid" }
-    if (element.type === "frame" || element.type === "magicframe")
-      return element.name
-        ? { ...source, name: fitFrameName(element.name, element.width) }
-        : source
+    if (element.type === "frame" || element.type === "magicframe") {
+      const name =
+        element.name ?? (element.type === "frame" ? "Frame" : "AI Frame")
+      return { ...source, name: fitFrameName(name, element.width) }
+    }
     const arrow = element.containerId && arrows.get(element.containerId)
     if (element.type !== "text" || !arrow || arrow.points.length < 2)
       return source

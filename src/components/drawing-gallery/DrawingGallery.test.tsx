@@ -632,15 +632,20 @@ test("a preview lost to a bad connection comes back; an empty drawing isn't aske
     status: url.includes("/lost/") ? 200 : 204,
   }))
   vi.stubGlobal("fetch", fetchPreview)
-  render(
+  const gallery = (open: boolean) => (
     <DrawingGallery
       {...defaultProps}
-      drawings={[
-        makeDrawing({ id: "lost", name: "Lost" }),
-        makeDrawing({ id: "empty", name: "Empty" }),
-      ]}
-    />,
+      drawings={
+        open
+          ? [
+              makeDrawing({ id: "lost", name: "Lost" }),
+              makeDrawing({ id: "empty", name: "Empty" }),
+            ]
+          : []
+      }
+    />
   )
+  const { rerender } = render(gallery(true))
   fireEvent.error(screen.getByAltText("Preview of Lost"))
   fireEvent.error(screen.getByAltText("Preview of Empty"))
   expect(screen.queryByAltText("Preview of Lost")).toBeNull()
@@ -652,4 +657,13 @@ test("a preview lost to a bad connection comes back; an empty drawing isn't aske
   fireEvent.error(retried)
   expect(screen.queryByAltText("Preview of Lost")).toBeNull()
   expect(fetchPreview).toHaveBeenCalledTimes(2)
+
+  // A later visit doesn't trust the earlier answer.
+  rerender(gallery(false))
+  rerender(gallery(true))
+  await act(async () => {})
+  fireEvent.error(screen.getByAltText("Preview of Lost"))
+  expect(screen.queryByAltText("Preview of Lost")).toBeNull()
+  await screen.findByAltText("Preview of Lost")
+  expect(fetchPreview).toHaveBeenCalledTimes(3)
 })

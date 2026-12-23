@@ -17,6 +17,7 @@ import {
   memo,
   Suspense,
   useCallback,
+  useId,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -521,7 +522,9 @@ export function Preview({
   // show, so the first failure asks again. The query retries, also on
   // reconnect; once it has the image, the card gets a second try.
   const { data: available } = useQuery({
-    queryKey: ["drawing-preview", src],
+    // Each card's own, and gone with it: an old answer would skip the retry.
+    queryKey: ["drawing-preview", src, useId()],
+    gcTime: 0,
     queryFn: async () => {
       const response = await fetch(src)
       if (response.status >= 500) throw new Error("Preview failed to load")
