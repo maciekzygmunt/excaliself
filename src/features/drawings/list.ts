@@ -2,11 +2,11 @@
 // Browse toolbar filter it client-side). Kept out of server.ts so tests can
 // drive it with a fake db.
 
-import { and, desc, eq, isNull } from "drizzle-orm"
+import { desc, eq } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawings, stars, users } from "@/db/schema"
 import { userDisplayName, userInitials } from "@/features/account/display-name"
-import { type Actor, actorId, visibleTo } from "@/features/spaces/access"
+import { type Actor, actorId, visibleLiveTo } from "@/features/spaces/access"
 import { drawingListColumns, starOf } from "./list-columns"
 
 /** Every untrashed drawing `actor` can see, in both spaces, newest edit first. */
@@ -19,7 +19,7 @@ export async function listDrawings(db: Db, actor: Actor) {
     .from(drawings)
     .leftJoin(stars, starOf(actorId(actor)))
     .leftJoin(users, eq(users.id, drawings.createdBy))
-    .where(and(visibleTo(drawings, actor), isNull(drawings.deletedAt)))
+    .where(visibleLiveTo(drawings, actor))
     .orderBy(desc(drawings.updatedAt))
   // Team cards show who made each drawing. Null once the creator is
   // deleted; emails stay on the server.

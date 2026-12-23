@@ -54,37 +54,31 @@ vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ invalidate: invalidateMock }),
 }))
 
-// Deliberately out of join order: Bea (Feb) before ada (Jan) before Cy (Mar).
+// In join order, as the server sends them.
 const members: AdminUser[] = [
-  {
-    id: "user-bea",
-    email: "bea@example.com",
-    emailVerified: true,
-    name: "Bea",
-    image: null,
-    role: "user" as const,
-    createdAt: new Date("2026-02-01T12:00:00Z"),
-    updatedAt: new Date("2026-02-01T12:00:00Z"),
-  },
   {
     id: "user-ada",
     email: "ada@example.com",
-    emailVerified: true,
     name: "",
     image: null,
     role: "admin" as const,
     createdAt: new Date("2026-01-05T12:00:00Z"),
-    updatedAt: new Date("2026-01-05T12:00:00Z"),
+  },
+  {
+    id: "user-bea",
+    email: "bea@example.com",
+    name: "Bea",
+    image: null,
+    role: "user" as const,
+    createdAt: new Date("2026-02-01T12:00:00Z"),
   },
   {
     id: "user-cy",
     email: "cy@example.com",
-    emailVerified: true,
     name: "Cy",
     image: null,
     role: "user" as const,
     createdAt: new Date("2026-03-10T12:00:00Z"),
-    updatedAt: new Date("2026-03-10T12:00:00Z"),
   },
 ]
 

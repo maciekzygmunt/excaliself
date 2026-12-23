@@ -3,6 +3,7 @@ import { createClientOnlyFn } from "@tanstack/react-start"
 import { useCallback } from "react"
 import { toast } from "sonner"
 import type { Space } from "@/db/schema"
+import { mapPool } from "@/lib/map-pool"
 import { m } from "@/paraglide/messages"
 import { drawingsQueryOptions } from "./queries"
 import { importDrawingFile } from "./server"
@@ -15,6 +16,37 @@ const loadExcalidraw = createClientOnlyFn(
 /** "Plan.excalidraw" → "Plan", also for .json and .excalidraw.png exports. */
 const drawingName = (fileName: string) =>
   fileName.replace(/(\.(excalidraw|json|png|svg))+$/i, "")
+
+const IMPORT_CONCURRENCY = 3
+
+/**
+ * A file's scene as the server takes it. Excalidraw's export picks the
+ * appState to keep; elements and images go as they are, so images are never
+ * turned into JSON and back.
+ */
+export async function readScene(
+  {
+    getNonDeletedElements,
+    loadFromBlob,
+    serializeAsJSON,
+  }: Awaited<ReturnType<typeof loadExcalidraw>>,
+  file: File,
+) {
+  const scene = await loadFromBlob(file, null, null)
+  const elements = getNonDeletedElements(scene.elements)
+  const used = new Set<string>(
+    elements.flatMap((element) =>
+      element.type === "image" && element.fileId ? [element.fileId] : [],
+    ),
+  )
+  return {
+    ...JSON.parse(serializeAsJSON([], scene.appState, {}, "local")),
+    elements,
+    files: Object.fromEntries(
+      Object.entries(scene.files).filter(([id]) => used.has(id)),
+    ),
+  }
+}
 
 export type ImportTarget = { folderId: string | null; space: Space }
 
@@ -31,43 +63,39 @@ export function useImportDrawingFiles() {
       const toastId = toast.loading(
         m.drawings_import_files({ count: files.length }),
       )
-      const { getNonDeletedElements, loadFromBlob, serializeAsJSON } =
-        await loadExcalidraw()
-      const failed: string[] = []
-      let skippedImages = 0
-
-      for (const [index, file] of files.entries()) {
-        if (files.length > 1)
-          toast.loading(
-            m.drawings_import_progress({
-              current: index + 1,
-              total: files.length,
-            }),
-            {
-              id: toastId,
-            },
-          )
+      const excalidraw = await loadExcalidraw()
+      let done = 0
+      const results = await mapPool(files, IMPORT_CONCURRENCY, async (file) => {
         try {
-          const scene = await loadFromBlob(file, null, null)
-          const json = serializeAsJSON(
-            getNonDeletedElements(scene.elements),
-            scene.appState,
-            scene.files,
-            "local",
-          )
-          const result = await importDrawingFile({
+          return await importDrawingFile({
             data: {
               name: drawingName(file.name),
               ...target,
               lastModified: file.lastModified,
-              content: JSON.parse(json),
+              content: await readScene(excalidraw, file),
             },
           })
-          skippedImages += result.skippedImages
         } catch {
-          failed.push(file.name)
+          return null
+        } finally {
+          done++
+          if (done < files.length)
+            toast.loading(
+              m.drawings_import_progress({
+                current: done + 1,
+                total: files.length,
+              }),
+              { id: toastId },
+            )
         }
-      }
+      })
+      const failed = files
+        .filter((_, index) => results[index] === null)
+        .map((file) => file.name)
+      const skippedImages = results.reduce(
+        (total, result) => total + (result?.skippedImages ?? 0),
+        0,
+      )
 
       await queryClient.invalidateQueries(drawingsQueryOptions())
 

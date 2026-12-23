@@ -32,7 +32,7 @@ const dbWith = (row: Row | null, spaces = ["team"], permission = "edit") => {
     .mockResolvedValueOnce(row ? [row] : [])
     .mockResolvedValueOnce(spaces.map((id) => ({ id, permission })))
   const db = {
-    select: () => ({ from: () => ({ where }) }),
+    select: () => ({ from: () => ({ where, leftJoin: () => ({ where }) }) }),
   } as unknown as Parameters<typeof resolveRoomForDrawing>[0]
   return { db, where }
 }

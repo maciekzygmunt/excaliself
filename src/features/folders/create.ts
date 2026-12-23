@@ -5,13 +5,8 @@ import { randomUUID } from "node:crypto"
 import type { Db } from "@/db"
 import { folders, type Space } from "@/db/schema"
 import { folderColumns } from "@/features/drawings/list-columns"
-import {
-  type Actor,
-  actorId,
-  requireSpaceEditor,
-} from "@/features/spaces/access"
-import { assertFolderTarget } from "./ownership"
-import { lockFolderTree } from "./tree-lock"
+import { type Actor, actorId } from "@/features/spaces/access"
+import { lockPlacement } from "./ownership"
 
 /** Inside a parent the folder takes the parent's space, and `space` is ignored. */
 export async function insertFolder(
@@ -21,11 +16,7 @@ export async function insertFolder(
 ) {
   const now = new Date()
   return db.transaction(async (tx) => {
-    await lockFolderTree(tx, "place")
-    const space = input.parentId
-      ? await assertFolderTarget(tx, actor, input.parentId)
-      : input.space
-    await requireSpaceEditor(tx, actor, space)
+    const space = await lockPlacement(tx, actor, input.parentId, input.space)
     const [folder] = await tx
       .insert(folders)
       .values({

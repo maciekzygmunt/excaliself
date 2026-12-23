@@ -86,6 +86,9 @@ test("a resolved thread takes no replies until it is reopened", async () => {
   await expect(
     addReply(db, ada.id, { threadId: thread, body: "Wait" }),
   ).rejects.toThrow("Reopen this thread to reply.")
+  const open = await listThreads(db, ada.id, "team", false)
+  expect(open.length).toBeGreaterThan(0)
+  expect(open.map((t) => t.id)).not.toContain(thread)
 
   await setResolved(db, ada.id, thread, false)
   await addReply(db, ada.id, { threadId: thread, body: "Wait" })

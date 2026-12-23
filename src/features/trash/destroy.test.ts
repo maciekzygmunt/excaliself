@@ -71,7 +71,7 @@ const shape = (call: Call) =>
       ? { kind: call.kind, table: call.table, set: call.set }
       : { kind: call.kind, table: call.table }
 
-test("a drawing unit deletes without any evacuation", async () => {
+test("a drawing unit touches no folder", async () => {
   const { db, calls } = fakeDb({ deletedDrawingIds: ["d1"] })
 
   await destroyTrashUnit(db, "user-1", "d1")
@@ -79,7 +79,6 @@ test("a drawing unit deletes without any evacuation", async () => {
   expect(calls.map(shape)).toEqual([
     { kind: "select" },
     { kind: "delete", table: drawings },
-    { kind: "delete", table: folders },
   ])
 })
 

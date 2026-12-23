@@ -11,7 +11,7 @@ import {
   spaceMembers,
   users,
 } from "@/db/schema"
-import { copyDrawing, copyName } from "./duplicate"
+import { copyDrawing } from "./duplicate"
 import { MAX_NAME_LENGTH } from "./list-columns"
 
 const member = { id: "member-d", email: "d@example.com", name: "D" }
@@ -78,7 +78,12 @@ test("a copy lands next to the original, with its images, owned by the caller", 
     folderId: "team-folder",
     space: "team",
     createdBy: member.id,
+    excalidrawPlusId: null,
+    deletedAt: null,
   })
+  // Newest first in every list, like any new drawing.
+  expect(stored?.updatedAt.getTime()).toBeGreaterThan(Date.now() - 60_000)
+  expect(stored?.updatedAt.getTime()).toBeLessThanOrEqual(Date.now())
   expect(await files(copy.id)).toEqual(await files("source"))
 }, 30_000)
 
@@ -100,8 +105,16 @@ test("another member's private drawing can't be copied", async () => {
   ).rejects.toThrow("Drawing not found")
 }, 30_000)
 
-test("the copy's name still fits the limit", () => {
-  const name = copyName("x".repeat(MAX_NAME_LENGTH))
+test("the copy's name still fits the limit", async () => {
+  await db.insert(drawings).values({
+    id: "long",
+    name: "x".repeat(MAX_NAME_LENGTH),
+    space: "private",
+    createdBy: member.id,
+  })
+
+  const { name } = await copyDrawing(db, member.id, "long", null)
+
   expect(name).toHaveLength(MAX_NAME_LENGTH)
   expect(name.endsWith(" (copy)")).toBe(true)
-})
+}, 30_000)

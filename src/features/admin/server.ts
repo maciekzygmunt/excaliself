@@ -2,7 +2,7 @@
 
 import { redirect } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
-import { count, eq, or } from "drizzle-orm"
+import { asc, count, eq, or } from "drizzle-orm"
 import z from "zod"
 import { db } from "@/db"
 import { sessions, users } from "@/db/schema"
@@ -75,9 +75,22 @@ export const setupAdmin = createServerFn({ method: "POST" })
     })
   })
 
+/** Every member as the settings pages list them, longest-standing first. */
 export const getAllUsers = createServerFn({ method: "GET" })
   .middleware([adminMiddleware])
-  .handler(async () => db.select().from(users))
+  .handler(async () =>
+    db
+      .select({
+        id: users.id,
+        email: users.email,
+        name: users.name,
+        image: users.image,
+        role: users.role,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .orderBy(asc(users.createdAt)),
+  )
 
 // Admins are in every shared space, so a role change also changes the
 // member's spaces: their open drawings rejoin and their tabs refetch.

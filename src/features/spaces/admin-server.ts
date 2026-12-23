@@ -29,6 +29,8 @@ import { adminMiddleware } from "@/middleware/admin"
 
 const spaceName = z.string().trim().min(1).max(60)
 
+type SpaceMemberRow = Omit<typeof spaceMembers.$inferSelect, "spaceId">
+
 /** Every shared space with its members and how many rows it holds. */
 export const listSpaces = createServerFn({ method: "GET" })
   .middleware([adminMiddleware])
@@ -49,18 +51,22 @@ export const listSpaces = createServerFn({ method: "GET" })
         .from(folders)
         .groupBy(folders.space),
     ])
-    const countIn = (list: { space: string; count: number }[], id: string) =>
-      list.find((row) => row.space === id)?.count ?? 0
+    const membersBySpace = new Map<string, SpaceMemberRow[]>()
+    for (const { spaceId, ...member } of members) {
+      const inSpace = membersBySpace.get(spaceId)
+      if (inSpace) inSpace.push(member)
+      else membersBySpace.set(spaceId, [member])
+    }
+    const itemCounts = new Map<string, number>()
+    for (const row of [...drawingCounts, ...folderCounts])
+      itemCounts.set(row.space, (itemCounts.get(row.space) ?? 0) + row.count)
     return rows.map((space) => ({
       ...space,
       // Member rows only. Admins are in every space without one; the client
       // adds them from the current roles.
-      members: members
-        .filter((member) => member.spaceId === space.id)
-        .map(({ userId, permission }) => ({ userId, permission })),
+      members: membersBySpace.get(space.id) ?? [],
       // Trashed rows count: they come back into the space on restore.
-      itemCount:
-        countIn(drawingCounts, space.id) + countIn(folderCounts, space.id),
+      itemCount: itemCounts.get(space.id) ?? 0,
     }))
   })
 
@@ -98,20 +104,20 @@ export const saveSpace = createServerFn({ method: "POST" })
       } else {
         await tx.insert(spaces).values({ id, name: data.name, icon: data.icon })
       }
-      const nonAdmins = (userIds: string[]) =>
-        userIds.length === 0
-          ? []
-          : tx
-              .select({ id: users.id })
-              .from(users)
-              .where(and(inArray(users.id, userIds), ne(users.role, "admin")))
-      const [toSet, toRemove] = await Promise.all([
-        nonAdmins(data.set.map((member) => member.userId)),
-        nonAdmins(data.remove),
-      ])
       const permissions = new Map(
         data.set.map((member) => [member.userId, member.permission]),
       )
+      const removing = new Set(data.remove)
+      const named = [...permissions.keys(), ...removing]
+      const nonAdmins =
+        named.length === 0
+          ? []
+          : await tx
+              .select({ id: users.id })
+              .from(users)
+              .where(and(inArray(users.id, named), ne(users.role, "admin")))
+      const toSet = nonAdmins.filter((user) => permissions.has(user.id))
+      const toRemove = nonAdmins.filter((user) => removing.has(user.id))
       const saved =
         toSet.length === 0
           ? []
@@ -160,12 +166,12 @@ export const saveSpace = createServerFn({ method: "POST" })
 export const deleteSpace = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(z.object({ id: z.string() }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     if (data.id === TEAM_SPACE) throw new Error("Team can't be deleted")
     await db.transaction(async (tx) => {
       // Creates, imports, and moves take this lock in shared mode and check
       // membership under it, so none can land in the space mid-delete.
-      await lockFolderTree(tx, "change")
+      await lockFolderTree(tx, "change", context.session.user.id, [data.id])
       const [[drawing], [folder]] = await Promise.all([
         tx
           .select({ id: drawings.id })

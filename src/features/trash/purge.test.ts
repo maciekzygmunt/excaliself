@@ -1,4 +1,4 @@
-import type { SQL } from "drizzle-orm"
+import { type SQL, sql } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { afterEach, expect, test, vi } from "vitest"
 import { drawings, folders } from "@/db/schema"
@@ -132,12 +132,16 @@ function fakeDb(options: {
 }) {
   const calls: Call[] = []
   const tx = {
+    // The folder read; the expired subquery inside it stops at where().
     select: () => ({
       from: () => ({
-        for: (lock: unknown) => {
-          calls.push({ kind: "select", lock })
-          return Promise.resolve(options.folderRows)
-        },
+        where: () => ({
+          getSQL: () => sql`expired`,
+          for: (lock: unknown) => {
+            calls.push({ kind: "select", lock })
+            return Promise.resolve(options.folderRows)
+          },
+        }),
       }),
     }),
     update: (table: unknown) => ({
@@ -161,7 +165,15 @@ function fakeDb(options: {
       }),
     }),
   }
+  // The lock-free check before the pass, which finds something expired.
+  const check = {
+    from: () => check,
+    where: () => check,
+    unionAll: () => check,
+    limit: () => Promise.resolve([{ id: "expired" }]),
+  }
   const db = {
+    select: () => check,
     transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(tx),
   } as unknown as Parameters<typeof purgeExpiredTrash>[0]
   return { db, calls }

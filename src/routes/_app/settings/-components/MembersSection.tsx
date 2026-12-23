@@ -91,9 +91,8 @@ export function MembersSection({ ssoOnly = false }: { ssoOnly?: boolean }) {
   if (isPending) return showSkeleton ? <MembersSkeleton /> : null
   if (!users) return null
 
-  const members = [...users].sort(
-    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-  )
+  // The server sorts them by join date.
+  const members = users
   const admins = adminIds(members)
   const pendingByUserId = new Set(pendingResets?.map((reset) => reset.userId))
 

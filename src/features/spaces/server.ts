@@ -1,14 +1,14 @@
 "use server"
 
 import { createServerFn } from "@tanstack/react-start"
-import { and, eq, isNull, ne } from "drizzle-orm"
+import { and, eq, ne } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { drawings, PRIVATE_SPACE } from "@/db/schema"
 import { notifySpaces } from "@/features/list-updates/notify"
 import { LISTS_CHANGED, TRASH_CHANGED } from "@/features/list-updates/protocol"
 import { authMiddleware } from "@/middleware/auth"
-import { visibleTo } from "./access"
+import { visibleLiveTo } from "./access"
 import { moveItemToSpace } from "./move-live"
 
 /**
@@ -58,9 +58,8 @@ export const isOpenAsShared = createServerFn({ method: "GET" })
       .where(
         and(
           eq(drawings.id, id),
-          visibleTo(drawings, context.session.user.id),
+          visibleLiveTo(drawings, context.session.user.id),
           ne(drawings.space, PRIVATE_SPACE),
-          isNull(drawings.deletedAt),
         ),
       )
     return drawing !== undefined

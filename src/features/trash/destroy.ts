@@ -60,25 +60,29 @@ export async function destroyTrashUnit(
       )
       .returning({ id: drawings.id })
 
-    if (unitFolderIds.length > 0) {
-      // Folders of other trash units parented inside this unit's subtree.
-      await tx
-        .update(folders)
-        .set({ parentId: null })
-        .where(
-          and(
-            inArray(folders.parentId, unitFolderIds),
-            not(inArray(folders.id, unitFolderIds)),
-          ),
-        )
-      // Every drawing still inside the unit's folders after the delete
-      // above — other units' drawings, or one restored mid-flight — so no
-      // deletedAt/trashRootId filter here.
-      await tx
-        .update(drawings)
-        .set({ folderId: null })
-        .where(inArray(drawings.folderId, unitFolderIds))
+    // A drawing's own unit has no folders to delete.
+    if (unitFolderIds.length === 0) {
+      if (deletedDrawings.length === 0) throw new Error("Trash item not found")
+      return
     }
+
+    // Folders of other trash units parented inside this unit's subtree.
+    await tx
+      .update(folders)
+      .set({ parentId: null })
+      .where(
+        and(
+          inArray(folders.parentId, unitFolderIds),
+          not(inArray(folders.id, unitFolderIds)),
+        ),
+      )
+    // Every drawing still inside the unit's folders after the delete
+    // above — other units' drawings, or one restored mid-flight — so no
+    // deletedAt/trashRootId filter here.
+    await tx
+      .update(drawings)
+      .set({ folderId: null })
+      .where(inArray(drawings.folderId, unitFolderIds))
 
     const deletedFolders = await tx
       .delete(folders)

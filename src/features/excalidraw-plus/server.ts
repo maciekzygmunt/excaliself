@@ -13,6 +13,7 @@ import { env } from "@/env"
 import { notifySpaces } from "@/features/list-updates/notify"
 import { LISTS_CHANGED } from "@/features/list-updates/protocol"
 import { visibleTo } from "@/features/spaces/access"
+import { mapPool } from "@/lib/map-pool"
 import { authMiddleware } from "@/middleware/auth"
 import { m } from "@/paraglide/messages"
 import {
@@ -21,6 +22,9 @@ import {
   PRIVATE_COLLECTION,
 } from "./api"
 import { canImportShared, type ImportScene, importScene } from "./import"
+
+// Collections listed at once; the API limits how fast a key may call it.
+const SCAN_CONCURRENCY = 4
 
 const apiKey = z.string().trim().min(1).max(1000)
 
@@ -49,8 +53,12 @@ export const scanExcalidrawPlus = createServerFn({ method: "POST" })
         collections.push({ id: PRIVATE_COLLECTION, name: "Private" })
 
       const scenes = new Map<string, ImportScene>()
-      for (const collection of collections) {
-        for (const scene of await api.scenesIn(collection.id)) {
+      // Merged in collection order: a scene in two keeps its first.
+      const scenesOf = await mapPool(collections, SCAN_CONCURRENCY, ({ id }) =>
+        api.scenesIn(id),
+      )
+      for (const [index, collection] of collections.entries()) {
+        for (const scene of scenesOf[index]) {
           if (!scenes.has(scene.id))
             scenes.set(scene.id, { ...scene, collection })
         }

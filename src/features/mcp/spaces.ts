@@ -2,11 +2,18 @@
 // is in (an admin is in all), less any the client is not limited to. Tools take a space by id or by its name.
 
 import type { Db } from "@/db"
-import { PRIVATE_SPACE, type Space, spaces, TEAM_SPACE } from "@/db/schema"
+import {
+  PRIVATE_SPACE,
+  type Space,
+  spaceMembers,
+  spaces,
+  TEAM_SPACE,
+} from "@/db/schema"
 import {
   type Actor,
   canUsePrivate,
   memberOf,
+  memberRowOf,
   permissionOf,
 } from "@/features/spaces/access"
 import type { SpacePermission } from "@/features/spaces/space-ids"
@@ -30,6 +37,7 @@ export async function mcpSpaces(
       permission: permissionOf(actor),
     })
     .from(spaces)
+    .leftJoin(spaceMembers, memberRowOf(actor))
     .where(memberOf(actor))
   const shared = rows
     .map(({ id, name, permission }) => ({

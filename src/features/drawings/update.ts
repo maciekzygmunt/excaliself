@@ -3,9 +3,8 @@
 
 import { and, eq, isNull } from "drizzle-orm"
 import type { Db } from "@/db"
-import { drawings } from "@/db/schema"
+import { drawings, type Space } from "@/db/schema"
 import { assertFolderTarget } from "@/features/folders/ownership"
-import { lockFolderTree } from "@/features/folders/tree-lock"
 import { type Actor, editableBy } from "@/features/spaces/access"
 
 /** `folderId: null` moves the drawing to the top of its space. */
@@ -15,11 +14,7 @@ export async function updateDrawingFields(
   id: string,
   fields: { name?: string; folderId?: string | null },
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    if (fields.folderId !== undefined) await lockFolderTree(tx, "place")
-    const targetSpace = fields.folderId
-      ? await assertFolderTarget(tx, actor, fields.folderId)
-      : undefined
+  const update = async (tx: Pick<Db, "update">, targetSpace?: Space) => {
     // Access is enforced in the statement itself; zero rows means "not
     // found" so others can't tell a private drawing exists. Trashed
     // drawings are treated the same — no edits while in the trash — and so
@@ -39,5 +34,12 @@ export async function updateDrawingFields(
       )
       .returning({ id: drawings.id })
     if (updated.length === 0) throw new Error("Drawing not found")
-  })
+  }
+
+  const { folderId } = fields
+  // A rename, or a move to the top: one statement, on no folder.
+  if (!folderId) return update(db)
+  await db.transaction(async (tx) =>
+    update(tx, await assertFolderTarget(tx, actor, folderId)),
+  )
 }
