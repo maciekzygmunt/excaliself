@@ -14,7 +14,12 @@ import {
 } from "@/db/schema"
 import { collectFolderSubtreeIds } from "@/features/folders/subtree"
 import { lockFolderTree, type Tx } from "@/features/folders/tree-lock"
-import { type Actor, editableBy, requireSpaceEditor } from "./access"
+import {
+  type Actor,
+  editableBy,
+  inPrivateSpaceOf,
+  requireSpaceEditor,
+} from "./access"
 
 export type MoveItem = { type: "drawing" | "folder"; id: string }
 
@@ -99,12 +104,19 @@ export async function moveToSpace(
           parentId: sql`case when ${eq(folders.id, item.id)} then ${targetFolderId}::text else ${folders.parentId} end`,
         })
         .where(inArray(folders.id, folderIds))
-      // No second access check: the caller may have lost access since the
-      // first, and the drawings must not stay behind.
+      // Membership is not checked again: the caller may have lost it since, and
+      // the drawings must not stay behind.
       moved = await tx
         .update(drawings)
         .set({ space })
-        .where(inArray(drawings.folderId, folderIds))
+        .where(
+          and(
+            inArray(drawings.folderId, folderIds),
+            sourceSpace === PRIVATE_SPACE
+              ? inPrivateSpaceOf(drawings, actor)
+              : eq(drawings.space, sourceSpace),
+          ),
+        )
         .returning({ id: drawings.id })
     }
 

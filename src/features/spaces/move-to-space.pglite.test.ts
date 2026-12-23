@@ -387,3 +387,32 @@ test("a folder takes its drawings along when the mover loses edit access mid-mov
     "race-drawing": "acme",
   })
 }, 30_000)
+
+test("a folder never takes along a drawing of another space", async () => {
+  await db.insert(folders).values({ ...team("stray-folder")[0], space: "acme" })
+  await db.insert(drawings).values({
+    ...team("stray-drawing")[0],
+    folderId: "stray-folder",
+  })
+  await db.insert(spaces).values({ id: "dest", name: "Dest" })
+  const mover = { id: "mover", email: "mover@example.com", name: "Mover" }
+  await db.insert(users).values(mover)
+  await db.insert(spaceMembers).values([
+    { spaceId: "acme", userId: mover.id },
+    { spaceId: "dest", userId: mover.id },
+  ])
+
+  expect(
+    await moveToSpace(
+      db,
+      mover.id,
+      { type: "folder", id: "stray-folder" },
+      "dest",
+      null,
+      "acme",
+    ),
+  ).toEqual([])
+  expect(await spaceOf(drawings, ["stray-drawing"])).toEqual({
+    "stray-drawing": "team",
+  })
+}, 30_000)
