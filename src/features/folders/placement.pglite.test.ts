@@ -20,6 +20,12 @@ beforeAll(async () => {
   await db.insert(folders).values([
     { id: "team-folder", name: "Team", space: "team", createdBy: member.id },
     {
+      id: "own-private",
+      name: "Own",
+      space: "private",
+      createdBy: member.id,
+    },
+    {
       id: "admin-private",
       name: "Admin's",
       space: "private",
@@ -122,4 +128,22 @@ test("a folder can't move into itself or below itself, or into another space", a
   await expect(
     updateFolderFields(db, member.id, "admin-private", { name: "Mine" }),
   ).rejects.toThrow("Folder not found")
+}, 30_000)
+
+test("an AI client limited to Team adds nothing to Private", async () => {
+  const client = { id: member.id, spaceIds: ["team"] }
+
+  for (const parentId of [null, "own-private"])
+    await expect(
+      insertFolder(db, client, { name: "Out", parentId, space: "private" }),
+    ).rejects.toThrow("not found")
+  expect(
+    (
+      await insertFolder(db, client, {
+        name: "In",
+        parentId: null,
+        space: "team",
+      })
+    ).space,
+  ).toBe("team")
 }, 30_000)
