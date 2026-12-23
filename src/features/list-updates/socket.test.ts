@@ -97,11 +97,31 @@ test("a member's socket hears their changes until it closes", async () => {
   expect(peer.send).toHaveBeenCalledOnce()
 })
 
-test("a tab without a tab id, from before the update, gets bare kinds", async () => {
+test("a tab from before the update gets the kinds it knows", async () => {
   const peer = await connect(ada)
   listUpdates.notify(commentsChanged("d1"))
+  listUpdates.notify(TRASH_CHANGED)
   settle()
-  expect(peer.send.mock.calls).toEqual([["comments"]])
+  expect(peer.send.mock.calls).toEqual([["comments"], [LISTS_CHANGED]])
+})
+
+test("a session that ends during the handshake never joins", async () => {
+  vi.mocked(auth.api.getSession).mockResolvedValue(ada as never)
+  const accepted = await hooks.upgrade(
+    new Request("http://app.test/ws/lists?tab=tab-1"),
+  )
+  listUpdates.hangUp(({ sessionId }) => sessionId === "s1")
+  const peer = fakePeer(accepted?.context)
+  hooks.open(peer)
+  listUpdates.notify(LISTS_CHANGED)
+  settle()
+
+  // Not final: the redial checks the session again.
+  expect(peer.close).toHaveBeenCalledWith(
+    SERVER_RESTART_CLOSE_CODE,
+    expect.any(String),
+  )
+  expect(peer.send).not.toHaveBeenCalled()
 })
 
 test("a ping gets a pong", async () => {

@@ -8,18 +8,34 @@ import {
   SERVER_RESTART_CLOSE_REASON,
 } from "@/lib/socket/shutdown"
 import { listUpdates } from "./hub"
-import { PING, PONG, SIGNED_OUT_CLOSE_CODE } from "./protocol"
+import {
+  LISTS_CHANGED,
+  type ListUpdate,
+  PING,
+  PONG,
+  SIGNED_OUT_CLOSE_CODE,
+  SPACES_CHANGED,
+  TRASH_CHANGED,
+} from "./protocol"
 
 type ListsContext = {
   userId?: string
   sessionId?: string
   tabId?: string | null
+  hangUps?: number
   unsubscribe?: () => void
 }
+
+/** For a tab from before the update that added tab ids: it knows only these kinds. */
+const oldFrame = (update: ListUpdate) =>
+  update === TRASH_CHANGED || update === SPACES_CHANGED
+    ? LISTS_CHANGED
+    : update.split(":")[0]
 
 export const listsSocket = defineWebSocketHandler({
   async upgrade(request) {
     if (!fromOwnOrigin(request)) return
+    const hangUps = listUpdates.hangUps()
     const session = await auth.api.getSession({ headers: request.headers })
     // Accept and close in `open`: a refused handshake is an opaque 1006 the
     // client can't tell from an outage, so it would retry forever.
@@ -30,6 +46,7 @@ export const listsSocket = defineWebSocketHandler({
         userId: session.user.id,
         sessionId: session.session.id,
         tabId,
+        hangUps,
       },
     }
   },
@@ -39,12 +56,14 @@ export const listsSocket = defineWebSocketHandler({
     const { userId, sessionId, tabId = null } = context
     if (!userId || !sessionId)
       return peer.close(SIGNED_OUT_CLOSE_CODE, "Signed out")
+    // Maybe this session's, ended after the check above: check again.
+    if (context.hangUps !== listUpdates.hangUps())
+      return peer.close(SERVER_RESTART_CLOSE_CODE, SERVER_RESTART_CLOSE_REASON)
     context.unsubscribe = listUpdates.add({
       userId,
       sessionId,
       tabId,
-      // A tab from before the update that added tab ids knows only the kinds.
-      notify: (update) => peer.send(tabId ? update : update.split(":")[0]),
+      notify: (update) => peer.send(tabId ? update : oldFrame(update)),
       close: () =>
         peer.close(SERVER_RESTART_CLOSE_CODE, SERVER_RESTART_CLOSE_REASON),
     })

@@ -182,6 +182,7 @@ test("a comment frame waits for a read of a thread to be saved", async () => {
   expect(invalidatedKeys()).toEqual([])
   answer()
   await reading
+  await vi.advanceTimersByTimeAsync(0)
   expect(invalidatedKeys()).toEqual([["comments", "d1"]])
 })
 

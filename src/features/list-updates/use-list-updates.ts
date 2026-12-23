@@ -159,7 +159,7 @@ export function useListUpdates() {
       else if (kind === "edits") refetch([...EDITS_KEY, detail])
       else if (kind === "comments")
         comments.add(() =>
-          refetch(detail ? [...COMMENTS_KEY, detail] : COMMENTS_KEY),
+          restart(detail ? [...COMMENTS_KEY, detail] : COMMENTS_KEY),
         )
       else if (kind === "library") libraryChangedTo(Number(detail))
     }

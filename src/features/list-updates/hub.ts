@@ -47,6 +47,7 @@ function send(listener: Listener, notices: Iterable<Notice>) {
 export function createListUpdateHub() {
   const listeners = new Set<Listener>()
   let closing = false
+  let hangUps = 0
   const pending = new Map<string, Notice>()
   let timer: ReturnType<typeof setTimeout> | undefined
   let burstStartedAt = 0
@@ -104,12 +105,16 @@ export function createListUpdateHub() {
      * the session again.
      */
     hangUp(ended: (listener: Listener) => boolean) {
+      hangUps++
       for (const listener of listeners) {
         if (!ended(listener)) continue
         listeners.delete(listener)
         listener.close()
       }
     },
+
+    /** Grows with each `hangUp`, so a joining tab can tell it missed one. */
+    hangUps: () => hangUps,
 
     /** Hangs up every tab, so open sockets don't hold a stopping server alive. */
     closeAll() {
