@@ -18,6 +18,8 @@ import { evictSessions, evictUser } from "@/features/collab/room-session"
 import { lockFolderTree } from "@/features/folders/tree-lock"
 import { claimInvite, completeInvite } from "@/features/invites/claim"
 import { inviteSpaces } from "@/features/invites/invite-spaces"
+import { listUpdates } from "@/features/list-updates/hub"
+import { SPACES_CHANGED } from "@/features/list-updates/protocol"
 
 type DynamicBaseURL = Exclude<NonNullable<BetterAuthOptions["baseURL"]>, string>
 
@@ -158,6 +160,8 @@ export const auth = betterAuth({
         // A new member joins Team (setup, plain invites, SSO), or only the
         // spaces their invite names that still exist.
         after: async (user) => {
+          // A second member makes Team show for the first.
+          listUpdates.notify(SPACES_CHANGED)
           if (ssoOnly) await promoteFirstUser(user.id)
           const token = await ssoInviteToken()
           const invite = token

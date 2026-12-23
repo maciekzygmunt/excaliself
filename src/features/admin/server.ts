@@ -10,9 +10,14 @@ import { translateAuthError } from "@/features/auth/api-error"
 import { setupFieldsSchema } from "@/features/auth/schema"
 import { endRooms, rooms } from "@/features/collab/room-registry"
 import { evictUser, rejoinUser } from "@/features/collab/room-session"
+import { listUpdates } from "@/features/list-updates/hub"
+import {
+  LISTS_CHANGED,
+  SPACES_CHANGED,
+  TRASH_CHANGED,
+} from "@/features/list-updates/protocol"
 import { auth } from "@/lib/auth"
 import { adminMiddleware } from "@/middleware/admin"
-import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import { m } from "@/paraglide/messages"
 import {
   countOwnedContent,
@@ -75,9 +80,9 @@ export const getAllUsers = createServerFn({ method: "GET" })
   .handler(async () => db.select().from(users))
 
 // Admins are in every shared space, so a role change also changes the
-// member's spaces: their open drawings rejoin and every tab refetches.
+// member's spaces: their open drawings rejoin and their tabs refetch.
 export const setUserRole = createServerFn({ method: "POST" })
-  .middleware([adminMiddleware, listsChangedMiddleware])
+  .middleware([adminMiddleware])
   .validator(z.object({ userId: z.string(), role: z.enum(["admin", "user"]) }))
   .handler(async ({ data, context }) => {
     const callerId = context.session.user.id
@@ -124,6 +129,12 @@ export const setUserRole = createServerFn({ method: "POST" })
       }
     })
     await rejoinUser(rooms, data.userId)
+    for (const update of [
+      SPACES_CHANGED,
+      LISTS_CHANGED,
+      TRASH_CHANGED,
+    ] as const)
+      listUpdates.notify(update, { to: [data.userId] })
   })
 
 export const deleteUser = createServerFn({ method: "POST" })
@@ -135,6 +146,8 @@ export const deleteUser = createServerFn({ method: "POST" })
     // Hang up on their shared drawings' Rooms (the flush finds no row and
     // writes nothing), and on their seats in every other Room.
     await Promise.all([endRooms(shared), evictUser(rooms, userId)])
+    // The last other member leaving can hide Team.
+    listUpdates.notify(SPACES_CHANGED)
   })
 
 // Feeds the tier-3 confirm's count-aware copy ("…and permanently delete

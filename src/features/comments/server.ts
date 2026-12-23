@@ -1,12 +1,15 @@
 "use server"
 
-// The app's comment server functions. Every write tells open tabs to refetch.
+// The app's comment server functions. Every write tells the tabs that can see
+// the drawing to refetch, except the caller's, which does so by itself.
 
 import { createMiddleware, createServerFn } from "@tanstack/react-start"
+import { getRequestHeader } from "@tanstack/react-start/server"
 import { z } from "zod"
 import { db } from "@/db"
 import { listUpdates } from "@/features/list-updates/hub"
-import { COMMENTS_CHANGED } from "@/features/list-updates/protocol"
+import { notifyComments } from "@/features/list-updates/notify"
+import { commentsChanged, TAB_HEADER } from "@/features/list-updates/protocol"
 import { authMiddleware } from "@/middleware/auth"
 import { m } from "@/paraglide/messages"
 import { MAX_COMMENT_LENGTH } from "./limits"
@@ -52,6 +55,8 @@ const refusalsMiddleware = createMiddleware().server(async ({ next }) => {
   }
 })
 
+const callerTab = () => getRequestHeader(TAB_HEADER)
+
 // The store trims and checks the limit; this only bounds the payload.
 const body = z.string().max(20_000)
 
@@ -67,7 +72,7 @@ export const startCommentThread = createServerFn({ method: "POST" })
   .validator(z.object({ drawingId: z.string(), anchor, body }))
   .handler(async ({ data, context }) => {
     const id = await createThread(db, context.session.user.id, data)
-    listUpdates.notify(COMMENTS_CHANGED)
+    await notifyComments(db, data.drawingId, callerTab())
     return id
   })
 
@@ -75,39 +80,57 @@ export const replyToCommentThread = createServerFn({ method: "POST" })
   .middleware([authMiddleware, refusalsMiddleware])
   .validator(z.object({ threadId: z.string(), body }))
   .handler(async ({ data, context }) => {
-    await addReply(db, context.session.user.id, data)
-    listUpdates.notify(COMMENTS_CHANGED)
+    const drawingId = await addReply(db, context.session.user.id, data)
+    await notifyComments(db, drawingId, callerTab())
   })
 
 export const resolveCommentThread = createServerFn({ method: "POST" })
   .middleware([authMiddleware, refusalsMiddleware])
   .validator(z.object({ threadId: z.string(), resolved: z.boolean() }))
   .handler(async ({ data, context }) => {
-    await setResolved(db, context.session.user.id, data.threadId, data.resolved)
-    listUpdates.notify(COMMENTS_CHANGED)
+    const drawingId = await setResolved(
+      db,
+      context.session.user.id,
+      data.threadId,
+      data.resolved,
+    )
+    await notifyComments(db, drawingId, callerTab())
   })
 
 export const editOwnComment = createServerFn({ method: "POST" })
   .middleware([authMiddleware, refusalsMiddleware])
   .validator(z.object({ commentId: z.string(), body }))
   .handler(async ({ data, context }) => {
-    await editComment(db, context.session.user.id, data.commentId, data.body)
-    listUpdates.notify(COMMENTS_CHANGED)
+    const drawingId = await editComment(
+      db,
+      context.session.user.id,
+      data.commentId,
+      data.body,
+    )
+    await notifyComments(db, drawingId, callerTab())
   })
 
 export const deleteOwnComment = createServerFn({ method: "POST" })
   .middleware([authMiddleware, refusalsMiddleware])
   .validator(z.string())
   .handler(async ({ data: commentId, context }) => {
-    await deleteComment(db, context.session.user.id, commentId)
-    listUpdates.notify(COMMENTS_CHANGED)
+    const drawingId = await deleteComment(
+      db,
+      context.session.user.id,
+      commentId,
+    )
+    await notifyComments(db, drawingId, callerTab())
   })
 
-/** Only the caller's own tabs care, and the frame carries no data anyway. */
+/** Only the caller's other tabs care. */
 export const markCommentThreadRead = createServerFn({ method: "POST" })
   .middleware([authMiddleware, refusalsMiddleware])
   .validator(z.string())
   .handler(async ({ data: threadId, context }) => {
-    await markRead(db, context.session.user.id, threadId)
-    listUpdates.notify(COMMENTS_CHANGED)
+    const userId = context.session.user.id
+    const drawingId = await markRead(db, userId, threadId)
+    listUpdates.notify(commentsChanged(drawingId), {
+      to: [userId],
+      exceptTab: callerTab(),
+    })
   })

@@ -34,6 +34,7 @@ const viewer: CurrentUser = {
   name: "",
   role: "user",
   image: null,
+  createdAt: new Date(0),
   hasPassword: true,
   sharedSpaces: [],
   inTeam: false,
@@ -60,6 +61,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
 })
+
+const admin: CurrentUser = { ...viewer, role: "admin" }
 
 function renderSection({ soleAdmin = false, user = viewer } = {}) {
   // retry: false so a mocked query rejection reaches error state promptly.
@@ -183,7 +186,7 @@ test("a failed deletion keeps the dialog open and explains via toast", async () 
 })
 
 test("the sole admin is blocked with an explanation instead of a dead control", () => {
-  renderSection({ soleAdmin: true })
+  renderSection({ soleAdmin: true, user: admin })
 
   expect(deleteButton().disabled).toBe(true)
   // The control says why (issue #67) — promote someone else first.

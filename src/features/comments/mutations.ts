@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { TAB_HEADER, TAB_ID } from "@/features/list-updates/protocol"
+import { patchById } from "@/hooks/use-optimistic-list-mutation"
 import { m } from "@/paraglide/messages"
 import { commentThreadsQueryOptions } from "./queries"
 import {
@@ -11,21 +13,19 @@ import {
   startCommentThread,
 } from "./server"
 
+// The server skips this tab when it announces the change.
+const headers = { [TAB_HEADER]: TAB_ID }
+
 /** Every comment write refetches the drawing's threads once it settles. */
 function useCommentMutation<Variables, Result>(
   drawingId: string,
   mutationFn: (variables: Variables) => Promise<Result>,
-  quiet = false,
 ) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
-    onError: quiet
-      ? undefined
-      : (error) =>
-          toast.error(m.comments_save_failed(), {
-            description: error.message,
-          }),
+    onError: (error) =>
+      toast.error(m.comments_save_failed(), { description: error.message }),
     onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: commentThreadsQueryOptions(drawingId).queryKey,
@@ -37,35 +37,45 @@ export const useStartThread = (drawingId: string) =>
   useCommentMutation(
     drawingId,
     (data: Parameters<typeof startCommentThread>[0]["data"]) =>
-      startCommentThread({ data }),
+      startCommentThread({ data, headers }),
   )
 
 export const useReply = (drawingId: string) =>
   useCommentMutation(drawingId, (data: { threadId: string; body: string }) =>
-    replyToCommentThread({ data }),
+    replyToCommentThread({ data, headers }),
   )
 
 export const useResolve = (drawingId: string) =>
   useCommentMutation(
     drawingId,
     (data: { threadId: string; resolved: boolean }) =>
-      resolveCommentThread({ data }),
+      resolveCommentThread({ data, headers }),
   )
 
 export const useEditComment = (drawingId: string) =>
   useCommentMutation(drawingId, (data: { commentId: string; body: string }) =>
-    editOwnComment({ data }),
+    editOwnComment({ data, headers }),
   )
 
 export const useDeleteComment = (drawingId: string) =>
   useCommentMutation(drawingId, (commentId: string) =>
-    deleteOwnComment({ data: commentId }),
+    deleteOwnComment({ data: commentId, headers }),
   )
 
-/** Quiet: a failed read mark only leaves a dot. */
-export const useMarkRead = (drawingId: string) =>
-  useCommentMutation(
-    drawingId,
-    (threadId: string) => markCommentThreadRead({ data: threadId }),
-    true,
-  )
+/**
+ * Clears the dot at once and refetches nothing. Quiet, and with no rollback:
+ * the open thread would mark itself again, in a loop while the server fails.
+ */
+export function useMarkRead(drawingId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (threadId: string) =>
+      markCommentThreadRead({ data: threadId, headers }),
+    onMutate: (threadId) => {
+      queryClient.setQueryData(
+        commentThreadsQueryOptions(drawingId).queryKey,
+        (threads) => threads && patchById(threads, threadId, { unread: false }),
+      )
+    },
+  })
+}

@@ -10,7 +10,11 @@ import {
 import { listUpdates } from "./hub"
 import { PING, PONG, SIGNED_OUT_CLOSE_CODE } from "./protocol"
 
-type ListsContext = { signedIn?: true; unsubscribe?: () => void }
+type ListsContext = {
+  userId?: string
+  tabId?: string | null
+  unsubscribe?: () => void
+}
 
 export const listsSocket = defineWebSocketHandler({
   async upgrade(request) {
@@ -19,14 +23,17 @@ export const listsSocket = defineWebSocketHandler({
     // Accept and close in `open`: a refused handshake is an opaque 1006 the
     // client can't tell from an outage, so it would retry forever.
     if (!session) return
-    return { context: { signedIn: true } }
+    const tabId = new URL(request.url).searchParams.get("tab")
+    return { context: { userId: session.user.id, tabId } }
   },
 
   open(peer) {
     const context = peer.context as ListsContext
-    if (!context.signedIn)
-      return peer.close(SIGNED_OUT_CLOSE_CODE, "Signed out")
+    const { userId, tabId = null } = context
+    if (!userId) return peer.close(SIGNED_OUT_CLOSE_CODE, "Signed out")
     context.unsubscribe = listUpdates.add({
+      userId,
+      tabId,
       notify: (update) => peer.send(update),
       close: () =>
         peer.close(SERVER_RESTART_CLOSE_CODE, SERVER_RESTART_CLOSE_REASON),

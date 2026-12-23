@@ -24,6 +24,9 @@ import {
   receiveFromPeer,
 } from "@/features/collab/room-session"
 import type { RoomJoin } from "@/features/collab/room-token"
+import { listUpdates } from "@/features/list-updates/hub"
+import { notifySpaces } from "@/features/list-updates/notify"
+import { LIVE_CHANGED } from "@/features/list-updates/protocol"
 import { spendFailedTokenLookup } from "@/features/shares/token-rate-limit"
 import { socketIpOf } from "@/lib/client-ip"
 import { fromOwnOrigin } from "@/lib/same-origin"
@@ -54,6 +57,14 @@ function roomContextOf(peer: { context: Record<string, unknown> }) {
     identity: ParticipantIdentity
   }>
   return roomId && identity ? { roomId, identity } : null
+}
+
+/** Tells the tabs that show this Room's live badge. Call it before a leave. */
+function announceLive(roomId: string) {
+  const access = rooms.rooms.get(roomId)?.access
+  if (access?.createdBy)
+    notifySpaces(access.createdBy, [access.space], LIVE_CHANGED)
+  else listUpdates.notify(LIVE_CHANGED)
 }
 
 /**
@@ -140,6 +151,7 @@ export const defineRoomSocket = (
       if (status === "full") peer.close(ROOM_FULL_CLOSE_CODE, "Room full")
       if (status === "closing")
         peer.close(SERVER_RESTART_CLOSE_CODE, SERVER_RESTART_CLOSE_REASON)
+      if (status === "ok") announceLive(context.roomId)
     },
 
     async message(peer, message) {
@@ -170,6 +182,7 @@ export const defineRoomSocket = (
     async close(peer) {
       const context = roomContextOf(peer)
       if (!context) return
+      announceLive(context.roomId)
       await leaveRoom(rooms, context.roomId, peer)
     },
   })

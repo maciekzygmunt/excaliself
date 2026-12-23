@@ -164,6 +164,7 @@ function renderHome({
     name: "",
     role: "user",
     image: null,
+    createdAt: new Date(0),
     hasPassword: true,
     sharedSpaces: teamEnabled
       ? [{ id: "team", name: null, icon: null, permission: "edit" as const }]

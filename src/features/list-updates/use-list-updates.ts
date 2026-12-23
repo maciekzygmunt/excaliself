@@ -1,44 +1,72 @@
-// Client half of the lists socket: refetches the drawing, folder, and trash
-// lists, the member's spaces, the team library, proposed drawing edits, or comments, when the
-// server says they changed. Reconnects forever.
+// Client half of the lists socket: refetches what the server says changed.
+// Reconnects forever. While it is down, pushed queries poll faster instead.
 
-import { type QueryClient, useQueryClient } from "@tanstack/react-query"
+import {
+  type MutationFilters,
+  type QueryClient,
+  type QueryKey,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { useEffect } from "react"
-import { drawingsQueryOptions } from "@/features/drawings/queries"
+import type { CurrentUser } from "@/features/account/queries"
+import {
+  drawingsQueryOptions,
+  refetchDrawings,
+  refetchTrashChanges,
+} from "@/features/drawings/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
+import type { Library } from "@/features/library/queries"
+import { isSharedSpace } from "@/features/spaces/space-ids"
+import { setPushDown } from "@/lib/polling"
 import { createReconnectBackoff } from "@/lib/socket/backoff"
 import { createHeartbeat } from "@/lib/socket/heartbeat"
 import {
-  COMMENTS_CHANGED,
-  EDITS_CHANGED,
-  LIBRARY_CHANGED,
   LISTS_CHANGED,
+  LIVE_CHANGED,
   listUpdatesUrl,
   PING,
   PONG,
   SIGNED_OUT_CLOSE_CODE,
+  SPACES_CHANGED,
+  TRASH_CHANGED,
 } from "./protocol"
 
-const LIST_KEYS = [
-  drawingsQueryOptions().queryKey,
-  foldersQueryOptions().queryKey,
-  // Key literal, not trashQueryOptions(): importing the trash feature here
-  // would drag its server module into the app shell.
-  ["trash"],
-  // Same: matches currentUserQueryOptions(). Carries the member's spaces,
-  // which an admin can change at any time.
-  ["account", "currentUser"],
-]
-// Same: matches libraryQueryOptions().
+// Key literals, not each feature's query options: importing those here would
+// drag their server modules into the app shell.
+const TRASH_KEY = ["trash"]
+const USER_KEY = ["account", "currentUser"]
+const LIVE_KEY = ["drawings", "live"]
 const LIBRARY_KEY = ["library"]
-// Same: matches drawingEditQueryOptions().
 const EDITS_KEY = ["drawing-edits"]
-// Same: matches commentThreadsQueryOptions().
 const COMMENTS_KEY = ["comments"]
 
-function invalidateLists(queryClient: QueryClient) {
-  for (const queryKey of LIST_KEYS)
-    void queryClient.invalidateQueries({ queryKey })
+/**
+ * Holds refetches while this tab has matching mutations in flight: one under
+ * an optimistic edit would undo it for a moment. Repeats fold into one.
+ */
+function createRefetchQueue(
+  queryClient: QueryClient,
+  filters?: MutationFilters,
+) {
+  const waiting = new Set<() => void>()
+  let stopWaiting: (() => void) | null = null
+  const run = () => {
+    if (queryClient.isMutating(filters) > 0) return
+    stopWaiting?.()
+    stopWaiting = null
+    const refetches = [...waiting]
+    waiting.clear()
+    for (const refetch of refetches) refetch()
+  }
+  return {
+    add(refetch: () => void) {
+      waiting.add(refetch)
+      if (stopWaiting) return
+      stopWaiting = queryClient.getMutationCache().subscribe(run)
+      run()
+    },
+    stop: () => stopWaiting?.(),
+  }
 }
 
 export function useListUpdates() {
@@ -49,28 +77,77 @@ export function useListUpdates() {
     const backoff = createReconnectBackoff()
     let socket: WebSocket | null = null
     let retryTimer: ReturnType<typeof setTimeout> | null = null
-    // Set while a refetch waits for this tab's own mutations to settle.
-    let stopWaiting: (() => void) | null = null
+    const lists = createRefetchQueue(queryClient)
+    const library = createRefetchQueue(queryClient, {
+      mutationKey: LIBRARY_KEY,
+    })
 
-    const refetchLists = () => {
-      if (stopWaiting) return
-      // A refetch under this tab's own optimistic edit would undo it for a moment.
-      if (queryClient.isMutating() === 0) return invalidateLists(queryClient)
-      stopWaiting = queryClient.getMutationCache().subscribe(() => {
-        if (queryClient.isMutating() > 0) return
-        stopWaiting?.()
-        stopWaiting = null
-        invalidateLists(queryClient)
-      })
+    const refetch = (queryKey: QueryKey) =>
+      void queryClient.invalidateQueries({ queryKey })
+    const refetchSpaces = () => refetch(USER_KEY)
+    const refetchLive = () => refetch(LIVE_KEY)
+    const refetchTrash = () => {
+      refetch(TRASH_KEY)
+      void refetchTrashChanges(queryClient)
+    }
+    const refetchLists = async () => {
+      const drawingsKey = drawingsQueryOptions().queryKey
+      const foldersKey = foldersQueryOptions().queryKey
+      await Promise.all([
+        refetchDrawings(queryClient),
+        queryClient.invalidateQueries({ queryKey: foldersKey }),
+      ])
+      // Team stays hidden until it holds something: its first item shows it.
+      const user = queryClient.getQueryData<CurrentUser>(USER_KEY)
+      const known = new Set(user?.sharedSpaces.map((space) => space.id))
+      const items = [
+        ...(queryClient.getQueryData(drawingsKey) ?? []),
+        ...(queryClient.getQueryData(foldersKey) ?? []),
+      ]
+      if (
+        user &&
+        items.some(({ space }) => isSharedSpace(space) && !known.has(space))
+      )
+        refetchSpaces()
     }
 
-    // Library saves aren't mutations; the library sync guards its own.
-    const refetchLibrary = () =>
-      void queryClient.invalidateQueries({ queryKey: LIBRARY_KEY })
-    const refetchEdits = () =>
-      void queryClient.invalidateQueries({ queryKey: EDITS_KEY })
-    const refetchComments = () =>
-      void queryClient.invalidateQueries({ queryKey: COMMENTS_KEY })
+    let newestLibrary = 0
+    const refetchLibrary = () => {
+      const newest = newestLibrary
+      newestLibrary = 0
+      // This tab's own save was already answered with the library.
+      const held = queryClient.getQueryData<Library>(LIBRARY_KEY)
+      if (!held || held.version < newest) refetch(LIBRARY_KEY)
+    }
+    const libraryChangedTo = (version: number) => {
+      newestLibrary = Math.max(newestLibrary, version)
+      library.add(refetchLibrary)
+    }
+
+    const receive = (frame: string) => {
+      const [kind, detail] = frame.split(":")
+      if (kind === LISTS_CHANGED) lists.add(refetchLists)
+      else if (kind === TRASH_CHANGED) lists.add(refetchTrash)
+      else if (kind === SPACES_CHANGED) lists.add(refetchSpaces)
+      else if (kind === LIVE_CHANGED) refetchLive()
+      else if (kind === "edits") refetch([...EDITS_KEY, detail])
+      else if (kind === "comments") refetch([...COMMENTS_KEY, detail])
+      else if (kind === "library") libraryChangedTo(Number(detail))
+    }
+
+    // An outage sent this tab nothing, so anything may have changed.
+    const refetchAll = () => {
+      for (const kind of [LISTS_CHANGED, TRASH_CHANGED, SPACES_CHANGED])
+        receive(kind)
+      refetchLive()
+      libraryChangedTo(Number.POSITIVE_INFINITY)
+      refetch(EDITS_KEY)
+      refetch(COMMENTS_KEY)
+    }
+
+    // The page has just loaded its lists. The server repeats what changed
+    // since, so the first open refetches nothing.
+    let missedChanges = false
 
     const connect = () => {
       const current = new WebSocket(listUpdatesUrl(window.location))
@@ -84,19 +161,14 @@ export function useListUpdates() {
       current.addEventListener("open", () => {
         beat.start()
         backoff.reset()
-        // Changes before this open (after the loader's fetch, or in an outage) sent it nothing.
-        refetchLists()
-        refetchLibrary()
-        refetchEdits()
-        refetchComments()
+        setPushDown(queryClient, false)
+        if (missedChanges) refetchAll()
+        missedChanges = false
       })
 
       current.addEventListener("message", (event) => {
         if (event.data === PONG) beat.acknowledge()
-        else if (event.data === LISTS_CHANGED) refetchLists()
-        else if (event.data === LIBRARY_CHANGED) refetchLibrary()
-        else if (event.data === EDITS_CHANGED) refetchEdits()
-        else if (event.data === COMMENTS_CHANGED) refetchComments()
+        else receive(event.data)
       })
 
       current.addEventListener("close", (event) => {
@@ -104,6 +176,8 @@ export function useListUpdates() {
         // Closes are async: the effect may have torn down or dialed again.
         if (socket !== current) return
         socket = null
+        missedChanges = true
+        setPushDown(queryClient, true)
         if (event.code === SIGNED_OUT_CLOSE_CODE) return
         retryTimer = setTimeout(connect, backoff.next())
       })
@@ -112,7 +186,8 @@ export function useListUpdates() {
     connect()
     return () => {
       if (retryTimer !== null) clearTimeout(retryTimer)
-      stopWaiting?.()
+      lists.stop()
+      library.stop()
       const last = socket
       socket = null
       last?.close()

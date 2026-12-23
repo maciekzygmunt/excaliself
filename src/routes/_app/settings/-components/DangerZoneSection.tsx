@@ -24,8 +24,12 @@ import { m } from "@/paraglide/messages"
 // server enforces the same guard regardless.
 export function DangerZoneSection({ user }: { user: CurrentUser }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const { data: state } = useQuery(deleteAccountStateQueryOptions())
-  const blocked = state?.soleAdmin === true
+  const isAdmin = user.role === "admin"
+  const { data: state } = useQuery({
+    ...deleteAccountStateQueryOptions(),
+    enabled: isAdmin,
+  })
+  const blocked = isAdmin && state?.soleAdmin === true
 
   // Fetched only once the dialog is up — the danger copy must state what
   // will actually be destroyed, with fresh counts.
@@ -79,7 +83,7 @@ export function DangerZoneSection({ user }: { user: CurrentUser }) {
           className="shrink-0"
           // Also disabled while the sole-admin state is still unknown — the
           // server would reject anyway; don't offer a confirm that can't land.
-          disabled={!state || blocked}
+          disabled={blocked || (isAdmin && !state)}
           onClick={() => setConfirmOpen(true)}
         >
           {m.settings_danger_delete()}

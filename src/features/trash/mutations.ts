@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { drawingsQueryOptions } from "@/features/drawings/queries"
+import { refetchDrawings } from "@/features/drawings/queries"
 import { restoreDrawing } from "@/features/drawings/server"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { restoreFolder } from "@/features/folders/server"
@@ -21,10 +21,9 @@ const isSharedUnit = (unit: { space: Space }) => isSharedSpace(unit.space)
  * Restore a trashed drawing (spec §5.11): the trash card vanishes
  * optimistically and rolls back with an error toast if the server call
  * fails. The live lists are invalidated so the item reappears where the
- * server landed it — the `["drawings"]` invalidation prefix-matches the
- * `["drawings", id]` detail query too, which is how the read-only trashed
- * canvas flips back to editable. When the original folder no longer exists
- * the specified toast explains the fallback to root.
+ * server landed it, and an open trashed drawing with them, which flips its
+ * read-only canvas back to editable. When the original folder no longer
+ * exists the specified toast explains the fallback to root.
  */
 export function useRestoreTrashedDrawing() {
   const queryClient = useQueryClient()
@@ -54,7 +53,7 @@ export function useRestoreTrashedDrawing() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: trashKey })
-      queryClient.invalidateQueries(drawingsQueryOptions())
+      void refetchDrawings(queryClient)
     },
   })
 
@@ -93,7 +92,7 @@ export function useRestoreTrashedFolder() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: trashKey })
-      queryClient.invalidateQueries(drawingsQueryOptions())
+      void refetchDrawings(queryClient)
       queryClient.invalidateQueries(foldersQueryOptions())
     },
   })

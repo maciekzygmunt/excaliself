@@ -1,28 +1,12 @@
 // Whether the UI shows Team at all. A UI gate only: server functions apply
-// the access rule regardless. Kept out of server.ts so tests can drive it
-// with a fake db.
+// the access rule regardless.
 
-import { count, eq } from "drizzle-orm"
-import type { Db } from "@/db"
+import { sql } from "drizzle-orm"
 import { drawings, folders, TEAM_SPACE, users } from "@/db/schema"
 
 /**
- * True once the instance has a second member, or Team holds anything,
- * trashed rows included, so a last remaining member can still reach it.
+ * A select column: true once the instance has a second member, or Team holds
+ * anything, trashed rows included, so a last remaining member can still
+ * reach it. Reads at most two users and one row of each table.
  */
-export async function isTeamEnabled(db: Pick<Db, "select">): Promise<boolean> {
-  const [[members], teamDrawings, teamFolders] = await Promise.all([
-    db.select({ count: count() }).from(users),
-    db
-      .select({ id: drawings.id })
-      .from(drawings)
-      .where(eq(drawings.space, TEAM_SPACE))
-      .limit(1),
-    db
-      .select({ id: folders.id })
-      .from(folders)
-      .where(eq(folders.space, TEAM_SPACE))
-      .limit(1),
-  ])
-  return members.count > 1 || teamDrawings.length > 0 || teamFolders.length > 0
-}
+export const teamEnabled = sql<boolean>`(exists (select 1 from ${users} offset 1) or exists (select 1 from ${drawings} where ${drawings.space} = ${TEAM_SPACE}) or exists (select 1 from ${folders} where ${folders.space} = ${TEAM_SPACE}))`

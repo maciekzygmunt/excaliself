@@ -12,50 +12,46 @@ import {
   hardDeleteUser,
   sharedDrawingIds,
 } from "@/features/admin/delete-user"
-import { isLastAdmin } from "@/features/admin/roles"
 import { ssoOnly } from "@/features/auth/sso"
 import { endRooms, rooms } from "@/features/collab/room-registry"
 import { evictUser } from "@/features/collab/room-session"
-import { isTeamMember } from "@/features/spaces/access"
+import { listUpdates } from "@/features/list-updates/hub"
+import { SPACES_CHANGED } from "@/features/list-updates/protocol"
 import { sharedSpacesOf } from "@/features/spaces/shared-spaces"
 import { auth } from "@/lib/auth"
 import { authMiddleware } from "@/middleware/auth"
 import { compareSessions } from "./sessions"
 
-// The caller's users row, plus sharedSpaces, the shared spaces the UI shows
-// (none: no space switch), and inTeam, which gates the team library.
-// hasPassword is false for members who only use SSO, as all do with SSO_ONLY.
+// The caller, plus sharedSpaces, the shared spaces the UI shows (none: no
+// space switch), and inTeam, which gates the team library. hasPassword is
+// false for members who only use SSO, as all do with SSO_ONLY.
 export const getCurrentUser = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const userId = context.session.user.id
-    const [[user], [password], sharedSpaces, inTeam] = await Promise.all([
-      db
-        .select({
-          id: users.id,
-          email: users.email,
-          name: users.name,
-          image: users.image,
-          role: users.role,
-        })
-        .from(users)
-        .where(eq(users.id, userId)),
-      db
-        .select({ id: accounts.id })
-        .from(accounts)
-        .where(
-          and(
-            eq(accounts.userId, userId),
-            eq(accounts.providerId, "credential"),
-          ),
-        ),
-      sharedSpacesOf(db, userId),
-      isTeamMember(db, userId),
+    // The session read joins the users row, fresh on every request.
+    const { id, email, name, image, role, createdAt } = context.session.user
+    const [password, { sharedSpaces, inTeam }] = await Promise.all([
+      ssoOnly
+        ? []
+        : db
+            .select({ id: accounts.id })
+            .from(accounts)
+            .where(
+              and(
+                eq(accounts.userId, id),
+                eq(accounts.providerId, "credential"),
+              ),
+            ),
+      sharedSpacesOf(db, id),
     ])
-    if (!user) throw new Error("User not found")
     return {
-      ...user,
-      hasPassword: password !== undefined && !ssoOnly,
+      id,
+      email,
+      name,
+      image: image ?? null,
+      role: role === "admin" ? ("admin" as const) : ("user" as const),
+      createdAt,
+      hasPassword: password.length > 0,
       sharedSpaces,
       inTeam,
     }
@@ -115,6 +111,7 @@ export const changeEmail = createServerFn({ method: "POST" })
       if (isUniqueViolation(error)) return { ok: false, error: "email-taken" }
       throw error
     }
+    listUpdates.notify(SPACES_CHANGED, { to: [userId] })
     return { ok: true }
   })
 
@@ -136,10 +133,12 @@ export const updateProfile = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ name: z.string().trim().max(120) }))
   .handler(async ({ data, context }) => {
+    const userId = context.session.user.id
     await db
       .update(users)
       .set({ name: data.name, updatedAt: new Date() })
-      .where(eq(users.id, context.session.user.id))
+      .where(eq(users.id, userId))
+    listUpdates.notify(SPACES_CHANGED, { to: [userId] })
   })
 
 // Session tokens are credentials — rows go to the client keyed by id only,
@@ -196,16 +195,14 @@ export const revokeOtherSessions = createServerFn({ method: "POST" })
 export const getDeleteAccountState = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const admins = await db
+    const { id, role } = context.session.user
+    if (role !== "admin") return { soleAdmin: false }
+    const others = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.role, "admin"))
-    return {
-      soleAdmin: isLastAdmin(
-        admins.map((admin) => admin.id),
-        context.session.user.id,
-      ),
-    }
+      .where(and(eq(users.role, "admin"), ne(users.id, id)))
+      .limit(1)
+    return { soleAdmin: others.length === 0 }
   })
 
 // Feeds the danger zone's tier-3 confirm copy — the caller-scoped twin of
@@ -227,6 +224,8 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
     // Hang up on their shared drawings' Rooms (the flush finds no row and
     // writes nothing), and on their seats in every other Room.
     await Promise.all([endRooms(shared), evictUser(rooms, userId)])
+    // The last other member leaving can hide Team.
+    listUpdates.notify(SPACES_CHANGED)
     // The session rows died with the user; sign out to clear the browser's
     // session cookie. Best-effort: the client hard-redirects to /login anyway.
     try {

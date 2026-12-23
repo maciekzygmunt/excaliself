@@ -1,16 +1,16 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
-import { polled } from "@/lib/polling"
+import { pushed } from "@/lib/polling"
 import type { LiveDrawing } from "./live"
 import type { Participant } from "./protocol"
 import { getLiveDrawings } from "./server"
 
-/** One shared key, so one poll loop. The badge is ambient, so polling is fine. */
+/** One shared key, so one fetch for every badge. Pushed on joins and leaves. */
 export const liveDrawingsQueryOptions = () =>
   queryOptions({
     queryKey: ["drawings", "live"] as const,
     queryFn: () => getLiveDrawings(),
-    ...polled,
+    ...pushed,
   })
 
 /** Who else is in this drawing. Selects per row, so only that card re-renders. */
@@ -25,7 +25,7 @@ export function useLiveDrawing(drawingId: string): LiveDrawing | null {
 
 /**
  * Refetches the badges when the open Room's roster changes, so a join or
- * leave shows in the sidebar now, not on the next poll.
+ * leave shows in the sidebar now, even while the lists socket is down.
  */
 export function useRefreshLiveOnRoster(others: readonly Participant[]) {
   const queryClient = useQueryClient()

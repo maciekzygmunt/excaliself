@@ -6,13 +6,15 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { db } from "@/db"
-import { PRIVATE_SPACE } from "@/db/schema"
+import { drawings, PRIVATE_SPACE } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { endTrashedRooms } from "@/features/collab/room-registry"
+import { listUpdates } from "@/features/list-updates/hub"
+import { notifyItems, notifySpaces } from "@/features/list-updates/notify"
+import { LISTS_CHANGED, TRASH_CHANGED } from "@/features/list-updates/protocol"
 import { moveDrawingsToSpaceLive } from "@/features/spaces/move-live"
 import { restoreDrawingUnits } from "@/features/trash/restore"
 import { authMiddleware } from "@/middleware/auth"
-import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import {
   moveDrawingsToFolder as moveDrawingsToFolderEngine,
   starDrawings,
@@ -22,26 +24,25 @@ import {
 const ids = z.array(z.string()).min(1)
 
 export const setDrawingsStarred = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(z.object({ ids, starred: z.boolean() }))
-  .handler(({ data, context }) =>
-    starDrawings(db, context.session.user.id, data.ids, data.starred),
-  )
+  .handler(async ({ data, context }) => {
+    const userId = context.session.user.id
+    await starDrawings(db, userId, data.ids, data.starred)
+    listUpdates.notify(LISTS_CHANGED, { to: [userId] })
+  })
 
 export const moveDrawingsToFolder = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(z.object({ ids, folderId: z.string().nullable() }))
-  .handler(({ data, context }) =>
-    moveDrawingsToFolderEngine(
-      db,
-      context.session.user.id,
-      data.ids,
-      data.folderId,
-    ),
-  )
+  .handler(async ({ data, context }) => {
+    const userId = context.session.user.id
+    await moveDrawingsToFolderEngine(db, userId, data.ids, data.folderId)
+    await notifyItems(db, drawings, userId, data.ids, LISTS_CHANGED)
+  })
 
 export const trashDrawings = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(ids)
   .handler(async ({ data, context }) => {
     const userId = context.session.user.id
@@ -50,22 +51,25 @@ export const trashDrawings = createServerFn({ method: "POST" })
       userId,
       name: userDisplayName(context.session.user),
     })
+    await notifyItems(db, drawings, userId, data, LISTS_CHANGED, TRASH_CHANGED)
   })
 
 /** Undo for trashDrawings. Each drawing lands as a single restore does. */
 export const restoreDrawings = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(ids)
-  .handler(({ data, context }) =>
-    restoreDrawingUnits(db, context.session.user.id, data),
-  )
+  .handler(async ({ data, context }) => {
+    const userId = context.session.user.id
+    await restoreDrawingUnits(db, userId, data)
+    await notifyItems(db, drawings, userId, data, LISTS_CHANGED, TRASH_CHANGED)
+  })
 
 /**
  * Drawings all in `sourceSpace` (Private or a shared space) → another shared
  * space's root. The grid has no open canvas to flush.
  */
 export const moveDrawingsToSpace = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(
     z.object({
       ids,
@@ -73,12 +77,14 @@ export const moveDrawingsToSpace = createServerFn({ method: "POST" })
       sourceSpace: z.string().default(PRIVATE_SPACE),
     }),
   )
-  .handler(({ data, context }) =>
-    moveDrawingsToSpaceLive(
+  .handler(async ({ data, context }) => {
+    const userId = context.session.user.id
+    await moveDrawingsToSpaceLive(
       db,
-      context.session.user.id,
+      userId,
       data.ids,
       data.space,
       data.sourceSpace,
-    ),
-  )
+    )
+    notifySpaces(userId, [data.space], LISTS_CHANGED)
+  })

@@ -55,6 +55,7 @@ beforeEach(() => {
     name: "",
     role: "user",
     image: null,
+    createdAt: new Date(0),
     hasPassword: true,
     sharedSpaces: [],
     inTeam: false,
@@ -246,6 +247,7 @@ test("while browsing Team, the dialog says so and creates in Team", async () => 
     name: "",
     role: "user",
     image: null,
+    createdAt: new Date(0),
     hasPassword: true,
     sharedSpaces: [
       { id: "team", name: null, icon: null, permission: "edit" as const },

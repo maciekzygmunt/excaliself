@@ -7,7 +7,7 @@ import { desc, inArray, sql } from "drizzle-orm"
 import type { Db } from "@/db"
 import { libraryItems } from "@/db/schema"
 import { listUpdates } from "@/features/list-updates/hub"
-import { LIBRARY_CHANGED } from "@/features/list-updates/protocol"
+import { libraryChanged } from "@/features/list-updates/protocol"
 import { processSingleton } from "@/lib/process-singleton"
 import { createRateLimiter } from "@/lib/rate-limit"
 import {
@@ -36,15 +36,33 @@ const changeBudget = processSingleton("library-change-budget", () =>
 export const itemTooLarge = (item: LibraryItem) =>
   Buffer.byteLength(JSON.stringify(item)) > MAX_LIBRARY_ITEM_BYTES
 
+// Counts committed changes. Starts at the clock, so it stays ahead of what
+// tabs heard before a restart.
+const libraryVersion = processSingleton("library-version", () => ({
+  current: Date.now(),
+}))
+
 // The library as one JSON array, newest first, built from Postgres' own text.
 // Sent raw: Start's serializer fails past 32 MiB of its output, which a
 // library well under that can reach, and then no member could load it.
-export const readLibraryJson = async (from: Pick<Db, "select">) => {
-  const rows = await from
+export const readLibrary = async (db: Pick<Db, "select">) => {
+  // Before the read, so the version never claims a change the rows lack.
+  const version = libraryVersion.current
+  const rows = await db
     .select({ json: sql<string>`${libraryItems.item}::text` })
     .from(libraryItems)
     .orderBy(desc(libraryItems.seq))
-  return `[${rows.map((row) => row.json).join(",")}]`
+  return { version, json: `[${rows.map((row) => row.json).join(",")}]` }
+}
+
+// The byte length of `readLibrary`'s json, without loading it.
+const libraryBytes = async (from: Pick<Db, "select">) => {
+  const [{ bytes }] = await from
+    .select({
+      bytes: sql<number>`(coalesce(sum(octet_length(${libraryItems.item}::text) + 1), 1) + 1)::float8`,
+    })
+    .from(libraryItems)
+  return bytes
 }
 
 /**
@@ -52,7 +70,7 @@ export const readLibraryJson = async (from: Pick<Db, "select">) => {
  * library no other change can alter before this one commits. `add` is newest
  * first, and re-adding an id replaces that item in place. Removes save even
  * when the library is over its cap, so members can bring it back under.
- * Answers with the new library's JSON, or why nothing was saved.
+ * Answers with `plan`'s value, or why nothing was saved.
  */
 export async function saveLibraryChange<T>(
   db: Db,
@@ -60,9 +78,7 @@ export async function saveLibraryChange<T>(
   plan: (
     tx: Pick<Db, "select">,
   ) => Promise<{ change: LibraryChange; value: T }>,
-): Promise<
-  { status: "saved"; library: string; value: T } | { status: LibraryRefusal }
-> {
+): Promise<{ status: "saved"; value: T } | { status: LibraryRefusal }> {
   if (!changeBudget.allow(userId, Date.now())) return { status: "rate-limited" }
   try {
     const saved = await db.transaction(async (tx) => {
@@ -88,20 +104,16 @@ export async function saveLibraryChange<T>(
             target: libraryItems.id,
             set: { item: sql`excluded.item` },
           })
-      const library = await readLibraryJson(tx)
-      if (
-        change.add.length > 0 &&
-        Buffer.byteLength(library) > MAX_LIBRARY_BYTES
-      )
+      if (change.add.length > 0 && (await libraryBytes(tx)) > MAX_LIBRARY_BYTES)
         throw new Refused("full")
       return {
-        library,
         value,
         changed: change.add.length + change.remove.length > 0,
       }
     })
-    if (saved.changed) listUpdates.notify(LIBRARY_CHANGED)
-    return { status: "saved", library: saved.library, value: saved.value }
+    if (saved.changed)
+      listUpdates.notify(libraryChanged(++libraryVersion.current))
+    return { status: "saved", value: saved.value }
   } catch (error) {
     if (!(error instanceof Refused)) throw error
     return { status: error.reason }

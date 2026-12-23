@@ -16,7 +16,7 @@ vi.mock("@tanstack/react-start", () => ({
 }))
 
 vi.mock("@tanstack/react-start/server", () => ({
-  getRequestHeaders: () => new Headers(),
+  getRequest: () => new Request("http://localhost:3000/"),
 }))
 
 const getSession = vi.fn()
@@ -34,11 +34,11 @@ async function loadLoader() {
     .options.loader
 }
 
-test("/ sends a signed-in visitor to /draw with a 301", async () => {
+test("/ sends a signed-in visitor to /draw with a 302", async () => {
   const loader = await loadLoader()
   getSession.mockResolvedValueOnce({ user: { id: "u1" } })
   await expect(loader()).rejects.toMatchObject({ isRedirect: true })
-  expect(redirect).toHaveBeenCalledWith({ to: "/draw", statusCode: 301 })
+  expect(redirect).toHaveBeenCalledWith({ to: "/draw", statusCode: 302 })
 })
 
 test("/ sends a logged-out visitor to /login with a 302", async () => {

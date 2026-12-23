@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { POLL_INTERVAL_MS } from "@/lib/polling"
+import { PUSHED_POLL_INTERVAL_MS } from "@/lib/polling"
 import type { LiveDrawing, LiveSnapshot } from "./live"
 import type { Participant } from "./protocol"
 import { useLiveDrawing, useRefreshLiveOnRoster } from "./queries"
@@ -83,7 +83,7 @@ test("the badge refreshes on the poll interval", async () => {
 
   vi.mocked(getLiveDrawings).mockResolvedValue(snapshot(badge("d1", 1)))
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    await vi.advanceTimersByTimeAsync(PUSHED_POLL_INTERVAL_MS)
   })
 
   await waitFor(() => {

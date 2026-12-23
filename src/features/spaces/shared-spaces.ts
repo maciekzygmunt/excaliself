@@ -1,12 +1,12 @@
 // The shared spaces a member's UI shows: the ones they belong to, Team first.
-// Kept out of server.ts so tests can drive it with a fake db.
+// Kept out of server.ts so tests can drive it with PGlite.
 
 import { asc } from "drizzle-orm"
 import type { Db } from "@/db"
 import { spaces, TEAM_SPACE } from "@/db/schema"
 import { memberOf, permissionOf } from "./access"
 import type { SpaceIcon, SpacePermission } from "./space-ids"
-import { isTeamEnabled } from "./team-enabled"
+import { teamEnabled } from "./team-enabled"
 
 /** A shared space as the client sees it. `name` is null for an unrenamed Team. */
 export type SharedSpace = {
@@ -19,25 +19,29 @@ export type SharedSpace = {
 
 /**
  * `userId`'s shared spaces, Team first, then by name. Team is left out while
- * the instance hides it (one member, nothing in it).
+ * the instance hides it (one member, nothing in it); `inTeam` still says
+ * whether they are a member of it.
  */
 export async function sharedSpacesOf(
   db: Pick<Db, "select">,
   userId: string,
-): Promise<SharedSpace[]> {
-  const [rows, teamEnabled] = await Promise.all([
-    db
-      .select({
-        id: spaces.id,
-        name: spaces.name,
-        icon: spaces.icon,
-        permission: permissionOf(userId),
-      })
-      .from(spaces)
-      .where(memberOf(userId))
-      .orderBy(asc(spaces.name)),
-    isTeamEnabled(db),
-  ])
-  const team = rows.filter((row) => row.id === TEAM_SPACE && teamEnabled)
-  return [...team, ...rows.filter((row) => row.id !== TEAM_SPACE)]
+): Promise<{ sharedSpaces: SharedSpace[]; inTeam: boolean }> {
+  const rows = await db
+    .select({
+      id: spaces.id,
+      name: spaces.name,
+      icon: spaces.icon,
+      permission: permissionOf(userId),
+      teamEnabled,
+    })
+    .from(spaces)
+    .where(memberOf(userId))
+    .orderBy(asc(spaces.name))
+  const list = rows.map(({ teamEnabled, ...space }) => space)
+  const team = list.filter((space) => space.id === TEAM_SPACE)
+  const others = list.filter((space) => space.id !== TEAM_SPACE)
+  return {
+    sharedSpaces: rows[0]?.teamEnabled ? [...team, ...others] : others,
+    inTeam: team.length > 0,
+  }
 }

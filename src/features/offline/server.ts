@@ -5,13 +5,14 @@ import { z } from "zod"
 import { db } from "@/db"
 import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
 import { MAX_NAME_LENGTH } from "@/features/drawings/list-columns"
+import { listUpdates } from "@/features/list-updates/hub"
+import { LISTS_CHANGED } from "@/features/list-updates/protocol"
 import { authMiddleware } from "@/middleware/auth"
-import { listsChangedMiddleware } from "@/middleware/lists-changed"
 import { writeDeviceDrawing } from "./device-write"
 
 /** Uploads one drawing kept on a device. See `writeDeviceDrawing`. */
 export const syncDeviceDrawing = createServerFn({ method: "POST" })
-  .middleware([authMiddleware, listsChangedMiddleware])
+  .middleware([authMiddleware])
   .validator(
     z.object({
       // The account that kept the copy. Another account's session on the
@@ -24,8 +25,11 @@ export const syncDeviceDrawing = createServerFn({ method: "POST" })
       files: z.array(z.object({ fileId: z.string(), dataUrl: z.string() })),
     }),
   )
-  .handler(({ data: { owner, ...input }, context }) => {
+  .handler(async ({ data: { owner, ...input }, context }) => {
     const userId = context.session.user.id
     if (owner !== userId) return { status: "wrong-account" as const }
-    return writeDeviceDrawing(db, userId, input, MAX_IMAGE_BYTES)
+    const result = await writeDeviceDrawing(db, userId, input, MAX_IMAGE_BYTES)
+    // Only Private drawings are kept on a device.
+    listUpdates.notify(LISTS_CHANGED, { to: [userId] })
+    return result
   })

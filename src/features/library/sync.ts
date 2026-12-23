@@ -1,4 +1,5 @@
 import type { LibraryItem, LibraryItems } from "@excalidraw/excalidraw/types"
+import type { Library } from "./queries"
 
 export type LibraryChange = { add: LibraryItem[]; remove: string[] }
 
@@ -20,52 +21,28 @@ const sameItems = (a: LibraryItems, b: LibraryItems) =>
 
 /**
  * Keeps the editor's Library panel and the team library in step. Panel edits
- * go up as adds and removes, one save at a time. The server's library comes
- * back down and replaces the panel, but never while a save is in flight. A
- * teammate's change heard then may be newer than the save's answer, so it is
- * loaded again once saves settle. A failed save puts the server's library back.
+ * go up as adds and removes, one save at a time. The newest library heard,
+ * from a load or a save's answer, comes back down and replaces the panel, but
+ * never while a save is in flight. A failed save puts it back too.
  */
 export function createLibrarySync(options: {
-  save: (change: LibraryChange) => Promise<LibraryItems>
-  load: () => Promise<LibraryItems>
+  save: (change: LibraryChange) => Promise<Library>
   show: (items: LibraryItems) => void
   onSaveError: (error: unknown) => void
 }) {
   // What the panel shows, or will once Excalidraw applies `show`.
   let shown: LibraryItems = []
   // The server's library, as last heard.
-  let synced: LibraryItems = []
+  let synced: Library = { items: [], version: 0 }
   let saving = 0
-  // Bumped by every save, so a load can tell it went stale.
-  let saves = 0
-  let heardWhileSaving = false
   let queue = Promise.resolve()
 
-  const showSynced = () => {
-    if (sameItems(shown, synced)) return
-    shown = synced
-    options.show(synced)
-  }
-
-  /** The server's library: the first load, or a teammate's change. */
-  const receive = (items: LibraryItems) => {
-    synced = items
-    if (saving === 0) showSynced()
-    else heardWhileSaving = true
-  }
-
-  // A save that starts during the load may answer first; drop the load's
-  // older list, and load again once saves settle.
-  const reload = () => {
-    const startedAt = saves
-    options.load().then(
-      (items) => {
-        if (saves === startedAt) receive(items)
-        else if (saving > 0) heardWhileSaving = true
-        else reload()
-      },
-      () => {},
-    )
+  /** The server's library: a load, or a save's answer. */
+  const receive = (library: Library) => {
+    if (library.version >= synced.version) synced = library
+    if (saving > 0 || sameItems(shown, synced.items)) return
+    shown = synced.items
+    options.show(synced.items)
   }
 
   return {
@@ -77,18 +54,12 @@ export function createLibrarySync(options: {
       shown = items
       if (change.add.length === 0 && change.remove.length === 0) return
       saving++
-      saves++
       queue = queue
         .then(() => options.save(change))
-        .then((latest) => {
-          synced = latest
-        }, options.onSaveError)
+        .then(receive, options.onSaveError)
         .finally(() => {
-          if (--saving > 0) return
-          showSynced()
-          if (!heardWhileSaving) return
-          heardWhileSaving = false
-          reload()
+          saving--
+          receive(synced)
         })
     },
   }
