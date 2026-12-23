@@ -25,7 +25,7 @@ export function scopedFolderId(scope: GalleryScope): string | null {
 }
 
 // The cache can hold Dates (fresh from the server fn) or ISO strings
-// (rehydrated after SSR serialization) — normalize before comparing.
+// (rehydrated after SSR serialization) — normalize before sorting.
 function timestamp(value: Date | string): number {
   return new Date(value).getTime()
 }
@@ -35,32 +35,38 @@ const byName = new Intl.Collator(undefined, {
   numeric: true,
 })
 
-type Comparator = (a: Drawing, b: Drawing) => number
-
-function bySortOrder(sort: SortOrder): Comparator {
-  switch (sort) {
-    case "last-edited":
-      return (a, b) => timestamp(b.updatedAt) - timestamp(a.updatedAt)
-    case "date-created":
-      return (a, b) => timestamp(b.createdAt) - timestamp(a.createdAt)
-    case "name":
-      return (a, b) => byName.compare(a.name, b.name)
-  }
-}
-
 function nameMatches(drawing: Drawing, needle: string) {
   return drawing.name.toLowerCase().includes(needle)
 }
 
-/** Grid order. While searching, title matches lead scene-text matches; each
- * group keeps the sort order. */
-export function compareDrawings(sort: SortOrder, query = ""): Comparator {
-  const order = bySortOrder(sort)
+/** Drawings in grid order. While searching, title matches lead scene-text
+ * matches; each group keeps the sort order. */
+export function sortDrawings(
+  drawings: Drawing[],
+  sort: SortOrder,
+  query = "",
+): Drawing[] {
   const needle = query.trim().toLowerCase()
-  if (needle === "") return order
-  return (a, b) =>
-    Number(nameMatches(b, needle)) - Number(nameMatches(a, needle)) ||
-    order(a, b)
+  // Keys are read once per drawing, not once per comparison.
+  const keyed = drawings.map((drawing) => ({
+    drawing,
+    match: needle !== "" && nameMatches(drawing, needle) ? 1 : 0,
+    time:
+      sort === "name"
+        ? 0
+        : timestamp(
+            sort === "last-edited" ? drawing.updatedAt : drawing.createdAt,
+          ),
+  }))
+  return keyed
+    .sort(
+      (a, b) =>
+        b.match - a.match ||
+        (sort === "name"
+          ? byName.compare(a.drawing.name, b.drawing.name)
+          : b.time - a.time),
+    )
+    .map(({ drawing }) => drawing)
 }
 
 /** On-page grid filter: substring search over the name and the scene's text,

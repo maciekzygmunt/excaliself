@@ -30,20 +30,6 @@ export const getDrawings = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(({ context }) => listDrawings(db, context.session.user.id))
 
-/** One drawing's stored scene, for its card preview. Trashed ones too. */
-export const getDrawingScene = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .validator((id: string) => id)
-  .handler(async ({ data: id, context }) => {
-    const [drawing] = await db
-      .select({ data: drawings.data })
-      .from(drawings)
-      .where(
-        and(eq(drawings.id, id), visibleTo(drawings, context.session.user.id)),
-      )
-    return drawing?.data ?? null
-  })
-
 export const getDrawingWithFiles = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((id: string) => id)

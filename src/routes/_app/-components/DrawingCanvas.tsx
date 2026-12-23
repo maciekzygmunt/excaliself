@@ -66,6 +66,7 @@ import { useDeviceCopy } from "@/features/offline/use-device-copy"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { isSharedSpace, PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { useAutoSave } from "@/hooks/use-auto-save"
+import { useOpenedOnce } from "@/hooks/use-opened-once"
 import { useCanvasTheme } from "@/hooks/use-theme"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
@@ -153,6 +154,7 @@ export function DrawingCanvas({
   const saveScenePayload = useSaveScenePayload(drawingId, handleImagesOverCap)
 
   const [shareOpen, setShareOpen] = useState(false)
+  const shareMounted = useOpenedOnce(shareOpen)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const toggleComments = useCallback(() => setCommentsOpen((open) => !open), [])
   const addComment = useCallback(
@@ -682,7 +684,7 @@ export function DrawingCanvas({
           theme={canvasTheme}
         />
       )}
-      {canEdit && (
+      {canEdit && shareMounted && (
         <ShareDialog
           drawingId={drawingId}
           space={space}

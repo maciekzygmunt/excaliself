@@ -1,6 +1,6 @@
-import { useNavigate, useParams } from "@tanstack/react-router"
+import { useNavigate } from "@tanstack/react-router"
 import { ChevronRight, Folder } from "lucide-react"
-import { type DragEvent, useState } from "react"
+import { type DragEvent, memo, useState } from "react"
 import { useCanEditSpace, useMoveLabel } from "@/components/space-label"
 import {
   Collapsible,
@@ -13,40 +13,40 @@ import {
   SidebarMenuItem,
   SidebarMenuSub,
 } from "@/components/ui/sidebar"
+import type { LiveDrawing } from "@/features/collab/live"
 import { useRenameFolder, useTrashFolder } from "@/features/folders/mutations"
 import { useInlineRename } from "@/hooks/use-inline-rename"
 import { cn } from "@/lib/utils"
 import { useCreateDialog } from "../CreateDialog"
 import { useMoveToSpaceDialog } from "../MoveToSpaceDialog"
-import { TreeNodeItem } from "./TreeNodeItem"
+import { TreeNodes } from "./TreeNodes"
 import { TreeRowActions } from "./TreeRowActions"
-import {
-  type DropTarget,
-  type Folder as FolderModel,
-  hasActiveDrawing,
-  type TreeNode,
-  treeNodeKey,
+import type {
+  ActiveDrawing,
+  DropTarget,
+  Folder as FolderModel,
+  TreeNode,
 } from "./tree"
-import { useSidebarDnD } from "./use-sidebar-dnd"
+import { useSidebarDnDHandlers, useSidebarDnDState } from "./use-sidebar-dnd"
 
 type FolderItemProps = {
   folder: FolderModel
   childNodes: TreeNode[]
+  /** The open drawing when it's somewhere in here, else null. */
+  active: ActiveDrawing | null
+  live: ReadonlyMap<string, LiveDrawing>
 }
 
-export function FolderItem({ folder, childNodes }: FolderItemProps) {
+export const FolderItem = memo(function FolderItem({
+  folder,
+  childNodes,
+  active,
+  live,
+}: FolderItemProps) {
   const navigate = useNavigate()
-  // Non-strict: on Home no drawing is open and there is no $id param
-  const { id: currentDrawingId } = useParams({ strict: false })
-  const {
-    dragItem,
-    dropTarget,
-    onDragStart,
-    onDragEnd,
-    onDragOver,
-    onDragLeave,
-    onDrop,
-  } = useSidebarDnD()
+  const { dragItem, dropTarget } = useSidebarDnDState()
+  const { onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop } =
+    useSidebarDnDHandlers()
 
   const isDragging = dragItem?.id === folder.id
 
@@ -65,15 +65,14 @@ export function FolderItem({ folder, childNodes }: FolderItemProps) {
   const moveLabel = useMoveLabel(folder.space)
   const canEdit = useCanEditSpace()(folder.space)
 
-  const containsActive = hasActiveDrawing(childNodes, currentDrawingId)
-  const [isExpanded, setIsExpanded] = useState(containsActive)
+  const [isExpanded, setIsExpanded] = useState(active !== null)
 
   const handleTrash = () => {
     // Instant, no confirm — the mutation shows the undo toast itself
     trashFolder(folder)
     // Trashing the subtree holding the open drawing lands on Home,
     // never on a dead URL
-    if (containsActive) navigate({ to: "/draw" })
+    if (active) navigate({ to: "/draw" })
   }
 
   const hasChildren = childNodes.length > 0
@@ -188,9 +187,7 @@ export function FolderItem({ folder, childNodes }: FolderItemProps) {
             className="ml-3 mr-0 gap-0 border-sidebar-border/50 pl-2 pr-0 py-0 translate-x-0"
             {...dropTargetProps}
           >
-            {childNodes.map((node) => (
-              <TreeNodeItem key={treeNodeKey(node)} node={node} />
-            ))}
+            <TreeNodes nodes={childNodes} active={active} live={live} />
           </SidebarMenuSub>
         </CollapsibleContent>
       )}
@@ -202,4 +199,4 @@ export function FolderItem({ folder, childNodes }: FolderItemProps) {
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded} render={item} />
   )
-}
+})

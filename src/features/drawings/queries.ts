@@ -1,6 +1,7 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query"
+import { keepUnchangedRows } from "@/lib/keep-unchanged-rows"
 import { polled } from "@/lib/polling"
-import { getDrawingScene, getDrawings, getDrawingWithFiles } from "./server"
+import { getDrawings, getDrawingWithFiles } from "./server"
 
 export type Drawing = Awaited<ReturnType<typeof getDrawings>>[number]
 
@@ -9,6 +10,7 @@ export const drawingsQueryOptions = () =>
   queryOptions({
     queryKey: ["drawings", "list"] as const,
     queryFn: () => getDrawings(),
+    structuralSharing: keepUnchangedRows,
     ...polled,
   })
 
@@ -58,13 +60,9 @@ export async function refetchDrawings(queryClient: QueryClient) {
   await refetchTrashChanges(queryClient)
 }
 
-/**
- * A card's scene, keyed by its edit time: an edit makes a new key, so a card
- * refetches only after its drawing changed.
- */
-export const drawingSceneQueryOptions = (id: string, updatedAt: Date) =>
-  queryOptions({
-    queryKey: ["drawing-scene", id, new Date(updatedAt).getTime()] as const,
-    queryFn: () => getDrawingScene({ data: id }),
-    staleTime: Number.POSITIVE_INFINITY,
-  })
+/** A card's preview image. Versioned by edit time, so browsers cache it for good. */
+export const drawingPreviewUrl = ({
+  id,
+  updatedAt,
+}: Pick<Drawing, "id" | "updatedAt">) =>
+  `/api/drawings/${encodeURIComponent(id)}/preview?v=${new Date(updatedAt).getTime()}`

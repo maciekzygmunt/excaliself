@@ -1,6 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { createClientOnlyFn } from "@tanstack/react-start"
 import {
   Copy,
   Download,
@@ -13,7 +11,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react"
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
+import { lazy, memo, Suspense, useCallback, useMemo, useState } from "react"
 import { LiveAvatarStack } from "@/components/live-badge"
 import { RenameDialog } from "@/components/rename-dialog"
 import {
@@ -35,24 +33,23 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { UserAvatar } from "@/components/user-avatar"
-import { useLiveDrawing } from "@/features/collab/queries"
+import type { LiveDrawing } from "@/features/collab/live"
+import { useLiveDrawings } from "@/features/collab/queries"
 import { exportDrawing } from "@/features/drawings/export"
 import {
   useDuplicateDrawing,
   useToggleStarDrawing,
 } from "@/features/drawings/mutations"
-import {
-  type Drawing,
-  drawingSceneQueryOptions,
-} from "@/features/drawings/queries"
+import { type Drawing, drawingPreviewUrl } from "@/features/drawings/queries"
 import type { Folder } from "@/features/folders/queries"
 import type { MoveSource } from "@/features/spaces/mutations"
 import { isSharedSpace } from "@/features/spaces/space-ids"
 import { useDelayedVisible } from "@/hooks/use-delayed-visible"
+import { useOpenedOnce } from "@/hooks/use-opened-once"
 import { formatAgo } from "@/lib/relative-time"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
-import { compareDrawings, DEFAULT_SORT, type SortOrder } from "./browse"
+import { DEFAULT_SORT, type SortOrder, sortDrawings } from "./browse"
 import { SelectionCheckbox } from "./SelectionCheckbox"
 import { useGallerySelection } from "./selection"
 
@@ -61,9 +58,10 @@ export const GRID_CLASS =
   "grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4"
 
 /** The card's resting frame (the Etched card recipe: top-lit gradient over
- * a hairline border); interactive cards layer hover/active on top. */
+ * a hairline border); interactive cards layer hover/active on top. The browser
+ * skips cards outside the viewport, at a card's usual height until seen. */
 export const CARD_FRAME_CLASS =
-  "relative flex flex-col overflow-hidden rounded-card border border-card-border bg-gradient-to-b from-card-from to-card-to shadow-card"
+  "[content-visibility:auto] [contain-intrinsic-block-size:auto_205px] relative flex flex-col overflow-hidden rounded-card border border-card-border bg-gradient-to-b from-card-from to-card-to shadow-card"
 
 /** The interactive lift: the border sharpens and the shadow grows. */
 export const CARD_HOVER_CLASS =
@@ -75,10 +73,6 @@ const DEFAULT_SKELETON_COUNT = 8
 const SelectionBar = lazy(() =>
   import("./SelectionBar").then((mod) => ({ default: mod.SelectionBar })),
 )
-
-// Client-only: @excalidraw/excalidraw is not server-safe, and this keeps it
-// out of the server bundle and the gallery's initial chunk
-const loadPreview = createClientOnlyFn(() => import("./preview"))
 
 /**
  * The app's one drawing grid: preview cards sorted newest-edited first, with
@@ -133,13 +127,14 @@ export function DrawingGallery({
   const showSkeleton = useDelayedVisible(isPending)
 
   const sorted = useMemo(() => {
-    const ordered = [...drawings].sort(compareDrawings(sort, query))
+    const ordered = sortDrawings(drawings, sort, query)
     return limit === undefined ? ordered : ordered.slice(0, limit)
   }, [drawings, limit, sort, query])
 
   const order = useMemo(() => sorted.map((drawing) => drawing.id), [sorted])
   const selection = useGallerySelection(order)
   const selecting = selection.selected.size > 0
+  const live = useLiveDrawings()
 
   const foldersById = useMemo(
     () => new Map((folders ?? []).map((folder) => [folder.id, folder])),
@@ -170,17 +165,12 @@ export function DrawingGallery({
               drawing.folderId ? foldersById.get(drawing.folderId) : undefined
             }
             spaceLabel={spaceLabels}
-            onTrash={() => onTrash(drawing)}
+            live={live.get(drawing.id) ?? null}
+            onTrash={onTrash}
             onMoveToSpace={onMoveToSpace}
-            selection={
-              selectable
-                ? {
-                    checked: selection.selected.has(drawing.id),
-                    selecting,
-                    onToggle: (extend) => selection.toggle(drawing.id, extend),
-                  }
-                : undefined
-            }
+            checked={selection.selected.has(drawing.id)}
+            selecting={selecting}
+            onToggle={selectable ? selection.toggle : undefined}
           />
         ))}
       </div>
@@ -229,27 +219,31 @@ export function LoadingGrid({
 // Anchors can't nest, and the attribution chip is itself a link to the
 // folder page (spec §5.3) — so the card is a div with a stretched link to
 // the drawing, and the chip sits above it on its own z-layer.
-function DrawingCard({
+//
+// Memoized: a poll, a star, or one more selected card re-renders only the
+// cards it changes. Every prop must keep its identity between renders.
+const DrawingCard = memo(function DrawingCard({
   drawing,
   folder,
   spaceLabel,
+  live,
   onTrash,
   onMoveToSpace,
-  selection,
+  checked,
+  selecting,
+  onToggle,
 }: {
   drawing: Drawing
   folder?: Folder
   spaceLabel: boolean
-  onTrash: () => void
+  live: LiveDrawing | null
+  onTrash: (drawing: Drawing) => void
   onMoveToSpace?: ((item: MoveSource, name: string) => void) | null
-  selection?: {
-    checked: boolean
-    selecting: boolean
-    onToggle: (extend: boolean) => void
-  }
+  checked: boolean
+  selecting: boolean
+  /** Missing: the card can't be selected. */
+  onToggle?: (id: string, extend: boolean) => void
 }) {
-  // Per card so a poll result re-renders only the changed card.
-  const live = useLiveDrawing(drawing.id)
   const moveLabel = useMoveLabel(drawing.space)
 
   return (
@@ -258,7 +252,7 @@ function DrawingCard({
         CARD_FRAME_CLASS,
         CARD_HOVER_CLASS,
         "group active:scale-[0.99]",
-        selection?.checked && "border-iris ring-1 ring-iris hover:border-iris",
+        checked && "border-iris ring-1 ring-iris hover:border-iris",
       )}
     >
       <Link
@@ -268,21 +262,21 @@ function DrawingCard({
         className="absolute inset-0 rounded-card"
         // While selecting, a click on the card selects instead of opening
         onClick={(event) => {
-          if (!selection?.selecting) return
+          if (!onToggle || !selecting) return
           event.preventDefault()
-          selection.onToggle(event.shiftKey)
+          onToggle(drawing.id, event.shiftKey)
         }}
       />
       {/* `relative` paints this above the stretched link; pointer-events-none
           lets clicks reach it. */}
       <div className="pointer-events-none relative aspect-[4/3] overflow-hidden border-b border-hairline">
         <Preview drawing={drawing} />
-        {selection && (
+        {onToggle && (
           <SelectionCheckbox
             name={drawing.name}
-            checked={selection.checked}
-            selecting={selection.selecting}
-            onToggle={selection.onToggle}
+            checked={checked}
+            selecting={selecting}
+            onToggle={(extend) => onToggle(drawing.id, extend)}
           />
         )}
         <LiveAvatarStack
@@ -329,7 +323,7 @@ function DrawingCard({
         </div>
         <CardActions
           drawing={drawing}
-          onTrash={onTrash}
+          onTrash={() => onTrash(drawing)}
           moveToSpace={
             onMoveToSpace && moveLabel
               ? {
@@ -346,7 +340,7 @@ function DrawingCard({
       </div>
     </div>
   )
-}
+})
 
 /**
  * Who made a Team drawing, as a byline face in the footer. The Live stack
@@ -402,6 +396,7 @@ function CardActions({
   const starMutation = useToggleStarDrawing()
   const duplicateMutation = useDuplicateDrawing()
   const [renameOpen, setRenameOpen] = useState(false)
+  const renameMounted = useOpenedOnce(renameOpen)
   const canEdit = useCanEditSpace()(drawing.space)
 
   return (
@@ -477,104 +472,40 @@ function CardActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <RenameDialog
-        open={renameOpen}
-        onOpenChange={setRenameOpen}
-        target={{ kind: "drawing", id: drawing.id, name }}
-      />
+      {renameMounted && (
+        <RenameDialog
+          open={renameOpen}
+          onOpenChange={setRenameOpen}
+          target={{ kind: "drawing", id: drawing.id, name }}
+        />
+      )}
     </>
   )
 }
 
-/** True once `ref` comes near the viewport, and from then on. */
-function useSeen(ref: React.RefObject<HTMLElement | null>) {
-  const [seen, setSeen] = useState(false)
-  useEffect(() => {
-    const element = ref.current
-    if (seen || !element) return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setSeen(true)
-      },
-      { rootMargin: "200px" },
-    )
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [ref, seen])
-  return seen
-}
-
-/** A card's scene, rendered. The list has no scenes; each card fetches its own once seen. */
+/** A card's preview: an SVG the server renders and the browser caches. */
 export function Preview({
   drawing,
 }: {
   drawing: Pick<Drawing, "id" | "name" | "updatedAt">
 }) {
-  const name = drawing.name
-  const frameRef = useRef<HTMLDivElement>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const seen = useSeen(frameRef)
-  const scene = useQuery({
-    ...drawingSceneQueryOptions(drawing.id, drawing.updatedAt),
-    enabled: seen,
-  })
-  const [state, setState] = useState<"pending" | "ready" | "empty">("pending")
-
-  const data = scene.data
-  const failed = scene.isError
-  useEffect(() => {
-    if (failed) {
-      setState("empty")
-      return
-    }
-    if (data === undefined) return
-    let cancelled = false
-    loadPreview()
-      .then(({ renderPreviewSvg }) => renderPreviewSvg(data ?? ""))
-      .then((svg) => {
-        if (cancelled) return
-        if (!svg || !containerRef.current) {
-          setState("empty")
-          return
-        }
-        svg.style.width = "100%"
-        svg.style.height = "100%"
-        containerRef.current.replaceChildren(svg)
-        setState("ready")
-      })
-      // A failed render is contained to this card's placeholder
-      .catch(() => {
-        if (!cancelled) setState("empty")
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [data, failed])
+  const src = drawingPreviewUrl(drawing)
+  const [ready, setReady] = useState(false)
+  // By URL, so an edited drawing gets a new try.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  // A server-rendered image can settle before React listens for its events.
+  const settle = useCallback((img: HTMLImageElement | null) => {
+    if (!img?.complete) return
+    if (img.naturalWidth > 0) setReady(true)
+    else setFailedSrc(img.getAttribute("src"))
+  }, [])
 
   return (
     // pointer-events-none: this div is positioned and DOM-later than the
     // card's stretched link, so it would otherwise paint above the link and
     // swallow clicks on the whole preview area.
-    <div ref={frameRef} className="pointer-events-none relative h-full w-full">
-      <div
-        ref={containerRef}
-        role="img"
-        aria-label={
-          state === "ready" ? m.gallery_preview_of({ name }) : undefined
-        }
-        // Reduced-motion keeps the fade: opacity-only is already the gentle form.
-        //
-        // In dark chrome, element colors assume a light canvas (default stroke
-        // is near-black), so the export is re-tinted with Excalidraw's own
-        // THEME_FILTER — the same filter its dark canvas and
-        // exportWithDarkMode apply.
-        className={cn(
-          "h-full w-full p-2 transition-opacity duration-200 ease-out [&_svg]:h-full [&_svg]:w-full [&_svg]:object-contain",
-          "dark:[filter:invert(93%)_hue-rotate(180deg)]",
-          state === "ready" ? "opacity-100" : "opacity-0",
-        )}
-      />
-      {state === "empty" && (
+    <div className="pointer-events-none relative h-full w-full">
+      {failedSrc === src ? (
         <div
           role="img"
           aria-label={m.gallery_no_preview()}
@@ -582,6 +513,28 @@ export function Preview({
         >
           <Pencil className="h-5 w-5 text-muted-foreground/30" />
         </div>
+      ) : (
+        <img
+          ref={settle}
+          src={src}
+          alt={m.gallery_preview_of({ name: drawing.name })}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onLoad={() => setReady(true)}
+          onError={() => setFailedSrc(src)}
+          // Reduced-motion keeps the fade: opacity-only is already the gentle form.
+          //
+          // In dark chrome, element colors assume a light canvas (default stroke
+          // is near-black), so the export is re-tinted with Excalidraw's own
+          // THEME_FILTER — the same filter its dark canvas and
+          // exportWithDarkMode apply.
+          className={cn(
+            "h-full w-full object-contain p-2 transition-opacity duration-200 ease-out",
+            "dark:[filter:invert(93%)_hue-rotate(180deg)]",
+            ready ? "opacity-100" : "opacity-0",
+          )}
+        />
       )}
     </div>
   )

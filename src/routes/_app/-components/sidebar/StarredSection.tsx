@@ -1,5 +1,6 @@
-import { Link, useParams } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { Star, StarOff } from "lucide-react"
+import { memo } from "react"
 import { LiveCountChip } from "@/components/live-badge"
 import {
   SidebarMenu,
@@ -7,14 +8,23 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { useLiveDrawing } from "@/features/collab/queries"
+import type { LiveDrawing } from "@/features/collab/live"
 import { useToggleStarDrawing } from "@/features/drawings/mutations"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 import type { Drawing } from "./tree"
 
 // Renders nothing until the first star exists — the section never shows empty.
-export function StarredSection({ drawings }: { drawings: Drawing[] }) {
+export function StarredSection({
+  drawings,
+  activeId,
+  live,
+}: {
+  drawings: Drawing[]
+  /** The open drawing. */
+  activeId: string | undefined
+  live: ReadonlyMap<string, LiveDrawing>
+}) {
   const starred = drawings.filter((d) => d.starred)
   if (starred.length === 0) return null
 
@@ -27,19 +37,28 @@ export function StarredSection({ drawings }: { drawings: Drawing[] }) {
       </div>
       <SidebarMenu className="gap-0 px-2">
         {starred.map((drawing) => (
-          <StarredItem key={drawing.id} drawing={drawing} />
+          <StarredItem
+            key={drawing.id}
+            drawing={drawing}
+            isActive={drawing.id === activeId}
+            live={live.get(drawing.id) ?? null}
+          />
         ))}
       </SidebarMenu>
     </div>
   )
 }
 
-function StarredItem({ drawing }: { drawing: Drawing }) {
-  // Non-strict: on Home no drawing is open and there is no $id param
-  const { id: currentDrawingId } = useParams({ strict: false })
-  const isActive = drawing.id === currentDrawingId
+const StarredItem = memo(function StarredItem({
+  drawing,
+  isActive,
+  live,
+}: {
+  drawing: Drawing
+  isActive: boolean
+  live: LiveDrawing | null
+}) {
   const starMutation = useToggleStarDrawing()
-  const live = useLiveDrawing(drawing.id)
 
   return (
     <SidebarMenuItem className="group/starred-row">
@@ -78,4 +97,4 @@ function StarredItem({ drawing }: { drawing: Drawing }) {
       </SidebarMenuAction>
     </SidebarMenuItem>
   )
-}
+})

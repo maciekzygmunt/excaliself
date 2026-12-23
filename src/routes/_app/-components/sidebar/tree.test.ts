@@ -1,6 +1,7 @@
 import { expect, test } from "vitest"
+import type { Drawing } from "@/features/drawings/queries"
 import type { Folder } from "@/features/folders/queries"
-import { canDrop } from "./tree"
+import { canDrop, findActiveDrawing } from "./tree"
 
 const folder = (id: string, parentId: string | null): Folder =>
   ({ id, parentId }) as Folder
@@ -60,4 +61,20 @@ test("a folder can't go into itself or its own subtree", () => {
       foldersById,
     ),
   ).toBe(true)
+})
+
+test("the open drawing is active along its folders, even in a cycle", () => {
+  const drawing = (id: string, folderId: string | null) =>
+    ({ id, folderId }) as Drawing
+  const drawings = [drawing("deep", "b"), drawing("loose", null)]
+  const path = (id: string, folders: Folder[]) =>
+    findActiveDrawing(id, drawings, folders)?.folderIds
+  const tree = [folder("a", null), folder("b", "a"), folder("other", null)]
+
+  expect(path("deep", tree)).toEqual(new Set(["b", "a"]))
+  expect(path("loose", tree)).toEqual(new Set())
+  expect(findActiveDrawing("missing", drawings, tree)).toBeNull()
+  expect(path("deep", [folder("a", "b"), folder("b", "a")])).toEqual(
+    new Set(["b", "a"]),
+  )
 })

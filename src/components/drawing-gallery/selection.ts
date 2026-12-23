@@ -42,6 +42,11 @@ function escapeIsTaken(event: KeyboardEvent) {
 export function useGallerySelection(order: readonly string[]) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set())
   const anchor = useRef<string | null>(null)
+  // Read at click time, so `toggle` stays the same and memoized cards with it.
+  const latestOrder = useRef(order)
+  useEffect(() => {
+    latestOrder.current = order
+  }, [order])
 
   const selected = useMemo(
     () => new Set(order.filter((id) => chosen.has(id))),
@@ -53,15 +58,13 @@ export function useGallerySelection(order: readonly string[]) {
     )
   }, [selected])
 
-  const toggle = useCallback(
-    (id: string, extend: boolean) => {
-      setChosen((current) =>
-        nextSelection(current, order, id, extend, anchor.current),
-      )
-      anchor.current = id
-    },
-    [order],
-  )
+  const toggle = useCallback((id: string, extend: boolean) => {
+    const from = anchor.current
+    setChosen((current) =>
+      nextSelection(current, latestOrder.current, id, extend, from),
+    )
+    anchor.current = id
+  }, [])
   const selectAll = useCallback(() => setChosen(new Set(order)), [order])
   const clear = useCallback(() => {
     setChosen(new Set())

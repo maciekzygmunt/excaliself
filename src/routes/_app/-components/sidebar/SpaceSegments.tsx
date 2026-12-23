@@ -14,7 +14,7 @@ import { m } from "@/paraglide/messages"
 import { useActiveSpace } from "../ActiveSpace"
 import { useSpringLoad } from "./space-gestures"
 import type { DropTarget } from "./tree"
-import { useSidebarDnD } from "./use-sidebar-dnd"
+import { useSidebarDnDHandlers, useSidebarDnDState } from "./use-sidebar-dnd"
 
 export function SpaceSegments({
   activeSpace,
@@ -110,8 +110,8 @@ function SpaceButton({
   rail?: boolean
 }) {
   const { setActiveSpace } = useActiveSpace()
-  const { dragItem, dropTarget, canDrop, onDragOver, onDragLeave, onDrop } =
-    useSidebarDnD()
+  const { dragItem, dropTarget, canDrop } = useSidebarDnDState()
+  const { onDragOver, onDragLeave, onDrop } = useSidebarDnDHandlers()
   const target: DropTarget = { type: "root", space }
   const spring = useSpringLoad(() => setActiveSpace(space))
   const droppable = dragItem !== null && canDrop(dragItem, target)

@@ -36,6 +36,12 @@ export const Route = createFileRoute("/_app")({
   component: AppShellLayout,
 })
 
+/** On its own, so a changed drawings list doesn't re-render the shell. */
+function OfflineSupportSync({ owner }: { owner: string }) {
+  useOfflineSupport(owner)
+  return null
+}
+
 function AppShellLayout() {
   // Subscribed, so an optimistic profile save or a self-demote on /settings
   // shows up in the sidebar in the same frame.
@@ -45,7 +51,6 @@ function AppShellLayout() {
   useStoredTheme()
   // Teammates' creates, moves, and trashes show up at once.
   useListUpdates()
-  useOfflineSupport(user.id)
 
   return (
     <SidebarProvider
@@ -56,6 +61,7 @@ function AppShellLayout() {
         } as React.CSSProperties
       }
     >
+      <OfflineSupportSync owner={user.id} />
       <ActiveSpaceProvider>
         <CreateDialogProvider>
           <MoveToSpaceProvider>

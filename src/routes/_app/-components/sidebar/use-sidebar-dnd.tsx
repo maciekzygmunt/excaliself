@@ -1,9 +1,12 @@
+import { useQueryClient } from "@tanstack/react-query"
 import {
   createContext,
   type DragEvent,
   type ReactNode,
   useCallback,
   useContext,
+  useMemo,
+  useRef,
   useState,
 } from "react"
 import { useCanEditSpace } from "@/components/space-label"
@@ -27,18 +30,20 @@ const sameTarget = (a: DropTarget | null, b: DropTarget) =>
   (a.type !== "folder" || b.type !== "folder" || a.id === b.id)
 
 type Options = {
-  drawings: Drawing[]
   foldersById: Map<string, Folder>
 }
 
-function useSidebarDnDValue({ drawings, foldersById }: Options) {
+function useSidebarDnDValue({ foldersById }: Options) {
+  const queryClient = useQueryClient()
   const [dragItem, setDragItem] = useState<DragItem | null>(null)
+  // For the handlers, which must not change when a drag starts.
+  const dragged = useRef<DragItem | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const { requestMoveToSpace } = useMoveToSpaceDialog()
   const importFiles = useImportDrawingFiles()
   const canEditSpace = useCanEditSpace()
 
-  const moveDrawing = useOptimisticListMutation<
+  const { mutate: moveDrawing } = useOptimisticListMutation<
     Drawing,
     Parameters<typeof updateDrawing>[0]
   >({
@@ -48,7 +53,7 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
       patchById(list, data.id, { folderId: data.updateData.folderId }),
   })
 
-  const moveFolder = useOptimisticListMutation<
+  const { mutate: moveFolder } = useOptimisticListMutation<
     Folder,
     Parameters<typeof updateFolder>[0]
   >({
@@ -68,6 +73,7 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
 
   const onDragStart = useCallback(
     (item: DragItem) => (e: DragEvent) => {
+      dragged.current = item
       setDragItem(item)
       e.dataTransfer.effectAllowed = "move"
       e.dataTransfer.setData("text/plain", item.id)
@@ -76,12 +82,14 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
   )
 
   const onDragEnd = useCallback(() => {
+    dragged.current = null
     setDragItem(null)
     setDropTarget(null)
   }, [])
 
   const onDragOver = useCallback(
     (target: DropTarget) => (e: DragEvent) => {
+      const dragItem = dragged.current
       // Dropped files become new drawings, so any space the member can edit
       // takes them.
       const fileDrop = !dragItem && isFileDrag(e) && canEditSpace(target.space)
@@ -92,13 +100,14 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
       // dragover fires continuously; keep the old object so nothing re-renders.
       setDropTarget((prev) => (sameTarget(prev, target) ? prev : target))
     },
-    [dragItem, isAllowed, canEditSpace],
+    [isAllowed, canEditSpace],
   )
 
   const onDragLeave = useCallback(() => setDropTarget(null), [])
 
   const onDrop = useCallback(
     (target: DropTarget) => (e: DragEvent) => {
+      const dragItem = dragged.current
       e.preventDefault()
       e.stopPropagation()
       const targetFolderId = target.type === "folder" ? target.id : null
@@ -114,36 +123,39 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
         return
       }
 
+      dragged.current = null
       setDragItem(null)
 
       if (!isAllowed(dragItem, target)) return
+
+      const drawing = queryClient
+        .getQueryData(drawingsQueryOptions().queryKey)
+        ?.find((d) => d.id === dragItem.id)
 
       // Across spaces: never silent, always through the confirm.
       if (dragItem.space !== target.space) {
         const name =
           dragItem.type === "drawing"
-            ? drawings.find((d) => d.id === dragItem.id)?.name
+            ? drawing?.name
             : foldersById.get(dragItem.id)?.name
         requestMoveToSpace?.(dragItem, name ?? "", targetFolderId, target.space)
         return
       }
 
       if (dragItem.type === "folder") {
-        moveFolder.mutate({
+        moveFolder({
           data: { id: dragItem.id, parentId: targetFolderId },
         })
         return
       }
 
-      const current = drawings.find((d) => d.id === dragItem.id)
-      if (current?.folderId === targetFolderId) return
-      moveDrawing.mutate({
+      if (drawing?.folderId === targetFolderId) return
+      moveDrawing({
         data: { id: dragItem.id, updateData: { folderId: targetFolderId } },
       })
     },
     [
-      dragItem,
-      drawings,
+      queryClient,
       foldersById,
       isAllowed,
       requestMoveToSpace,
@@ -153,38 +165,49 @@ function useSidebarDnDValue({ drawings, foldersById }: Options) {
     ],
   )
 
-  return {
-    dragItem,
-    dropTarget,
-    canDrop: isAllowed,
-    onDragStart,
-    onDragEnd,
-    onDragOver,
-    onDragLeave,
-    onDrop,
-  }
+  const handlers = useMemo(
+    () => ({ onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop }),
+    [onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop],
+  )
+  const state = useMemo(
+    () => ({ dragItem, dropTarget, canDrop: isAllowed }),
+    [dragItem, dropTarget, isAllowed],
+  )
+  return { handlers, state }
 }
 
-export type SidebarDnD = ReturnType<typeof useSidebarDnDValue>
+type SidebarDnD = ReturnType<typeof useSidebarDnDValue>
 
-const SidebarDnDContext = createContext<SidebarDnD | null>(null)
+// Two contexts: `state` changes all through a drag, the handlers don't, so a
+// row that only starts drags never re-renders for someone else's.
+const HandlersContext = createContext<SidebarDnD["handlers"] | null>(null)
+const StateContext = createContext<SidebarDnD["state"] | null>(null)
 
 export function SidebarDnDProvider({
-  drawings,
   foldersById,
   children,
 }: Options & { children: ReactNode }) {
-  const value = useSidebarDnDValue({ drawings, foldersById })
+  const { handlers, state } = useSidebarDnDValue({ foldersById })
   return (
-    <SidebarDnDContext.Provider value={value}>
-      {children}
-    </SidebarDnDContext.Provider>
+    <HandlersContext.Provider value={handlers}>
+      <StateContext.Provider value={state}>{children}</StateContext.Provider>
+    </HandlersContext.Provider>
   )
 }
 
-export function useSidebarDnD() {
-  const ctx = useContext(SidebarDnDContext)
-  if (!ctx)
-    throw new Error("useSidebarDnD must be used inside SidebarDnDProvider")
-  return ctx
+export function useSidebarDnDHandlers() {
+  const handlers = useContext(HandlersContext)
+  if (!handlers)
+    throw new Error(
+      "useSidebarDnDHandlers must be used inside SidebarDnDProvider",
+    )
+  return handlers
+}
+
+/** What is dragged and where it would land. Re-renders all through a drag. */
+export function useSidebarDnDState() {
+  const state = useContext(StateContext)
+  if (!state)
+    throw new Error("useSidebarDnDState must be used inside SidebarDnDProvider")
+  return state
 }

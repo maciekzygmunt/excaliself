@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react"
@@ -205,10 +206,13 @@ export function CreateDialogProvider({ children }: { children: ReactNode }) {
     [inSpace],
   )
 
+  const value = useMemo(
+    () => ({ openCreateDrawingDialog, openCreateFolderDialog }),
+    [openCreateDrawingDialog, openCreateFolderDialog],
+  )
+
   return (
-    <CreateDialogContext.Provider
-      value={{ openCreateDrawingDialog, openCreateFolderDialog }}
-    >
+    <CreateDialogContext.Provider value={value}>
       {children}
       <CreateDialog open={open} onOpenChange={setOpen} target={target} />
     </CreateDialogContext.Provider>

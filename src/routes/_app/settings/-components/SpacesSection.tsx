@@ -93,10 +93,9 @@ function SpaceRow({
   onOpen: () => void
 }) {
   const Icon = spaceIcon(space)
+  const memberIds = new Set(space.members.map((member) => member.userId))
   const members = users.filter(
-    (user) =>
-      user.role === "admin" ||
-      space.members.some((member) => member.userId === user.id),
+    (user) => user.role === "admin" || memberIds.has(user.id),
   )
 
   return (

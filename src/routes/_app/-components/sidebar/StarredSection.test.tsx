@@ -109,7 +109,9 @@ function makeDrawing(overrides: Partial<Drawing> & { id: string }): Drawing {
 // Mirrors DrawSidebar: the section gets the drawings list from the query cache
 function Harness() {
   const { data: drawings = [] } = useQuery(drawingsQueryOptions())
-  return <StarredSection drawings={drawings} />
+  return (
+    <StarredSection drawings={drawings} activeId={undefined} live={new Map()} />
+  )
 }
 
 function renderSection(drawings: Drawing[]) {

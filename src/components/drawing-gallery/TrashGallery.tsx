@@ -61,16 +61,16 @@ export function TrashGallery({
     const merged: TrashUnit[] = [
       ...folders.map((folder) => ({
         kind: "folder" as const,
-        deletedAt: folder.deletedAt,
+        trashedAt: timestamp(folder.deletedAt),
         folder,
       })),
       ...drawings.map((drawing) => ({
         kind: "drawing" as const,
-        deletedAt: drawing.deletedAt,
+        trashedAt: timestamp(drawing.deletedAt),
         drawing,
       })),
     ]
-    return merged.sort((a, b) => trashedAt(b) - trashedAt(a))
+    return merged.sort((a, b) => b.trashedAt - a.trashedAt)
   }, [drawings, folders])
 
   if (isPending) {
@@ -106,12 +106,11 @@ export function TrashGallery({
 }
 
 type TrashUnit =
-  | { kind: "folder"; deletedAt: Date | null; folder: TrashedFolder }
-  | { kind: "drawing"; deletedAt: Date | null; drawing: TrashedDrawing }
+  | { kind: "folder"; trashedAt: number; folder: TrashedFolder }
+  | { kind: "drawing"; trashedAt: number; drawing: TrashedDrawing }
 
-function trashedAt(unit: TrashUnit): number {
-  return unit.deletedAt ? new Date(unit.deletedAt).getTime() : 0
-}
+const timestamp = (value: Date | null) =>
+  value ? new Date(value).getTime() : 0
 
 function TrashedDrawingCard({
   drawing,

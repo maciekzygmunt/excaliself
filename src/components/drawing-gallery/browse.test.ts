@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import type { Drawing } from "@/features/drawings/queries"
-import { compareDrawings, filterDrawings } from "./browse"
+import { filterDrawings, sortDrawings } from "./browse"
 
 function makeDrawing(overrides: Partial<Drawing> & { id: string }): Drawing {
   return {
@@ -77,14 +77,11 @@ describe("filterDrawings", () => {
   })
 })
 
-describe("compareDrawings", () => {
+describe("sortDrawings", () => {
   test("last-edited orders newest updatedAt first", () => {
     const older = makeDrawing({ id: "a", updatedAt: new Date(1000) })
     const newer = makeDrawing({ id: "b", updatedAt: new Date(2000) })
-    expect([older, newer].sort(compareDrawings("last-edited"))).toEqual([
-      newer,
-      older,
-    ])
+    expect(sortDrawings([older, newer], "last-edited")).toEqual([newer, older])
   })
 
   test("date-created orders newest createdAt first", () => {
@@ -98,10 +95,7 @@ describe("compareDrawings", () => {
       createdAt: new Date(2000),
       updatedAt: new Date(1000),
     })
-    expect([older, newer].sort(compareDrawings("date-created"))).toEqual([
-      newer,
-      older,
-    ])
+    expect(sortDrawings([older, newer], "date-created")).toEqual([newer, older])
   })
 
   test("name orders alphabetically, case-insensitive and number-aware", () => {
@@ -109,12 +103,7 @@ describe("compareDrawings", () => {
     const a = makeDrawing({ id: "2", name: "Apple" })
     const two = makeDrawing({ id: "3", name: "Sprint 2" })
     const ten = makeDrawing({ id: "4", name: "Sprint 10" })
-    expect([ten, b, two, a].sort(compareDrawings("name"))).toEqual([
-      a,
-      b,
-      two,
-      ten,
-    ])
+    expect(sortDrawings([ten, b, two, a], "name")).toEqual([a, b, two, ten])
   })
 
   test("while searching, title matches lead scene-text matches in sort order", () => {
@@ -139,13 +128,15 @@ describe("compareDrawings", () => {
       updatedAt: new Date(2000),
     })
     expect(
-      [newerByText, olderByTitle, newerByTitle, olderByText].sort(
-        compareDrawings("last-edited", " MAP "),
+      sortDrawings(
+        [newerByText, olderByTitle, newerByTitle, olderByText],
+        "last-edited",
+        " MAP ",
       ),
     ).toEqual([newerByTitle, olderByTitle, newerByText, olderByText])
   })
 
-  test("comparators survive string timestamps from a serialized cache", () => {
+  test("sorting survives string timestamps from a serialized cache", () => {
     const older = makeDrawing({
       id: "a",
       updatedAt: "2026-01-01T00:00:00Z" as unknown as Date,
@@ -154,9 +145,6 @@ describe("compareDrawings", () => {
       id: "b",
       updatedAt: "2026-02-01T00:00:00Z" as unknown as Date,
     })
-    expect([older, newer].sort(compareDrawings("last-edited"))).toEqual([
-      newer,
-      older,
-    ])
+    expect(sortDrawings([older, newer], "last-edited")).toEqual([newer, older])
   })
 })

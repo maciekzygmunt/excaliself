@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { PUSHED_POLL_INTERVAL_MS } from "@/lib/polling"
 import type { LiveDrawing, LiveSnapshot } from "./live"
 import type { Participant } from "./protocol"
-import { useLiveDrawing, useRefreshLiveOnRoster } from "./queries"
+import { useLiveDrawings, useRefreshLiveOnRoster } from "./queries"
 import { getLiveDrawings } from "./server"
 
 vi.mock("./server", () => ({ getLiveDrawings: vi.fn() }))
@@ -33,7 +33,7 @@ afterEach(() => {
 })
 
 function Row({ id }: { id: string }) {
-  const live = useLiveDrawing(id)
+  const live = useLiveDrawings().get(id)
   return <span data-testid={id}>{live ? `live:${live.count}` : "quiet"}</span>
 }
 

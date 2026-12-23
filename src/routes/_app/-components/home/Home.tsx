@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
+import { useMemo } from "react"
 import { DrawingGallery } from "@/components/drawing-gallery/DrawingGallery"
 import { TeamEmpty } from "@/components/drawing-gallery/GalleryEmpty"
 import { IllustratedEmptyState } from "@/components/illustrated-empty-state"
@@ -23,8 +24,14 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
   const space = useBrowsedSpace()
   const { data: allDrawings = [], isPending } = useQuery(drawingsQueryOptions())
   const { data: allFolders = [] } = useQuery(foldersQueryOptions())
-  const drawings = inBrowsedSpace(allDrawings, space)
-  const folders = inBrowsedSpace(allFolders, space)
+  const drawings = useMemo(
+    () => inBrowsedSpace(allDrawings, space),
+    [allDrawings, space],
+  )
+  const folders = useMemo(
+    () => inBrowsedSpace(allFolders, space),
+    [allFolders, space],
+  )
   const { openCreateDrawingDialog } = useCreateDialog()
   const trashDrawing = useTrashDrawing()
   const { requestMoveToSpace } = useMoveToSpaceDialog()

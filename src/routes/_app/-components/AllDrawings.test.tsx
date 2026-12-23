@@ -9,7 +9,6 @@ import {
   within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { renderPreviewSvg } from "@/components/drawing-gallery/preview"
 import type { Space } from "@/db/schema"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import type { Drawing } from "@/features/drawings/queries"
@@ -74,15 +73,9 @@ vi.mock("@tanstack/react-router", () => ({
 // The current user only matters here for its shared spaces.
 vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 
-// jsdom cannot rasterize Excalidraw scenes — assert cards, not pixels.
-vi.mock("@/components/drawing-gallery/preview", () => ({
-  renderPreviewSvg: vi.fn(),
-}))
-
 // The query modules import the server functions, which import the db — stub
 // the server-function edge (the caches are seeded, so they are never called).
 vi.mock("@/features/drawings/server", () => ({
-  getDrawingScene: vi.fn(async () => "{}"),
   getDrawings: vi.fn(),
   getDrawingWithFiles: vi.fn(),
   // The gallery card menu (trash, star, rename, duplicate) binds these
@@ -100,7 +93,6 @@ vi.mock("@/features/folders/server", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(renderPreviewSvg).mockResolvedValue(null)
 })
 
 // Auto-cleanup needs vitest globals, which this repo leaves off.

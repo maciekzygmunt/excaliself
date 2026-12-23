@@ -3,9 +3,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { FirstVisitTour } from "./FirstVisitTour"
 
-let onHome = true
+let route = "/draw"
 vi.mock("@tanstack/react-router", () => ({
-  useMatchRoute: () => () => (onHome ? {} : false),
+  useMatchRoute:
+    () =>
+    ({ to }: { to: string }) =>
+      to === route ? {} : false,
 }))
 vi.mock("./ActiveSpace", () => ({
   useActiveSpace: () => ({ activeSpace: "private" }),
@@ -13,7 +16,7 @@ vi.mock("./ActiveSpace", () => ({
 
 beforeEach(() => {
   localStorage.clear()
-  onHome = true
+  route = "/draw"
   // jsdom has no matchMedia; at its 1024 px width the sidebar is desktop.
   vi.stubGlobal(
     "matchMedia",
@@ -22,6 +25,15 @@ beforeEach(() => {
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     })),
+  )
+  // Nor ResizeObserver.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
   )
   // jsdom lays nothing out; the tour skips zero-size targets.
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
@@ -76,7 +88,7 @@ test("Make a drawing uses the real button, and the tour ends at Share", async ()
   expect(onNewDrawing).toHaveBeenCalledOnce()
   await vi.waitFor(() => expect(screen.queryByText(/ of 4/)).toBeNull())
 
-  onHome = false
+  route = "/draw/$id"
   view.rerender(tree({ drawing: true }))
   fireEvent.click(await screen.findByRole("button", { name: "Done" }))
   expect(localStorage.getItem("excaliself:tour:ada")).toBe("done")
@@ -102,4 +114,34 @@ test("blocked storage means no tour, not a crash", async () => {
   render(tree())
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(screen.queryByText(/ of 4/)).toBeNull()
+})
+
+test("the Share step waits for an open drawing", async () => {
+  localStorage.setItem("excaliself:tour:ada", "share")
+  route = "/drawings"
+  const observe = vi.spyOn(MutationObserver.prototype, "observe")
+  const view = render(tree({ drawing: true }))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(screen.queryByText("4 of 4")).toBeNull()
+  // Elsewhere the waiting tour costs nothing.
+  expect(observe).not.toHaveBeenCalledWith(document.body, expect.anything())
+
+  route = "/draw/$id"
+  view.rerender(tree({ drawing: true }))
+  expect(await screen.findByText("4 of 4")).toBeDefined()
+})
+
+test("a shown step reads the layout only when the page changes", async () => {
+  render(tree())
+  await screen.findByText("1 of 4")
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  const target = document.querySelector('[data-tour="spaces"]')
+  const reads = vi.fn(() => new DOMRect(0, 0, 100, 30))
+  if (target) target.getBoundingClientRect = reads
+
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  expect(reads).not.toHaveBeenCalled()
+
+  document.body.append(document.createElement("i"))
+  await vi.waitFor(() => expect(reads).toHaveBeenCalled())
 })

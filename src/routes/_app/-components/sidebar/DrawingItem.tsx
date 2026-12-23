@@ -1,10 +1,11 @@
-import { Link, useNavigate, useParams } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { File } from "lucide-react"
+import { memo, useState } from "react"
 import { LiveCountChip } from "@/components/live-badge"
 import { useCanEditSpace, useMoveLabel } from "@/components/space-label"
 import { Input } from "@/components/ui/input"
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
-import { useLiveDrawing } from "@/features/collab/queries"
+import type { LiveDrawing } from "@/features/collab/live"
 import { exportDrawing } from "@/features/drawings/export"
 import {
   useDuplicateDrawing,
@@ -17,20 +18,24 @@ import { cn } from "@/lib/utils"
 import { useMoveToSpaceDialog } from "../MoveToSpaceDialog"
 import { TreeRowActions } from "./TreeRowActions"
 import type { Drawing } from "./tree"
-import { useSidebarDnD } from "./use-sidebar-dnd"
+import { useSidebarDnDHandlers } from "./use-sidebar-dnd"
 
 type DrawingItemProps = {
   drawing: Drawing
+  /** Whether it's the open drawing. */
+  isActive: boolean
+  live: LiveDrawing | null
 }
 
-export function DrawingItem({ drawing }: DrawingItemProps) {
+export const DrawingItem = memo(function DrawingItem({
+  drawing,
+  isActive,
+  live,
+}: DrawingItemProps) {
   const navigate = useNavigate()
-  // Non-strict: on Home no drawing is open and there is no $id param
-  const { id: currentDrawingId } = useParams({ strict: false })
-  const { dragItem, onDragStart, onDragEnd } = useSidebarDnD()
-
-  const isDragging = dragItem?.id === drawing.id
-  const isActive = drawing.id === currentDrawingId
+  const { onDragStart, onDragEnd } = useSidebarDnDHandlers()
+  // Its own, not the drag state's: that one re-renders every row.
+  const [isDragging, setIsDragging] = useState(false)
 
   const renameMutation = useRenameDrawing()
   const rename = useInlineRename({
@@ -46,7 +51,6 @@ export function DrawingItem({ drawing }: DrawingItemProps) {
   const trashDrawing = useTrashDrawing()
   const starMutation = useToggleStarDrawing()
   const duplicateMutation = useDuplicateDrawing()
-  const live = useLiveDrawing(drawing.id)
   const { requestMoveToSpace, flushCanvas } = useMoveToSpaceDialog()
   const moveLabel = useMoveLabel(drawing.space)
   const canEdit = useCanEditSpace()(drawing.space)
@@ -55,7 +59,7 @@ export function DrawingItem({ drawing }: DrawingItemProps) {
     // Instant, no confirm — the mutation shows the undo toast itself
     trashDrawing(drawing)
     // Trashing the open drawing lands on Home, never on a dead URL
-    if (drawing.id === currentDrawingId) navigate({ to: "/draw" })
+    if (isActive) navigate({ to: "/draw" })
   }
 
   const content = (
@@ -84,12 +88,18 @@ export function DrawingItem({ drawing }: DrawingItemProps) {
     <SidebarMenuItem
       className={cn("group/tree-row", isDragging && "opacity-50")}
       draggable={canEdit}
-      onDragStart={onDragStart({
-        type: "drawing",
-        id: drawing.id,
-        space: drawing.space,
-      })}
-      onDragEnd={onDragEnd}
+      onDragStart={(e) => {
+        setIsDragging(true)
+        onDragStart({
+          type: "drawing",
+          id: drawing.id,
+          space: drawing.space,
+        })(e)
+      }}
+      onDragEnd={() => {
+        setIsDragging(false)
+        onDragEnd()
+      }}
     >
       <SidebarMenuButton
         render={
@@ -150,4 +160,4 @@ export function DrawingItem({ drawing }: DrawingItemProps) {
       />
     </SidebarMenuItem>
   )
-}
+})

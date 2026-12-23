@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
+import { Link, useParams } from "@tanstack/react-router"
 import { File, Folder, PanelLeft, Plus, Search, Trash2 } from "lucide-react"
 import { useEffect, useMemo } from "react"
 import { Mark } from "@/components/identity"
@@ -24,6 +24,7 @@ import {
   SidebarMenu,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { useLiveDrawings } from "@/features/collab/queries"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { PRIVATE_SPACE, type Space } from "@/features/spaces/space-ids"
@@ -39,14 +40,18 @@ import { type SidebarUser, SidebarUserMenu } from "./SidebarUserMenu"
 import { SpaceRail, SpaceSegments } from "./SpaceSegments"
 import { StarredSection } from "./StarredSection"
 import { useSpaceSwipe } from "./space-gestures"
-import { TreeNodeItem } from "./TreeNodeItem"
+import { TreeNodes } from "./TreeNodes"
 import {
   buildTree,
   type Drawing,
   type Folder as FolderModel,
-  treeNodeKey,
+  findActiveDrawing,
 } from "./tree"
-import { SidebarDnDProvider, useSidebarDnD } from "./use-sidebar-dnd"
+import {
+  SidebarDnDProvider,
+  useSidebarDnDHandlers,
+  useSidebarDnDState,
+} from "./use-sidebar-dnd"
 
 const inSpace = <T extends { space: Space }>(rows: T[], space: Space) =>
   rows.filter((row) => row.space === space)
@@ -87,7 +92,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
   )
 
   return (
-    <SidebarDnDProvider drawings={drawings} foldersById={foldersById}>
+    <SidebarDnDProvider foldersById={foldersById}>
       <Sidebar collapsible="offcanvas" variant="inset" className="p-0">
         <div className="flex min-h-0 flex-1">
           {showRail && activeSpace && (
@@ -252,21 +257,41 @@ function SpaceTrack({
         )}
       >
         {[PRIVATE_SPACE, sharedSpace].map((space) => (
-          // Each pane scrolls on its own; the hidden one is out of reach.
-          <div
+          <SpacePane
             key={space}
-            inert={space !== activeSpace}
-            aria-hidden={space !== activeSpace}
-            className="flex h-full w-1/2 min-w-0 flex-col overflow-auto pt-0.5 [scrollbar-width:none]"
-          >
-            <SpaceBody
-              space={space}
-              drawings={inSpace(drawings, space)}
-              folders={inSpace(folders, space)}
-            />
-          </div>
+            space={space}
+            shown={space === activeSpace}
+            drawings={drawings}
+            folders={folders}
+          />
         ))}
       </div>
+    </div>
+  )
+}
+
+/** Each pane scrolls on its own; the hidden one is out of reach. */
+function SpacePane({
+  space,
+  shown,
+  drawings,
+  folders,
+}: {
+  space: Space
+  shown: boolean
+  /** Every space's rows; the pane picks its own. */
+  drawings: Drawing[]
+  folders: FolderModel[]
+}) {
+  const ownDrawings = useMemo(() => inSpace(drawings, space), [drawings, space])
+  const ownFolders = useMemo(() => inSpace(folders, space), [folders, space])
+  return (
+    <div
+      inert={!shown}
+      aria-hidden={!shown}
+      className="flex h-full w-1/2 min-w-0 flex-col overflow-auto pt-0.5 [scrollbar-width:none]"
+    >
+      <SpaceBody space={space} drawings={ownDrawings} folders={ownFolders} />
     </div>
   )
 }
@@ -282,15 +307,24 @@ function SpaceBody({
   drawings: Drawing[]
   folders: FolderModel[]
 }) {
-  const { dropTarget, onDragOver, onDragLeave, onDrop } = useSidebarDnD()
+  const { dropTarget } = useSidebarDnDState()
+  const { onDragOver, onDragLeave, onDrop } = useSidebarDnDHandlers()
   const { openCreateDrawingDialog, openCreateFolderDialog } = useCreateDialog()
   const tree = useMemo(() => buildTree(folders, drawings), [folders, drawings])
+  // Non-strict: on Home no drawing is open and there is no $id param. On a
+  // folder page $id is the folder's, which matches no drawing.
+  const { id: activeId } = useParams({ strict: false })
+  const active = useMemo(
+    () => findActiveDrawing(activeId, drawings, folders),
+    [activeId, drawings, folders],
+  )
+  const live = useLiveDrawings()
   const target = { type: "root", space } as const
   const canEdit = useCanEditSpace()(space)
 
   return (
     <>
-      <StarredSection drawings={drawings} />
+      <StarredSection drawings={drawings} activeId={activeId} live={live} />
 
       <div className="flex items-center justify-between pt-2 pb-0.5 pr-3 pl-4">
         <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
@@ -322,9 +356,7 @@ function SpaceBody({
           onDrop={onDrop(target)}
         >
           <SidebarMenu className="gap-0">
-            {tree.map((node) => (
-              <TreeNodeItem key={treeNodeKey(node)} node={node} />
-            ))}
+            <TreeNodes nodes={tree} active={active} live={live} />
           </SidebarMenu>
         </div>
       </div>

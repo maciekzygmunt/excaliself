@@ -17,8 +17,8 @@ import {
 } from "@/features/drawings/server"
 import type { Folder } from "@/features/folders/queries"
 import type { SharedSpace } from "@/features/spaces/shared-spaces"
+import { formatAgo } from "@/lib/relative-time"
 import { DrawingGallery } from "./DrawingGallery"
-import { renderPreviewSvg } from "./preview"
 
 // Cards poll for live sessions (spec §1.5); these tests are not about the
 // badge, so the poll answers "nobody".
@@ -28,13 +28,13 @@ vi.mock("@/features/collab/server", () => ({
   getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
 }))
 
-// Each card fetches its own scene for the preview.
 vi.mock("@/features/drawings/server", () => ({
-  getDrawingScene: vi.fn(async () => "{}"),
   setDrawingStarred: vi.fn(async () => {}),
   duplicateDrawing: vi.fn(async () => ({ id: "copy", name: "Plan (copy)" })),
   updateDrawing: vi.fn(async () => {}),
 }))
+
+vi.mock("@/lib/relative-time", { spy: true })
 
 // The rename dialog also renames folders; cards never do.
 vi.mock("@/features/folders/server", () => ({ updateFolder: vi.fn() }))
@@ -97,11 +97,6 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }))
 
-// jsdom cannot rasterize Excalidraw scenes — assert cards, not pixels.
-vi.mock("./preview", () => ({
-  renderPreviewSvg: vi.fn(),
-}))
-
 // Radix's popper positions the open menu with ResizeObserver, which jsdom
 // doesn't implement.
 beforeAll(() => {
@@ -119,7 +114,6 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(renderPreviewSvg).mockResolvedValue(null)
 })
 
 // Auto-cleanup needs vitest globals, which this repo leaves off.
@@ -603,4 +597,18 @@ test("the loaded grid fades in instead of swapping in a single frame", () => {
   const grid = container.firstElementChild
   expect(grid?.className).toContain("animate-in")
   expect(grid?.className).toContain("fade-in-0")
+})
+
+test("selecting another card re-renders only that card", () => {
+  const drawings = ["d1", "d2", "d3"].map((id) => makeDrawing({ id }))
+  render(<DrawingGallery {...defaultProps} drawings={drawings} selectable />)
+  fireEvent.click(screen.getByRole("checkbox", { name: /Drawing d1/ }))
+
+  // Every card formats its edit time once per render.
+  const renders = vi.mocked(formatAgo)
+  renders.mockClear()
+  fireEvent.click(screen.getByRole("checkbox", { name: /Drawing d2/ }))
+
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(2)
+  expect(renders).toHaveBeenCalledTimes(1)
 })
