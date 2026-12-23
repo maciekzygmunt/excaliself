@@ -931,6 +931,8 @@
   "comments_error_resolved": "Reabre este hilo para responder.",
   "comments_error_no_drawing": "Este dibujo ya no está disponible.",
   "comments_error_no_comment": "Este comentario ya no está disponible.",
+  "share_preview_title": "Han compartido un dibujo contigo",
+  "share_preview_description": "Abre el enlace para verlo en Excaliself.",
   "app_tagline": "Excalidraw autoalojado, para ti y tu equipo.",
   "app_error_title": "Algo ha salido mal",
   "app_error_hint": "Prueba a recargar la página",

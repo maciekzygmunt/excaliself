@@ -48,7 +48,8 @@ in the drawing.
 - **Regenerate link** replaces the link. The old URL stops working.
 
 A dead link looks the same in every case. It does not reveal whether the drawing
-exists.
+exists. The preview that a chat app shows for a link is also always the same. It
+never contains the name or the content of the drawing.
 
 ## Limits
 
