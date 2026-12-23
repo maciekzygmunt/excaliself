@@ -47,7 +47,8 @@ test("writes what Excalidraw's Save to file writes", async () => {
     Object.fromEntries(scene.files) as never,
     "local",
   )
+  // Theirs is indented; the keys and their order are the same.
   expect(toExcalidrawFile({ ...scene, source: window.location.origin })).toBe(
-    theirs,
+    JSON.stringify(JSON.parse(theirs)),
   )
 })

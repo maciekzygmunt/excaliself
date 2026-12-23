@@ -885,8 +885,11 @@ export function absoluteCoords(element: Element, shape: Drawable[]) {
 }
 
 /** The element's bounds in scene coordinates, rotation included. */
-export function elementBounds(element: Element, shape: Drawable[]): Bounds {
-  const { x1, y1, x2, y2, cx, cy } = absoluteCoords(element, shape)
+export function elementBounds(
+  element: Element,
+  shape: Drawable[],
+  { x1, y1, x2, y2, cx, cy } = absoluteCoords(element, shape),
+): Bounds {
   const { angle } = element
   if (element.type === "freedraw") {
     const [minX, minY, maxX, maxY] = pointsBounds(

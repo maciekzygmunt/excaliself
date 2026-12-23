@@ -8,13 +8,13 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { and, desc, eq, gt, isNotNull } from "drizzle-orm"
 import type { Db } from "@/db"
 import { oauthClients, oauthGrants, users } from "@/db/schema"
+import { noteUse } from "@/features/access-tokens/last-used"
 import { hashToken } from "@/features/access-tokens/tokens"
 
 const ACCESS_PREFIX = "exo_"
 const REFRESH_PREFIX = "exr_"
 const CODE_TTL_MS = 5 * 60_000
 export const ACCESS_TOKEN_TTL_S = 60 * 60
-const LAST_USED_GRANULARITY_MS = 60_000
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"])
 
@@ -229,7 +229,6 @@ export async function refreshTokens(
 /** The member an OAuth access token acts as, `client` being the app's name, or null. */
 export async function memberForOAuthToken(db: Db, token: string) {
   if (!token.startsWith(ACCESS_PREFIX)) return null
-  const now = new Date()
   const [row] = await db
     .select({
       grantId: oauthGrants.id,
@@ -248,19 +247,16 @@ export async function memberForOAuthToken(db: Db, token: string) {
     .where(
       and(
         eq(oauthGrants.accessTokenHash, hashToken(token)),
-        gt(oauthGrants.accessTokenExpiresAt, now),
+        gt(oauthGrants.accessTokenExpiresAt, new Date()),
       ),
     )
   if (!row) return null
-  if (
-    !row.lastUsedAt ||
-    now.getTime() - row.lastUsedAt.getTime() > LAST_USED_GRANULARITY_MS
-  ) {
-    await db
+  noteUse(row.grantId, row.lastUsedAt, (lastUsedAt) =>
+    db
       .update(oauthGrants)
-      .set({ lastUsedAt: now })
-      .where(eq(oauthGrants.id, row.grantId))
-  }
+      .set({ lastUsedAt })
+      .where(eq(oauthGrants.id, row.grantId)),
+  )
   return row.member
 }
 

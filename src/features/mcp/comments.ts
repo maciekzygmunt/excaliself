@@ -12,10 +12,7 @@ const live = (element: Element | undefined) =>
   element !== undefined && element.isDeleted !== true
 
 /** `rectangle "Login"`, or just the type when it has no text. */
-function labelOf(element: Element, elements: Element[]): string {
-  const bound = elements.find(
-    (other) => live(other) && other.containerId === element.id,
-  )
+function labelOf(element: Element, bound: Element | undefined): string {
   const words =
     str((bound ?? element).originalText) || str((bound ?? element).text)
   return words
@@ -23,13 +20,28 @@ function labelOf(element: Element, elements: Element[]): string {
     : str(element.type)
 }
 
-/** A thread's anchor as list_comments reports it. */
-export function describeAnchor(thread: ThreadAnchor, elements: Element[]) {
-  if (thread.elementId === null) return { point: { x: thread.x, y: thread.y } }
-  const element = elements.find((el) => el.id === thread.elementId)
-  return live(element) && element
-    ? { element: { id: thread.elementId, label: labelOf(element, elements) } }
-    : { element: { id: thread.elementId, deleted: true } }
+/** Reads threads' anchors in a scene, as list_comments reports them. */
+export function anchorReader(elements: Element[]) {
+  const byId = new Map<unknown, Element>()
+  const boundTo = new Map<unknown, Element>()
+  for (const element of elements) {
+    if (!byId.has(element.id)) byId.set(element.id, element)
+    if (live(element) && !boundTo.has(element.containerId))
+      boundTo.set(element.containerId, element)
+  }
+  return (thread: ThreadAnchor) => {
+    const { elementId } = thread
+    if (elementId === null) return { point: { x: thread.x, y: thread.y } }
+    const element = byId.get(elementId)
+    return live(element) && element
+      ? {
+          element: {
+            id: elementId,
+            label: labelOf(element, boundTo.get(elementId)),
+          },
+        }
+      : { element: { id: elementId, deleted: true } }
+  }
 }
 
 /**
@@ -43,10 +55,13 @@ export function anchorForTool(
   const shown = elements.filter(live)
   if (elementId === undefined) {
     if (shown.length === 0) return { x: 0, y: 0 }
-    return {
-      x: Math.min(...shown.map((el) => num(el.x))),
-      y: Math.min(...shown.map((el) => num(el.y))),
+    let x = Infinity
+    let y = Infinity
+    for (const element of shown) {
+      x = Math.min(x, num(element.x))
+      y = Math.min(y, num(element.y))
     }
+    return { x, y }
   }
   let element = shown.find((el) => el.id === elementId)
   if (!element)

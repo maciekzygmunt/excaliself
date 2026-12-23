@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server"
+import { eq } from "drizzle-orm"
 import { beforeAll, expect, test, vi } from "vitest"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
@@ -17,6 +18,8 @@ import {
   createAccessToken,
   memberForToken,
 } from "@/features/access-tokens/tokens"
+import { rooms } from "@/features/collab/room-registry"
+import type { Room } from "@/features/collab/room-session"
 import { drawingEdits } from "@/features/drawing-edits/store"
 import {
   clientSpacesSchema,
@@ -295,6 +298,67 @@ test.each(
       }),
     ).rejects.toBe(undo)
   }
+})
+
+/** Calls a tool on work-doc, and runs `change` while it waits for the Room. */
+async function callDuringChange(
+  spaceIds: string[] | null,
+  name: string,
+  args: object,
+  change: () => PromiseLike<unknown>,
+) {
+  let load = () => {}
+  const loaded = new Promise<void>((resolve) => {
+    load = resolve
+  })
+  const wait = vi.fn()
+  const room = {
+    get loaded() {
+      wait()
+      return loaded
+    },
+    elements: [],
+  }
+  rooms.rooms.set("work-doc", room as unknown as Room)
+  try {
+    const result = call(db, spaceIds, name, { id: "work-doc", ...args })
+    await vi.waitFor(() => expect(wait).toHaveBeenCalled())
+    await change()
+    load()
+    return await result
+  } finally {
+    rooms.rooms.delete("work-doc")
+  }
+}
+
+test.each([
+  ["list_comments", {}],
+  ["add_comment", { body: "Hi" }],
+])(
+  "%s is refused when the drawing leaves the limit during the Room wait",
+  async (tool, args) => {
+    const moveTo = (space: string) =>
+      db.update(drawings).set({ space }).where(eq(drawings.id, "work-doc"))
+    const result = await callDuringChange(limited, tool, args, () =>
+      moveTo("secret"),
+    )
+    await moveTo("work")
+    expect(result.isError).toBe(true)
+  },
+)
+
+test("an edit can't use the library once the member left Team during the Room wait", async () => {
+  const setRole = (role: "admin" | "user") =>
+    db.update(users).set({ role }).where(eq(users.id, admin.id))
+  const result = await callDuringChange(
+    null,
+    "preview_drawing_edit",
+    { libraryItems: libraryPlacement },
+    () => setRole("user"),
+  )
+  await setRole("admin")
+  expect(result.isError).toBe(true)
+  expect(result.content[0].text).toContain("only for members of Team")
 })
 
 test("a limited client lists and finds only its own Spaces", async () => {

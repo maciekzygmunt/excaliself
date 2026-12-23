@@ -188,3 +188,50 @@ test("the id team outside Team never resolves to another space named Team", asyn
     /list_spaces/,
   )
 }, 30_000)
+
+test("list_drawings counts every match and returns the newest up to limit", async () => {
+  const folder = await tool("create_folder", { name: "Pages", space: "design" })
+  await db.insert(drawings).values(
+    [1, 2, 3].map((day) => ({
+      id: `page-${day}`,
+      name: `Page ${day}`,
+      space: "design",
+      folderId: folder.id,
+      createdBy: member.id,
+      updatedAt: new Date(Date.UTC(2020, 0, day)),
+    })),
+  )
+  const listed = await tool("list_drawings", { folderId: folder.id, limit: 2 })
+  expect(listed.total).toBe(3)
+  expect(listed.drawings).toMatchObject([
+    { id: "page-3", folder: "Pages", creator: "B" },
+    { id: "page-2" },
+  ])
+  expect(await tool("list_drawings", { folderId: "none" })).toEqual({
+    total: 0,
+    drawings: [],
+  })
+})
+
+test("list_drawings keeps one order for drawings edited at the same time", async () => {
+  const folder = await tool("create_folder", { name: "Tied", space: "design" })
+  await db.insert(drawings).values(
+    ["c", "a", "d", "b"].map((id) => ({
+      id: `tied-${id}`,
+      name: id,
+      space: "design",
+      folderId: folder.id,
+      createdBy: member.id,
+      updatedAt: new Date(0),
+    })),
+  )
+  const { drawings: listed } = await tool("list_drawings", {
+    folderId: folder.id,
+    limit: 3,
+  })
+  expect(listed.map(({ name }: { name: string }) => name)).toEqual([
+    "a",
+    "b",
+    "c",
+  ])
+})

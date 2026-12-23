@@ -39,7 +39,7 @@ export function toRoomElements(value: unknown): SceneElement[] {
 }
 
 /** Null when unreadable; a blank drawing is `{}`. */
-function parseStoredObject(
+export function parseStoredObject(
   data: string | null | undefined,
 ): Record<string, unknown> | null {
   if (!data) return {}

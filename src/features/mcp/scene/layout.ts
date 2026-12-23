@@ -107,9 +107,12 @@ export function layoutGraph(input: LayoutInput): LayoutResult {
   )
 
   // Shift everything so the layout starts at 0,0.
-  const all = [...nodes.values(), ...clusters.values()]
-  const left = Math.min(...all.map((box) => box.x))
-  const top = Math.min(...all.map((box) => box.y))
+  let left = Infinity
+  let top = Infinity
+  for (const { x, y } of [...nodes.values(), ...clusters.values()]) {
+    left = Math.min(left, x)
+    top = Math.min(top, y)
+  }
   const shift = (box: Box) => ({ ...box, x: box.x - left, y: box.y - top })
   return {
     nodes: new Map([...nodes].map(([id, box]) => [id, shift(box)])),
@@ -131,20 +134,20 @@ function clusterBoxes(
   nodes: Map<string, Box>,
 ): Map<string, Box> {
   const boxes = new Map<string, Box>()
+  const contents = new Map<string, Box[]>()
+  const addTo = (parent: string | null, box: Box | undefined) => {
+    if (parent === null || !box) return
+    const content = contents.get(parent)
+    if (content) content.push(box)
+    else contents.set(parent, [box])
+  }
+  for (const node of input.nodes) addTo(node.parent, nodes.get(node.id))
   // Parents come first, so in reverse every child is sized before its parent.
   for (const cluster of [...input.clusters].reverse()) {
-    const content = [
-      ...input.nodes.flatMap((node) => {
-        const box = node.parent === cluster.id && nodes.get(node.id)
-        return box ? [box] : []
-      }),
-      ...input.clusters.flatMap((child) => {
-        const box = child.parent === cluster.id && boxes.get(child.id)
-        return box ? [box] : []
-      }),
-    ]
     let box = layoutBox(cluster.id)
-    for (const inner of content) {
+    let contentTop = Infinity
+    for (const inner of contents.get(cluster.id) ?? []) {
+      contentTop = Math.min(contentTop, inner.y)
       box = union(box, {
         x: inner.x - CLUSTER_PADDING,
         y: inner.y - CLUSTER_PADDING,
@@ -152,12 +155,13 @@ function clusterBoxes(
         height: inner.height + CLUSTER_PADDING * 2,
       })
     }
-    const contentTop = Math.min(...content.map((inner) => inner.y))
     const top = Math.min(
       box.y,
       contentTop - CLUSTER_PADDING / 2 - cluster.titleHeight,
     )
-    boxes.set(cluster.id, { ...box, y: top, height: box.y + box.height - top })
+    const grown = { ...box, y: top, height: box.y + box.height - top }
+    boxes.set(cluster.id, grown)
+    addTo(cluster.parent, grown)
   }
   return boxes
 }

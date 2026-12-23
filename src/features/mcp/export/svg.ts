@@ -53,6 +53,14 @@ export type ExportOptions = {
 /** An image element's file, by its fileId. */
 export type ExportFile = { mimeType: string; dataURL: string }
 
+/** The drawing's image files, or how to load them once they are needed. */
+export type FileSource =
+  | Map<string, ExportFile>
+  | (() => Promise<Map<string, ExportFile>>)
+
+/** Larger PNGs are refused: a 4096 × 4096 bitmap. */
+const MAX_PNG_PIXELS = 4096 * 4096
+
 const THEME_FILTER = "invert(93%) hue-rotate(180deg)"
 const IMAGE_INVERT_FILTER = "invert(100%) hue-rotate(180deg) saturate(1.25)"
 const FRAME_STYLE = {
@@ -256,7 +264,11 @@ function embedLabel(element: Element): Element {
 
 type Scene = {
   byId: Map<string, Element>
+  // Worked out once per element, though read several times.
   shapes: Map<Element, Drawable[]>
+  coords: Map<Element, ReturnType<typeof absoluteCoords>>
+  embedLabels: Map<Element, Element>
+  texts: Map<Element, string>
   files: Map<string, ExportFile>
   options: ExportOptions
   offsetX: number
@@ -266,14 +278,34 @@ type Scene = {
   symbols: Set<string>
 }
 
-const shapeOf = (scene: Scene, element: Element) => {
-  let shape = scene.shapes.get(element)
-  if (!shape) {
-    shape = generateShape(element, scene.options.backgroundColor)
-    scene.shapes.set(element, shape)
+function once<T>(
+  known: Map<Element, T>,
+  element: Element,
+  read: (element: Element) => T,
+): T {
+  let value = known.get(element)
+  if (value === undefined) {
+    value = read(element)
+    known.set(element, value)
   }
-  return shape
+  return value
 }
+
+const shapeOf = (scene: Scene, element: Element) =>
+  once(scene.shapes, element, () =>
+    generateShape(element, scene.options.backgroundColor),
+  )
+const coordsOf = (scene: Scene, element: Element) =>
+  once(scene.coords, element, () =>
+    absoluteCoords(element, shapeOf(scene, element)),
+  )
+const embedLabelOf = (scene: Scene, element: Element) =>
+  once(scene.embedLabels, element, embedLabel)
+/** The text drawn: a PNG leaves out what its fonts can't draw. */
+const textOf = (scene: Scene, element: Element) =>
+  scene.options.target === "png"
+    ? once(scene.texts, element, () => withGlyphsOnly(element.text))
+    : element.text
 
 function renderElement(scene: Scene, element: Element): string {
   const { byId } = scene
@@ -285,10 +317,10 @@ function renderElement(scene: Scene, element: Element): string {
     element.type === "text" && element.containerId
       ? byId.get(element.containerId)
       : undefined
-  const { x1, y1, x2, y2 } =
-    container?.type === "arrow"
-      ? absoluteCoords(container, shapeOf(scene, container))
-      : absoluteCoords(element, shape)
+  const { x1, y1, x2, y2 } = coordsOf(
+    scene,
+    container?.type === "arrow" ? container : element,
+  )
   const cx = (x2 - x1) / 2 - (element.x - x1)
   const cy = (y2 - y1) / 2 - (element.y - y1)
   const degree = (180 * element.angle) / Math.PI
@@ -390,7 +422,7 @@ function renderElement(scene: Scene, element: Element): string {
           ...opacityAttrs,
           "stroke-linecap": "round",
           transform,
-        }) + renderElement(scene, embedLabel(element)),
+        }) + renderElement(scene, embedLabelOf(scene, element)),
       )
       break
     case "line":
@@ -484,7 +516,7 @@ function renderElement(scene: Scene, element: Element): string {
       })
       break
     case "text": {
-      const lines = element.text.replace(/\r\n?/g, "\n").split("\n")
+      const lines = textOf(scene, element).replace(/\r\n?/g, "\n").split("\n")
       const lineHeightPx = element.fontSize * element.lineHeight
       const horizontalOffset =
         element.textAlign === "center"
@@ -521,9 +553,7 @@ function renderElement(scene: Scene, element: Element): string {
             direction,
             "dominant-baseline": "alphabetic",
           },
-          escapeXml(
-            scene.options.target === "png" ? withGlyphsOnly(line) : line,
-          ),
+          escapeXml(line),
         ),
       )
       node = clipped(tag("g", { ...opacityAttrs, transform }, texts.join("")))
@@ -558,25 +588,39 @@ function renderImage(
   const uncroppedHeight = crop
     ? element.height / (crop.height / crop.naturalHeight)
     : element.height
-  const symbolId = crop ? `image-crop-${element.id}` : `image-${element.fileId}`
-
-  if (!scene.symbols.has(symbolId)) {
-    scene.symbols.add(symbolId)
+  const imageId = `image-${element.fileId}`
+  if (!scene.symbols.has(imageId)) {
+    scene.symbols.add(imageId)
     // An <svg>, not Excalidraw's <symbol>: resvg resolves "100%" in a
     // <symbol> against the whole drawing, but in an <svg> against the <use>.
     scene.defs.unshift(
       tag(
         "svg",
-        { id: symbolId },
+        { id: imageId },
         tag("image", {
           href: file.dataURL,
           preserveAspectRatio: "none",
-          width: crop ? uncroppedWidth : "100%",
-          height: crop ? uncroppedHeight : "100%",
+          width: "100%",
+          height: "100%",
         }),
       ),
     )
   }
+  // A crop draws the shared image at its uncropped size, so the file's data
+  // is in the SVG once, however many crops it has.
+  const symbolId = crop ? `crop-${element.id}` : imageId
+  if (crop)
+    scene.defs.push(
+      tag(
+        "svg",
+        { id: symbolId },
+        tag("use", {
+          href: `#${imageId}`,
+          width: uncroppedWidth,
+          height: uncroppedHeight,
+        }),
+      ),
+    )
 
   const cropX = crop ? crop.x / (crop.naturalWidth / uncroppedWidth) : 0
   const cropY = crop ? crop.y / (crop.naturalHeight / uncroppedHeight) : 0
@@ -650,7 +694,7 @@ function renderImage(
  */
 export async function renderSvg(
   rawElements: readonly Record<string, unknown>[],
-  files: Map<string, ExportFile>,
+  files: FileSource,
   options: ExportOptions,
 ): Promise<{
   svg: string
@@ -675,7 +719,10 @@ export async function renderSvg(
   const scene: Scene = {
     byId,
     shapes: new Map(),
-    files,
+    coords: new Map(),
+    embedLabels: new Map(),
+    texts: new Map(),
+    files: new Map(),
     options,
     offsetX: 0,
     offsetY: 0,
@@ -690,7 +737,11 @@ export async function renderSvg(
   })
   const bounds: Bounds = [Infinity, Infinity, -Infinity, -Infinity]
   for (const element of roots) {
-    const [x1, y1, x2, y2] = elementBounds(element, shapeOf(scene, element))
+    const [x1, y1, x2, y2] = elementBounds(
+      element,
+      shapeOf(scene, element),
+      coordsOf(scene, element),
+    )
     bounds[0] = Math.min(bounds[0], x1)
     bounds[1] = Math.min(bounds[1], y1)
     bounds[2] = Math.max(bounds[2], x2)
@@ -702,6 +753,17 @@ export async function renderSvg(
   const height = area[3] - area[1] + padding * 2
   scene.offsetX = -area[0] + padding
   scene.offsetY = -area[1] + padding
+  if (options.target === "png") {
+    const [w, h] = [width, height].map((side) =>
+      Math.round(side * options.scale),
+    )
+    if (w * h > MAX_PNG_PIXELS)
+      throw new Error(
+        `At this scale the PNG would be ${w} × ${h} pixels, more than a PNG can have (4096 × 4096). Use a smaller scale, or SVG.`,
+      )
+  }
+  // Loaded last: they can be 20 MB, and an empty or oversized drawing needs none.
+  scene.files = typeof files === "function" ? await files() : files
 
   const frameClips = elements
     .filter(
@@ -753,14 +815,14 @@ export async function renderSvg(
   const addText = (fontFamily: number, text: string) =>
     textsByFamily.set(fontFamily, (textsByFamily.get(fontFamily) ?? "") + text)
   for (const element of forRender) {
-    const text = IFRAME_TYPES.has(element.type) ? embedLabel(element) : element
+    const text = IFRAME_TYPES.has(element.type)
+      ? embedLabelOf(scene, element)
+      : element
     if (text.type === "text")
       addText(
         text.fontFamily,
         // A PNG needs fonts for the text it draws.
-        options.target === "png"
-          ? withGlyphsOnly(text.text)
-          : text.originalText,
+        options.target === "png" ? textOf(scene, text) : text.originalText,
       )
     // A sticky note's date is in Helvetica, which a PNG has a font file for.
     else if (text.type === "stickynote")

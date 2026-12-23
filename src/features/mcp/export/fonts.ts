@@ -170,34 +170,53 @@ const decodeRanges = (ranges: string) =>
 const FILES_BY_FAMILY = new Map(
   Object.entries(FONT_FILES).map(([family, files]) => [
     family,
-    files.map(([file, ranges]) => ({ file, ranges: decodeRanges(ranges) })),
+    files.map(([file, encoded]) => {
+      const ranges = decodeRanges(encoded)
+      const size = ranges.reduce(
+        (sum, [start, end]) => sum + end - start + 1,
+        0,
+      )
+      return { family, file, ranges, size }
+    }),
   ]),
 )
-
-const covers = (ranges: (readonly [number, number])[], codePoint: number) =>
-  ranges.some(([start, end]) => codePoint >= start && codePoint <= end)
-
-const hasGlyph = (family: string, codePoint: number) =>
-  FILES_BY_FAMILY.get(family)?.some(({ ranges }) => covers(ranges, codePoint))
 
 /**
  * Every font file, fewest characters first. resvg draws a whole text in a
  * fallback font that has all of its characters, so the smallest file that
  * has a missing one keeps the rest in the text's own font.
  */
-const FALLBACK_FILES = [...FILES_BY_FAMILY]
-  .flatMap(([family, files]) =>
-    files.map(({ file, ranges }) => ({
-      family,
-      file,
-      ranges,
-      size: ranges.reduce((sum, [start, end]) => sum + end - start + 1, 0),
-    })),
-  )
+const FALLBACK_FILES = [...FILES_BY_FAMILY.values()]
+  .flat()
   .sort((a, b) => a.size - b.size)
 
-const fallbackFor = (codePoint: number) =>
-  FALLBACK_FILES.find(({ ranges }) => covers(ranges, codePoint))
+type FontFile = (typeof FALLBACK_FILES)[number]
+
+let filesByCodePoint: Map<number, FontFile[]> | undefined
+
+/** The files that have a character, in {@link FALLBACK_FILES} order. */
+function filesWith(codePoint: number) {
+  if (!filesByCodePoint) {
+    filesByCodePoint = new Map()
+    for (const file of FALLBACK_FILES)
+      for (const [start, end] of file.ranges)
+        for (let covered = start; covered <= end; covered++)
+          push(filesByCodePoint, covered, file)
+  }
+  return filesByCodePoint.get(codePoint) ?? []
+}
+
+function push<K, V>(lists: Map<K, V[]>, key: K, value: V) {
+  const list = lists.get(key)
+  if (list) list.push(value)
+  else lists.set(key, [value])
+}
+
+const fallbackFor = (codePoint: number): FontFile | undefined =>
+  filesWith(codePoint)[0]
+
+/** Line breaks and printable ASCII, all of which the fonts have. */
+const PLAIN_TEXT = /^[\r\n\x20-\x7e]*$/
 
 /**
  * A text for the rasterizer, each character no font file has made a space,
@@ -205,13 +224,15 @@ const fallbackFor = (codePoint: number) =>
  * glyphs at the first one it can't find, which blanks every later one.
  */
 export const withGlyphsOnly = (text: string) =>
-  text.replace(/[^\r\n]/gu, (char) =>
-    fallbackFor(codePointOf(char))
-      ? char
-      : /\p{Default_Ignorable_Code_Point}/u.test(char)
-        ? ""
-        : " ",
-  )
+  PLAIN_TEXT.test(text)
+    ? text
+    : text.replace(/[^\r\n]/gu, (char) =>
+        fallbackFor(codePointOf(char))
+          ? char
+          : /\p{Default_Ignorable_Code_Point}/u.test(char)
+            ? ""
+            : " ",
+      )
 
 /**
  * The font files texts need: per family, each file that has a glyph for at
@@ -234,19 +255,20 @@ export function fontFilesFor(
     wanted.set(family, set)
   }
   const cjk = new Set<number>()
-  const fallbacks = new Map<(typeof FALLBACK_FILES)[number], Set<number>>()
+  const fallbacks = new Map<FontFile, Set<number>>()
   for (const [fontFamily, text] of textsByFamily) {
     const family = familyOf(fontFamily, target)
     if (!family) continue
-    const chars = [...text]
-    add(family.name, chars.map(codePointOf))
+    const chars = new Set(text)
+    add(family.name, [...chars].map(codePointOf))
     for (const char of chars) {
       const codePoint = codePointOf(char)
       if (target === "svg") {
         if (family.handDrawn && CJK.test(char)) cjk.add(codePoint)
         continue
       }
-      if (hasGlyph(family.name, codePoint)) continue
+      if (filesWith(codePoint).some((file) => file.family === family.name))
+        continue
       const fallback = fallbackFor(codePoint)
       if (fallback)
         fallbacks.set(
@@ -258,13 +280,15 @@ export function fontFilesFor(
   const families = [...wanted]
   if (cjk.size) families.unshift([CJK_FALLBACK, cjk])
   const ownFiles = families.flatMap(([family, codePoints]) => {
+    const covered = new Map<FontFile, number[]>()
+    for (const codePoint of codePoints)
+      for (const file of filesWith(codePoint))
+        if (file.family === family) push(covered, file, codePoint)
     const files = (FILES_BY_FAMILY.get(family) ?? [])
-      .map(({ file, ranges }) => ({
+      .map((file) => ({
         family,
-        file,
-        codePoints: [...codePoints].filter((codePoint) =>
-          covers(ranges, codePoint),
-        ),
+        file: file.file,
+        codePoints: covered.get(file) ?? [],
       }))
       .sort((a, b) => b.codePoints.length - a.codePoints.length)
     // A character two files cover goes to the first; unneeded files drop.
@@ -305,10 +329,24 @@ function findFontsDir() {
 
 let fontsDir: string | undefined
 
-/** A woff2 file, by its path in {@link FONT_FILES}. */
-export function readFontFile(file: string) {
+/** Where a woff2 file is on disk, by its path in {@link FONT_FILES}. */
+export function fontPath(file: string) {
   fontsDir ??= findFontsDir()
-  return readFile(join(fontsDir, file))
+  return join(fontsDir, file)
+}
+
+// Kept for good: every font file together is 17 MB of base64.
+const base64Files = new Map<string, Promise<string>>()
+
+function base64File(file: string) {
+  let data = base64Files.get(file)
+  if (!data) {
+    data = readFile(fontPath(file), "base64")
+    base64Files.set(file, data)
+    // A failed read is retried next time.
+    data.catch(() => base64Files.delete(file))
+  }
+  return data
 }
 
 /** The @font-face rules for the texts, each font as a data URL. */
@@ -316,7 +354,7 @@ export async function fontFaces(textsByFamily: Map<number, string>) {
   return Promise.all(
     fontFilesFor(textsByFamily, "svg").map(
       async ({ family, file, codePoints }) => {
-        const data = (await readFontFile(file)).toString("base64")
+        const data = await base64File(file)
         // Each file serves just the characters it was picked for.
         const range = codePoints
           .sort((a, b) => a - b)
