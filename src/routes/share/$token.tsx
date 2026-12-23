@@ -50,6 +50,25 @@ export const Route = createFileRoute("/share/$token")({
       })
     return visit
   },
+  // The same preview for every token, so it never tells if a link is live.
+  head: ({ matches }) => {
+    // The router types every match as this route's; the first is the root.
+    const site = matches[0].loaderData as { origin?: string } | undefined
+    const title = m.share_preview_title()
+    const description = m.share_preview_description()
+    const image = `${site?.origin ?? ""}/og-share.png`
+    return {
+      meta: [
+        { name: "description", content: description },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
+        { property: "og:image", content: image },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
+        { name: "twitter:image", content: image },
+      ],
+    }
+  },
   component: SharePage,
   pendingComponent: LoadingState,
 })

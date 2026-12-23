@@ -15,7 +15,7 @@ const { title, description, noindex = false, ogType = "website" } = Astro.props
 const base = import.meta.env.BASE_URL
 const ogImage = new URL(`${base}og.png`, Astro.site)
 const ogImageAlt =
-  "Self-hosted Excalidraw, for you and your team. A hand-drawn sketch: Mira, Tomasz and Priya send drawings through Excaliself into your data, inside your server."
+  "Self-hosted Excalidraw, for your team. Your server, your drawings. Hand-drawn shapes on a canvas, with the cursors of Mira and Tomasz."
 const canonical = new URL(Astro.url.pathname, Astro.site)
 ---
 

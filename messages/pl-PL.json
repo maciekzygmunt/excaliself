@@ -964,6 +964,8 @@
   "comments_error_resolved": "Otwórz ponownie ten wątek, aby odpowiedzieć.",
   "comments_error_no_drawing": "Ten rysunek nie jest już dostępny.",
   "comments_error_no_comment": "Ten komentarz nie jest już dostępny.",
+  "share_preview_title": "Ktoś udostępnił Ci rysunek",
+  "share_preview_description": "Otwórz link, aby zobaczyć go w Excaliself.",
   "app_tagline": "Excalidraw na własnym serwerze, dla ciebie i twojego zespołu.",
   "app_error_title": "Coś poszło nie tak",
   "app_error_hint": "Spróbuj odświeżyć stronę",
