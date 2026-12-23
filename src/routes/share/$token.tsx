@@ -104,7 +104,7 @@ function SharePage() {
       <SharedCanvas
         key={resolution.drawing.id}
         drawing={resolution.drawing}
-        files={resolution.files}
+        storedFileIds={resolution.storedFileIds}
         token={token}
         permission={resolution.permission}
         onRoomFull={() => navigate({ search: { full: true }, replace: true })}

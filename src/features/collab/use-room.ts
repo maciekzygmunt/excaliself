@@ -60,6 +60,8 @@ export type RoomPresence = Pick<
 export function useRoom(options: {
   /** The Room's address; null keeps the socket closed. */
   room: RoomPath | null
+  /** Where this visitor reads the drawing's images, in the Room or not. */
+  source: RoomPath
   /** Guest display name; null for members, whose name the server takes from the session. */
   name: string | null
   excalidrawAPI: ExcalidrawImperativeAPI | null
@@ -73,11 +75,12 @@ export function useRoom(options: {
   onLinkDead: (trashedBy: string | null) => void
   /** The stored scene is damaged, so no room opens; the socket stops. */
   onSceneUnreadable: () => void
-  /** Image ids already stored before this visit. Must be referentially stable. */
+  /** Images the server holds. Must be referentially stable. */
   storedFileIds: readonly string[]
 }) {
   const {
     room,
+    source,
     name,
     excalidrawAPI,
     onRoomFull,
@@ -148,11 +151,13 @@ export function useRoom(options: {
   )
 
   // Image bytes ride HTTP, not the socket.
-  const { uploadPending, fetchMissing, flushUploads } = useRoomFiles({
+  const files = useRoomFiles({
     room,
+    source,
     excalidrawAPI,
     storedFileIds,
   })
+  const { uploadPending, fetchMissing, flushUploads, imagesLoaded } = files
 
   const follow = useFollow({ excalidrawAPI, send, isBackedUp })
   const followRef = useRef(follow)
@@ -444,5 +449,6 @@ export function useRoom(options: {
     toggleFollow: follow.toggleFollow,
     stopFollowing: follow.stopFollowing,
     flushUploads,
+    imagesLoaded,
   }
 }

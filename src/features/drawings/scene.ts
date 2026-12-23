@@ -9,6 +9,7 @@ import {
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types"
 import type {
   AppState,
+  BinaryFileData,
   BinaryFiles,
   ExcalidrawImperativeAPI,
   ExcalidrawInitialDataState,
@@ -37,19 +38,24 @@ export type PersistedFile = {
   createdAt?: Date | string | null
 }
 
-/** Exactly what gets sent to the server and stored. */
 export type ScenePayload = {
   data: string
+  /** Images whose bytes the canvas has. Stored ones may still be loading. */
   files: PersistedFile[]
+  /** Every image the scene uses: `files`, and stored ones not loaded yet. */
+  fileIds: string[]
+  /**
+   * Stored images removed from the scene before they loaded. They stay stored,
+   * as an undo would find their bytes nowhere else.
+   */
+  keepFileIds: string[]
 }
 
-function toPersistedFiles(
-  elements: readonly ExcalidrawElement[],
-  files: BinaryFiles,
-): PersistedFile[] {
-  // Excalidraw keeps file bytes in `files` even after the referencing image
-  // element is deleted (for undo). Persist only files still referenced by a
-  // live image element so removals on the canvas actually drop the row.
+/**
+ * Images a live element uses. Excalidraw keeps an image's bytes after its
+ * element is deleted (for undo); leaving those out drops the stored row.
+ */
+function liveImageIds(elements: readonly ExcalidrawElement[]): Set<string> {
   const referenced = new Set<string>()
   for (const element of elements) {
     if (
@@ -61,13 +67,25 @@ function toPersistedFiles(
       referenced.add(element.fileId)
     }
   }
-  return Object.entries(files ?? {})
-    .filter(([fileId]) => referenced.has(fileId))
-    .map(([fileId, file]) => ({
-      fileId,
-      mimeType: file.mimeType || "image/png",
-      dataUrl: file.dataURL || "",
-    }))
+  return referenced
+}
+
+// The canvas asks on every change, up to 60 times a second.
+const withinCap = new WeakSet<BinaryFileData>()
+
+/** Reads an image's bytes only when its length alone can't tell, and once. */
+function isOversized(fileId: string, file: BinaryFileData) {
+  if (withinCap.has(file)) return false
+  const dataUrl: string = file.dataURL
+  const isBase64 = dataUrl.slice(0, dataUrl.indexOf(",")).endsWith(";base64")
+  if (
+    !(isBase64 && dataUrl.length * 0.75 <= BROWSER_MAX_IMAGE_BYTES) &&
+    parseFileUpload(fileId, { dataUrl }, BROWSER_MAX_IMAGE_BYTES).status ===
+      "too-large"
+  )
+    return true
+  withinCap.add(file)
+  return false
 }
 
 /**
@@ -84,37 +102,49 @@ export function selectOversizedImages(
     if (element.type !== "image" || element.isDeleted) return []
     const { fileId, status } = element
     if (!fileId || status === "error" || stored.has(fileId)) return []
-    const dataUrl = files[fileId]?.dataURL
-    if (!dataUrl) return []
-    const parsed = parseFileUpload(fileId, { dataUrl }, BROWSER_MAX_IMAGE_BYTES)
-    return parsed.status === "too-large" ? [fileId] : []
+    const file = files[fileId]
+    return file?.dataURL && isOversized(fileId, file) ? [fileId] : []
   })
 }
 
-export function buildScenePayload(scene: SceneData): ScenePayload {
+/** `stored`: images the server holds, which the canvas may still be loading. */
+export function buildScenePayload(
+  scene: SceneData,
+  stored?: ReadonlySet<string>,
+): ScenePayload {
+  const { files } = scene
+  const live = liveImageIds(scene.elements)
+  const fileIds = [...live].filter(
+    (fileId) => files[fileId] || stored?.has(fileId),
+  )
   return {
     data: serializeAsJSON(
       // Excalidraw no longer drops deleted elements when it serializes.
       getNonDeletedElements(scene.elements),
       scene.appState,
-      scene.files ?? {},
+      files,
       "database",
     ),
-    files: toPersistedFiles(scene.elements, scene.files ?? {}),
+    files: fileIds.flatMap((fileId) => {
+      const file = files[fileId]
+      if (!file) return []
+      const { mimeType, dataURL: dataUrl } = file
+      return [{ fileId, mimeType, dataUrl }]
+    }),
+    fileIds,
+    keepFileIds: [...(stored ?? [])].filter(
+      (fileId) => !live.has(fileId) && !files[fileId],
+    ),
   }
 }
 
 /**
  * Fingerprint of the persisted payload itself, so dedup compares exactly what
- * would be stored and can't drift from Excalidraw's persistence rules.
+ * would be stored and can't drift from Excalidraw's persistence rules. By id,
+ * as an id's bytes never change: a stored image that loads is not an edit.
  */
 export function getScenePayloadSignature(payload: ScenePayload) {
-  const filesSignature = payload.files
-    .map(
-      (file) => `${file.fileId}:${file.mimeType}:${hashString(file.dataUrl)}`,
-    )
-    .join(",")
-  return `${hashString(payload.data)}|${filesSignature}`
+  return `${hashString(payload.data)}|${payload.fileIds.join(",")}`
 }
 
 function toBinaryFiles(
@@ -185,6 +215,7 @@ export function useDrawingScene(id: string) {
  * scene may be stale: guests drew while it slept. Loads the stored scene into
  * the canvas. True from the render the share goes away until that lands;
  * autosave must stay paused meanwhile, or the stale scene overwrites theirs.
+ * `useRoomFiles` fetches the images this tab lacks, from the refreshed query.
  */
 export function useReloadSceneAfterRoom(
   drawingId: string,
@@ -212,7 +243,6 @@ export function useReloadSceneAfterRoom(
           const { initialData, isDataCorrupt } = buildInitialSceneData(drawing)
           // The corrupt-scene pause guards that case; don't blank the canvas.
           if (!isDataCorrupt) {
-            excalidrawAPI.addFiles(Object.values(initialData.files ?? {}))
             excalidrawAPI.updateScene({
               elements: initialData.elements,
               captureUpdate: CaptureUpdateAction.NEVER,
@@ -251,13 +281,13 @@ export function useSaveScenePayload(
             id,
             data: payload.data,
             files: files.map(({ fileId, dataUrl }) => ({ fileId, dataUrl })),
+            keepFileIds: payload.keepFileIds,
           },
         })
       // Image bytes go up once: skip what the last committed save stored.
       const stored = new Set(
-        queryClient
-          .getQueryData(drawingQueryOptions(id).queryKey)
-          ?.files.map((file) => file.fileId),
+        queryClient.getQueryData(drawingQueryOptions(id).queryKey)
+          ?.storedFileIds,
       )
       let result = await send(
         payload.files.filter((file) => !stored.has(file.fileId)),
@@ -288,10 +318,16 @@ export function useSaveScenePayload(
         return "skipped"
       }
       if (overCap.size > 0) onOverCap([...overCap])
+      // Another tab removed these, and their bytes are still loading here.
+      const unsent = new Set(
+        result.missingFileIds.filter((fileId) =>
+          payload.fileIds.includes(fileId),
+        ),
+      )
       // Mirror the committed payload into the caches instead of invalidating:
-      // refetching the detail query would re-download every base64 blob the
-      // client just uploaded. The edit time is the server's: it names the
-      // drawing's preview, so any other would fetch that twice.
+      // the client already has what a refetch would bring. The edit time is the
+      // server's: it names the drawing's preview, so any other would fetch
+      // that twice.
       const { updatedAt } = result
       queryClient.setQueryData(drawingQueryOptions(id).queryKey, (prev) => {
         if (!prev) return prev
@@ -299,11 +335,9 @@ export function useSaveScenePayload(
           ...prev,
           data: payload.data,
           updatedAt,
-          files: payload.files.flatMap((file) => {
-            if (overCap.has(file.fileId)) return []
-            const existing = prev.files.find((f) => f.fileId === file.fileId)
-            return [existing ?? { ...file, createdAt: updatedAt }]
-          }),
+          storedFileIds: [...payload.fileIds, ...payload.keepFileIds].filter(
+            (fileId) => !overCap.has(fileId) && !unsent.has(fileId),
+          ),
         }
       })
       queryClient.setQueryData(drawingsQueryOptions().queryKey, (drawings) =>
@@ -317,7 +351,8 @@ export function useSaveScenePayload(
             : drawing,
         ),
       )
-      return "saved"
+      // Unsaved until they load: the next change then sends them.
+      return unsent.size > 0 ? "skipped" : "saved"
     },
     [id, queryClient, onOverCap],
   )

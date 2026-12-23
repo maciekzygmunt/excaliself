@@ -51,6 +51,7 @@ import {
 import {
   buildScenePayload,
   getScenePayloadSignature,
+  type SceneData,
   type ScenePayload,
   selectOversizedImages,
   useDrawingScene,
@@ -99,6 +100,9 @@ const PRESENCE_MENU_ROW_CLASS = "@min-[77rem]/canvas:hidden!"
 // can't do.
 const READ_ONLY_CLASS = "[&_button.disable-view-mode]:hidden!"
 
+// `useRoom` needs a stable reference.
+const NO_FILE_IDS: readonly string[] = []
+
 type Props = {
   drawingId: string
   /**
@@ -125,11 +129,7 @@ export function DrawingCanvas({
     drawingId,
     initialData,
   )
-  // `useRoom` needs a stable reference.
-  const storedFileIds = useMemo(
-    () => (drawing?.files ?? []).map((file) => file.fileId),
-    [drawing?.files],
-  )
+  const storedFileIds = drawing?.storedFileIds ?? NO_FILE_IDS
   const storedFileIdSet = useMemo(() => new Set(storedFileIds), [storedFileIds])
   const renameMutation = useRenameDrawing()
   const [excalidrawAPI, setExcalidrawAPI] =
@@ -232,6 +232,8 @@ export function DrawingCanvas({
 
   const room = useRoom({
     room: roomPath,
+    // By id even in a link's Room: a member who can open it can read them.
+    source: roomPathForDrawing(drawingId),
     // Members use their session name.
     name: null,
     excalidrawAPI,
@@ -331,6 +333,7 @@ export function DrawingCanvas({
   const device = useDeviceCopy(
     userId,
     drawing,
+    storedFileIdSet,
     supportsDeviceDrawings() &&
       drawing?.space === PRIVATE_SPACE &&
       share === null &&
@@ -393,7 +396,7 @@ export function DrawingCanvas({
     handleChange,
     flush: flushAutoSave,
   } = useAutoSave({
-    toPayload: buildScenePayload,
+    toPayload: (scene: SceneData) => buildScenePayload(scene, storedFileIdSet),
     getSignature: getScenePayloadSignature,
     onSave: saveScene,
     scopeId: `save-drawing:${drawingId}`,
@@ -530,6 +533,8 @@ export function DrawingCanvas({
         onPointerUpdate={readOnly ? undefined : room.onPointerUpdate}
         onScrollChange={readOnly ? undefined : room.onScrollChange}
         onLibraryChange={handleLibraryChange}
+        // "Save to file" waits for images still loading.
+        onExport={room.imagesLoaded}
         userToFollow={room.userToFollow}
         viewportStatusFrame={followStatusFrame}
         renderTopLeftUI={() => (

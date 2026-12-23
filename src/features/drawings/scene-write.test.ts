@@ -196,7 +196,7 @@ const image = (fileId: string, isDeleted = false) => ({
 test("files reconcile: new ones are inserted, unused ones dropped", async () => {
   const { db, calls } = fakeDb({
     target: { id: "d1", shareId: null },
-    storedFileIds: ["keep", "drop", "erased"],
+    storedFileIds: ["keep", "drop", "erased", "unloaded"],
   })
 
   await writeDrawingScene(
@@ -208,6 +208,7 @@ test("files reconcile: new ones are inserted, unused ones dropped", async () => 
         elements: [image("keep"), image("add"), image("erased", true)],
       }),
       files: [file("keep"), file("add")],
+      keepFileIds: ["unloaded"],
     },
     MAX_IMAGE_BYTES,
   )

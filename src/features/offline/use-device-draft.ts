@@ -12,9 +12,16 @@ import { writeDeviceDraft } from "./store"
  * change is the scene as it opened, not an edit. `failed` means the last
  * write did not land. Set `writer` to a new id and `base` to the server
  * version the edits build on whenever the editor adopts a loaded scene, and
- * advance `base` after each save of this editor.
+ * advance `base` after each save of this editor. `stored`: images the copy
+ * holds that the canvas may still be loading.
  */
-export function useDeviceDraft(owner: string | null, id: string | null) {
+export function useDeviceDraft(
+  owner: string | null,
+  id: string | null,
+  stored?: ReadonlySet<string>,
+) {
+  const storedRef = useRef(stored)
+  storedRef.current = stored
   // Starts as the scene as it opened, so returning to it writes it back.
   const writtenSig = useRef<string | null>(null)
   const writes = useRef(Promise.resolve(true))
@@ -29,7 +36,7 @@ export function useDeviceDraft(owner: string | null, id: string | null) {
       missed.current = scene
       return
     }
-    const payload = buildScenePayload(scene)
+    const payload = buildScenePayload(scene, storedRef.current)
     const sig = getScenePayloadSignature(payload)
     if (sig === writtenSig.current) return
     writtenSig.current = sig
@@ -53,7 +60,9 @@ export function useDeviceDraft(owner: string | null, id: string | null) {
     (scene: SceneData) => {
       if (!opened.current) {
         opened.current = true
-        writtenSig.current = getScenePayloadSignature(buildScenePayload(scene))
+        writtenSig.current = getScenePayloadSignature(
+          buildScenePayload(scene, storedRef.current),
+        )
         return
       }
       write.run(scene)

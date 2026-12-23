@@ -18,6 +18,36 @@ const limiter = processSingleton("share-token-rate-limit", () =>
   }),
 )
 
+// Tokens each IP failed on in the last minute, apart from the budget: a link
+// this IP has not tried yet must still be looked up.
+const failedTokens = processSingleton("share-failed-tokens", () =>
+  createRateLimiter({ limit: 1, windowMs: 60_000 }),
+)
+
+// Cut past a real token's length, so long junk can't fill the memory.
+const failedTokenKey = (request: TokenRequest, token: string) =>
+  `${clientIpKey(request)} ${token.slice(0, 80)}`
+
+export function rememberFailedToken(
+  request: TokenRequest,
+  token: string,
+  now: number = Date.now(),
+) {
+  failedTokens.allow(failedTokenKey(request, token), now)
+}
+
+/**
+ * True when this IP has spent its budget and is asking again for a token it
+ * already failed on. Such a request is refused without a lookup.
+ */
+export const isRepeatedFailure = (
+  request: TokenRequest,
+  token: string,
+  now: number = Date.now(),
+): boolean =>
+  limiter.exhausted(clientIpKey(request), now) &&
+  failedTokens.exhausted(failedTokenKey(request, token), now)
+
 /** Call after a lookup fails. False once the budget is spent: refuse it. */
 export function spendFailedTokenLookup(
   request: TokenRequest,

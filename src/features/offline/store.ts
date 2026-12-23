@@ -310,7 +310,8 @@ export function writeDeviceDraft(
     )
     if (!current) return false
     const storedIds = await storedFileIds(files, owner, id)
-    const used = new Set(scene.files.map((file) => file.fileId))
+    // By id: an image the canvas is still loading keeps its bytes here.
+    const used = new Set([...scene.fileIds, ...scene.keepFileIds])
     const added = scene.files.filter((file) => !storedIds.has(file.fileId))
     if (current.data !== scene.data || added.length > 0)
       drawings.put({

@@ -10,7 +10,7 @@ We chose this over "Team Drawings are solo until two members meet" because a Han
 
 - Every open Team Drawing is a websocket, not only shared ones. With the 25-seat cap and a team-sized instance this is well within limits.
 - The by-id entry runs the token entry's seat-then-recheck: it resolves the session on the upgrade and again after the socket is seated. It admits iff the member can see the Drawing under the access rule, the Drawing is in Team, and it is not trashed. Every refusal is the same 4010, so a Drawing id can't be probed.
-- Room images have a by-id route too (`/api/drawings/<id>/files/<fileId>`), gated by the same check, so images open to exactly who the socket admits.
+- Images have a by-id route too (`/api/drawings/<id>/files/<fileId>`). Uploads pass the same check as the socket. Reads are open to every member who can see the Drawing, in Private and in the trash as well, because every canvas opens without its images and fetches them from there.
 - A Team Drawing's Room does not hang on its Share link. Stopping or regenerating the link sends only guests away; members stay seated.
 - Stored `appState` stays frozen at the last solo save (ADR 0001). For a Team Drawing that is the last save before it moved to Team.
 - The Live badge shows Team Rooms to every member and Private Rooms to their Creator only, from the `space` and `createdBy` the Room caches at spin-up.

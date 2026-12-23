@@ -11,7 +11,7 @@ import {
   type RoomFileUpload,
 } from "@/features/collab/room-files"
 import { editableBy, isSharedSpace } from "@/features/spaces/access"
-import { dataUrlToBytes } from "./file-bytes"
+import { bodyToBytes } from "./file-bytes"
 import { sceneRevision, storedSceneRevision } from "./scene-revision"
 import { parseSceneElements, sceneText } from "./search"
 
@@ -55,6 +55,8 @@ export async function writeDrawingScene(
     id: string
     data: string
     files: RoomFileUpload[]
+    /** Unused images to keep: see `ScenePayload`. */
+    keepFileIds?: string[]
     /** Write only over this stored version. Device copies sync with it. */
     baseRevision?: string
   },
@@ -64,7 +66,7 @@ export async function writeDrawingScene(
   const { id, data: sceneData } = input
   const files = input.files.flatMap((upload) => {
     const parsed = parseFileUpload(upload.fileId, upload, maxImageBytes)
-    return parsed.status === "ok" ? [parsed.file] : []
+    return parsed.status === "ok" ? [parsed] : []
   })
   const elements = parseSceneElements(sceneData)
   // A retry of a committed write finds its own version stored.
@@ -133,9 +135,14 @@ export async function writeDrawingScene(
     // that hasn't fetched a guest's upload yet still keeps its image.
     const referenced = elements && referencedFileIds(elements)
     const fileIdsToRemove = referenced
-      ? [...existingFileIds].filter((fileId) => !referenced.has(fileId))
+      ? [...existingFileIds].filter(
+          (fileId) =>
+            !referenced.has(fileId) && !input.keepFileIds?.includes(fileId),
+        )
       : []
-    const newFiles = files.filter((file) => !existingFileIds.has(file.fileId))
+    const newFiles = files.filter(
+      ({ file }) => !existingFileIds.has(file.fileId),
+    )
 
     if (fileIdsToRemove.length > 0) {
       await tx
@@ -155,19 +162,18 @@ export async function writeDrawingScene(
         : 0
     const rowsToInsert = []
     const overCapFileIds: string[] = []
-    for (const file of newFiles) {
-      const bytes = dataUrlToBytes(file.dataUrl)
-      if (bytes.length > budget) {
+    for (const { file, body, byteLength } of newFiles) {
+      if (byteLength > budget) {
         overCapFileIds.push(file.fileId)
         continue
       }
-      budget -= bytes.length
+      budget -= byteLength
       rowsToInsert.push({
         id: randomUUID(),
         drawingId: id,
         fileId: file.fileId,
         mimeType: file.mimeType,
-        bytes,
+        bytes: bodyToBytes(body),
         createdAt: now,
       })
     }

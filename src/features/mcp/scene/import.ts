@@ -13,7 +13,6 @@ import {
   MAX_ROOM_ELEMENTS,
   MAX_ROOM_SCENE_BYTES,
 } from "@/features/collab/room-session"
-import { dataUrlToBytes } from "@/features/drawings/file-bytes"
 import type { SceneContent } from "@/features/drawings/scene-import"
 import { referencedFileIds } from "@/features/drawings/scene-write"
 import { describeIssues, sceneElement } from "./element-input"
@@ -132,7 +131,7 @@ export function parseImportedScene(input: string | object): ImportedScene {
     else if (upload.status === "too-large")
       errors.push(`files["${fileId}"]: the image is over ${megabytes} MB.`)
     else {
-      bytes += dataUrlToBytes(upload.file.dataUrl).length
+      bytes += upload.byteLength
       kept[fileId] = entry
     }
   }

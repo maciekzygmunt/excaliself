@@ -19,7 +19,7 @@ const { toastMock, serverMocks } = vi.hoisted(() => {
   )
   const serverMocks = {
     getDrawings: vi.fn(),
-    getDrawingWithFiles: vi.fn(),
+    getDrawing: vi.fn(),
     createDrawing: vi.fn(),
     updateDrawing: vi.fn(),
     setDrawingStarred: vi.fn(),
