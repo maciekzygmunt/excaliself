@@ -394,6 +394,12 @@ test("a removed image the server dropped for room goes to the canvas", async () 
     queryClient.getQueryData(drawingQueryOptions("d1").queryKey)?.storedFileIds,
   ).toEqual(["new"])
   expect(known).toEqual(new Set(["new"]))
+
+  // An undo saved before the canvas had the bytes, or after it closed.
+  await act(async () => {
+    await saveRef.current?.({ ...PAYLOAD, fileIds: ["removed"] })
+  })
+  expect(sentFileIds(1)).toEqual(["removed"])
 })
 
 test("a refetch that drops or adds an image leaves an untouched scene's signature alone", () => {

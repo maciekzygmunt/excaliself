@@ -300,8 +300,19 @@ export function useSaveScenePayload(
   onEvicted: (files: BinaryFileData[]) => void,
 ) {
   const queryClient = useQueryClient()
+  // A later save may have been built before the canvas got these, or after
+  // the canvas closed.
+  const evictedRef = useRef(new Map<string, PersistedFile>())
   return useCallback(
     async (payload: ScenePayload) => {
+      const files = [
+        ...payload.files,
+        ...[...evictedRef.current.values()].filter(
+          ({ fileId }) =>
+            payload.fileIds.includes(fileId) &&
+            !payload.files.some((file) => file.fileId === fileId),
+        ),
+      ]
       const send = (files: PersistedFile[]) =>
         saveDrawingScene({
           data: {
@@ -316,9 +327,7 @@ export function useSaveScenePayload(
         queryClient.getQueryData(drawingQueryOptions(id).queryKey)
           ?.storedFileIds,
       )
-      let result = await send(
-        payload.files.filter((file) => !stored.has(file.fileId)),
-      )
+      let result = await send(files.filter((file) => !stored.has(file.fileId)))
       const overCap = new Set<string>()
       const evicted: PersistedFile[] = []
       if (result.status === "saved") {
@@ -326,7 +335,7 @@ export function useSaveScenePayload(
         evicted.push(...result.evictedFiles)
         // The server lost some (another tab removed them): send those too.
         const missing = new Set(result.missingFileIds)
-        const resend = payload.files.filter((file) => missing.has(file.fileId))
+        const resend = files.filter((file) => missing.has(file.fileId))
         if (resend.length > 0) result = await send(resend)
         if (result.status === "saved") {
           for (const fileId of result.overCapFileIds) overCap.add(fileId)
@@ -334,7 +343,10 @@ export function useSaveScenePayload(
         }
       }
       // Before anything else: an undo finds these bytes nowhere else.
-      if (evicted.length > 0) onEvicted(Object.values(toBinaryFiles(evicted)))
+      if (evicted.length > 0) {
+        for (const file of evicted) evictedRef.current.set(file.fileId, file)
+        onEvicted(Object.values(toBinaryFiles(evicted)))
+      }
       // Shared or moved to Team elsewhere: refetching the share and the
       // drawing flips this canvas to a Room, and joining it reconciles the
       // local scene.
