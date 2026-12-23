@@ -59,6 +59,7 @@ function renderApp(initialEntry: string) {
     name: "Ada",
     role: "user",
     image: null,
+    createdAt: new Date(0),
     hasPassword: true,
     sharedSpaces: [
       { id: "team", name: null, icon: null, permission: "edit" as const },

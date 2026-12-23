@@ -8,8 +8,12 @@ import { TEAM_SPACE } from "@/db/schema"
 import { memberSpaces } from "@/features/spaces/access"
 import { authMiddleware } from "@/middleware/auth"
 import { m } from "@/paraglide/messages"
-import { MAX_LIBRARY_BYTES, MAX_LIBRARY_ITEM_BYTES } from "./limits"
-import { readLibraryJson, saveLibraryChange } from "./store"
+import {
+  LIBRARY_VERSION_HEADER,
+  MAX_LIBRARY_BYTES,
+  MAX_LIBRARY_ITEM_BYTES,
+} from "./limits"
+import { readLibrary, saveLibraryChange } from "./store"
 
 // Enough of Excalidraw's LibraryItem to render; the rest is stored as is.
 const libraryItemShape = z.looseObject({
@@ -23,8 +27,15 @@ const libraryItem = z.custom<LibraryItem>(
   (value) => libraryItemShape.safeParse(value).success,
 )
 
-const libraryResponse = (json: string) =>
-  new Response(json, { headers: { "content-type": "application/json" } })
+const libraryResponse = async () => {
+  const { json, version } = await readLibrary(db)
+  return new Response(json, {
+    headers: {
+      "content-type": "application/json",
+      [LIBRARY_VERSION_HEADER]: String(version),
+    },
+  })
+}
 
 const MiB = 1024 * 1024
 
@@ -44,7 +55,7 @@ export const getLibrary = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const spaces = await memberSpaces(db, context.session.user.id)
     if (!spaces.has(TEAM_SPACE)) return notInTeam()
-    return libraryResponse(await readLibraryJson(db))
+    return libraryResponse()
   })
 
 /**
@@ -69,7 +80,7 @@ export const changeLibrary = createServerFn({ method: "POST" })
     )
     switch (saved.status) {
       case "saved":
-        return libraryResponse(saved.library)
+        return libraryResponse()
       case "rate-limited":
         return refusal(429, m.library_error_rate_limited())
       case "item-too-large":

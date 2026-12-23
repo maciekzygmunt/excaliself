@@ -3,9 +3,9 @@ import {
   Link,
   type LinkProps,
   Outlet,
-  useLoaderData,
   useMatchRoute,
 } from "@tanstack/react-router"
+import { useIsAdmin } from "@/features/account/use-is-admin"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_app/settings")({
 })
 
 function SettingsLayout() {
-  const { isAdmin } = useLoaderData({ from: "/_app" })
+  const isAdmin = useIsAdmin()
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8">

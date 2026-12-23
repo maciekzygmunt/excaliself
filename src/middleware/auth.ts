@@ -1,11 +1,10 @@
 import { redirect } from "@tanstack/react-router"
 import { createMiddleware } from "@tanstack/react-start"
-import { getRequest, getRequestHeaders } from "@tanstack/react-start/server"
-import { auth } from "@/lib/auth"
+import { getRequest } from "@tanstack/react-start/server"
+import { getRequestSession } from "@/lib/request-session"
 
 export const authMiddleware = createMiddleware().server(async ({ next }) => {
-  const headers = getRequestHeaders()
-  const session = await auth.api.getSession({ headers })
+  const session = await getRequestSession()
   if (!session) {
     throw redirect({
       to: "/login",

@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
-import { polled } from "@/lib/polling"
+import { pushed } from "@/lib/polling"
 import {
   getCurrentUser,
   getDeleteAccountState,
@@ -12,12 +12,12 @@ export type ActiveSession = Awaited<
   ReturnType<typeof listActiveSessions>
 >[number]
 
-/** Polled, so the space switch follows joins and space changes. */
+/** Pushed, so the space switch follows joins and space changes. */
 export const currentUserQueryOptions = () =>
   queryOptions({
     queryKey: ["account", "currentUser"] as const,
     queryFn: () => getCurrentUser(),
-    ...polled,
+    ...pushed,
   })
 
 export const sessionsQueryOptions = () =>

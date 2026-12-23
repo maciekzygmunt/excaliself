@@ -112,7 +112,7 @@ function setup(
       queries: { retry: false, staleTime: Number.POSITIVE_INFINITY },
     },
   })
-  queryClient.setQueryData<Drawing[]>(["drawings"], drawings)
+  queryClient.setQueryData<Drawing[]>(["drawings", "list"], drawings)
   queryClient.setQueryData<Folder[]>(["folders"], folders)
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
@@ -222,9 +222,9 @@ test("the star row reads Unstar when starred and toggles optimistically", async 
     data: { id: "d1", starred: false },
   })
   // Cache patched before the server ever answers
-  expect(queryClient.getQueryData<Drawing[]>(["drawings"])?.[0]?.starred).toBe(
-    false,
-  )
+  expect(
+    queryClient.getQueryData<Drawing[]>(["drawings", "list"])?.[0]?.starred,
+  ).toBe(false)
   // Selecting closed the palette
   expect(screen.queryByRole("combobox")).toBeNull()
 })
@@ -237,7 +237,7 @@ test("Move to trash prunes the cache, shows the undo toast and lands on Home", a
   fireEvent.click(screen.getByRole("option", { name: "Move to trash" }))
   await flush()
 
-  expect(queryClient.getQueryData<Drawing[]>(["drawings"])).toEqual([])
+  expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([])
   expect(toastMock).toHaveBeenCalledWith(
     "Moved to trash",
     expect.objectContaining({
@@ -267,9 +267,9 @@ test("Move to folder… opens the picker and picking a folder moves optimistical
     data: { id: "d1", updateData: { folderId: "f1" } },
   })
   // Optimistic: the cache holds the new folder before the server answers
-  expect(queryClient.getQueryData<Drawing[]>(["drawings"])?.[0]?.folderId).toBe(
-    "f1",
-  )
+  expect(
+    queryClient.getQueryData<Drawing[]>(["drawings", "list"])?.[0]?.folderId,
+  ).toBe("f1")
   // Picking closed the palette
   expect(screen.queryByRole("combobox")).toBeNull()
 })
@@ -290,7 +290,7 @@ test("picking No folder moves the drawing to the root", async () => {
     data: { id: "d1", updateData: { folderId: null } },
   })
   expect(
-    queryClient.getQueryData<Drawing[]>(["drawings"])?.[0]?.folderId,
+    queryClient.getQueryData<Drawing[]>(["drawings", "list"])?.[0]?.folderId,
   ).toBeNull()
 })
 
@@ -344,9 +344,9 @@ test("Rename closes the palette into the rename dialog and saves optimistically"
     data: { id: "d1", updateData: { name: "Sprint retro" } },
   })
   // Optimistic: the cache holds the new name before the server answers
-  expect(queryClient.getQueryData<Drawing[]>(["drawings"])?.[0]?.name).toBe(
-    "Sprint retro",
-  )
+  expect(
+    queryClient.getQueryData<Drawing[]>(["drawings", "list"])?.[0]?.name,
+  ).toBe("Sprint retro")
 })
 
 test("renaming to the same or an empty name saves nothing", () => {

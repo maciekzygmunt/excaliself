@@ -18,9 +18,14 @@ import {
 import { rooms } from "@/features/collab/room-registry"
 import { rejoinUser } from "@/features/collab/room-session"
 import { lockFolderTree } from "@/features/folders/tree-lock"
+import { listUpdates } from "@/features/list-updates/hub"
+import {
+  LISTS_CHANGED,
+  SPACES_CHANGED,
+  TRASH_CHANGED,
+} from "@/features/list-updates/protocol"
 import { SPACE_ICONS } from "@/features/spaces/space-ids"
 import { adminMiddleware } from "@/middleware/admin"
-import { listsChangedMiddleware } from "@/middleware/lists-changed"
 
 const spaceName = z.string().trim().min(1).max(60)
 
@@ -66,7 +71,7 @@ export const listSpaces = createServerFn({ method: "GET" })
  * every space, so their rows are left alone.
  */
 export const saveSpace = createServerFn({ method: "POST" })
-  .middleware([adminMiddleware, listsChangedMiddleware])
+  .middleware([adminMiddleware])
   .validator(
     z.object({
       id: z.string().optional(),
@@ -144,11 +149,16 @@ export const saveSpace = createServerFn({ method: "POST" })
     // Each of them rejoins their open drawings, so no seat keeps a stale copy
     // of their spaces or permission.
     await Promise.all(changed.map((userId) => rejoinUser(rooms, userId)))
+    listUpdates.notify(SPACES_CHANGED)
+    // They gained or lost the space's items.
+    if (changed.length > 0)
+      for (const update of [LISTS_CHANGED, TRASH_CHANGED] as const)
+        listUpdates.notify(update, { to: changed })
   })
 
 /** Only an empty space, and never Team, so no drawing is ever orphaned. */
 export const deleteSpace = createServerFn({ method: "POST" })
-  .middleware([adminMiddleware, listsChangedMiddleware])
+  .middleware([adminMiddleware])
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
     if (data.id === TEAM_SPACE) throw new Error("Team can't be deleted")
@@ -171,4 +181,5 @@ export const deleteSpace = createServerFn({ method: "POST" })
       if (drawing || folder) throw new Error("The space is not empty")
       await tx.delete(spaces).where(eq(spaces.id, data.id))
     })
+    listUpdates.notify(SPACES_CHANGED)
   })

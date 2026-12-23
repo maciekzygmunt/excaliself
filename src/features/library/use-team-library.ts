@@ -1,6 +1,6 @@
 import { useHandleLibrary } from "@excalidraw/excalidraw"
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef } from "react"
 import { toast } from "sonner"
 import { m } from "@/paraglide/messages"
@@ -10,7 +10,7 @@ import {
   readLibraryResponse,
 } from "./queries"
 import { changeLibrary } from "./server"
-import { createLibrarySync } from "./sync"
+import { createLibrarySync, type LibraryChange } from "./sync"
 
 /**
  * Shows the team library in the editor's Library panel and saves its edits.
@@ -24,15 +24,23 @@ export function useTeamLibrary(
   const queryClient = useQueryClient()
   const { data, isPending } = useQuery({ ...libraryQueryOptions(), enabled })
 
+  // A mutation, so the lists socket's echo of a save waits for its answer.
+  const { mutateAsync: save } = useMutation({
+    mutationKey: libraryQueryOptions().queryKey,
+    mutationFn: async (change: LibraryChange) =>
+      readLibraryResponse(await changeLibrary({ data: change })),
+    // Offline, fail at once instead of holding the change.
+    networkMode: "always",
+    onSuccess: (library) =>
+      queryClient.setQueryData(libraryQueryOptions().queryKey, library),
+  })
+
   const sync = useMemo(
     () =>
       enabled &&
       excalidrawAPI &&
       createLibrarySync({
-        save: async (change) =>
-          readLibraryResponse(await changeLibrary({ data: change })),
-        load: () =>
-          queryClient.fetchQuery({ ...libraryQueryOptions(), staleTime: 0 }),
+        save,
         show: (libraryItems) => {
           void excalidrawAPI.updateLibrary({ libraryItems })
         },
@@ -43,7 +51,7 @@ export function useTeamLibrary(
               error instanceof LibraryChangeRefused ? error.message : undefined,
           }),
       }),
-    [enabled, excalidrawAPI, queryClient],
+    [enabled, excalidrawAPI, save],
   )
   useEffect(() => {
     if (sync && data) sync.receive(data)

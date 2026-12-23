@@ -1,20 +1,35 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from "@tanstack/react-query"
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import type { Library } from "@/features/library/queries"
+import {
+  POLL_INTERVAL_MS,
+  PUSHED_POLL_INTERVAL_MS,
+  pushed,
+} from "@/lib/polling"
 import { RECONNECT_MAX_DELAY_MS } from "@/lib/socket/backoff"
 import {
-  COMMENTS_CHANGED,
-  EDITS_CHANGED,
-  LIBRARY_CHANGED,
+  commentsChanged,
+  editsChanged,
   LISTS_CHANGED,
+  LIVE_CHANGED,
+  libraryChanged,
+  PONG,
   SIGNED_OUT_CLOSE_CODE,
+  SPACES_CHANGED,
+  TRASH_CHANGED,
 } from "./protocol"
 import { useListUpdates } from "./use-list-updates"
 
 // The query modules import server functions; the hook only needs their keys.
 vi.mock("@/features/drawings/server", () => ({}))
 vi.mock("@/features/folders/server", () => ({}))
+vi.mock("@/features/library/server", () => ({}))
 
 let sockets: FakeSocket[] = []
 
@@ -52,18 +67,16 @@ function renderListUpdates() {
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
   const view = renderHook(() => useListUpdates(), { wrapper })
+  // Not the closed drawings, which are only marked stale.
   const invalidatedKeys = () =>
-    invalidate.mock.calls.map(([filters]) => filters?.queryKey)
+    invalidate.mock.calls
+      .filter(([filters]) => filters?.refetchType !== "none")
+      .map(([filters]) => filters?.queryKey)
   return { ...view, queryClient, invalidate, invalidatedKeys }
 }
 
-// The lists a change refetches, the member's spaces among them.
-const LIST_KEYS = [
-  ["drawings"],
-  ["folders"],
-  ["trash"],
-  ["account", "currentUser"],
-]
+const LIST = ["drawings", "list"]
+const DETAIL = ["drawings", "detail"]
 
 const waitOutBackoff = () =>
   act(() => {
@@ -81,40 +94,165 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test("a change refetches the drawing, folder, and trash lists and the member's spaces", () => {
-  const { invalidate, invalidatedKeys } = renderListUpdates()
-  act(() => sockets[0].open())
-  invalidate.mockClear()
-
-  act(() => sockets[0].receive(LISTS_CHANGED))
-  expect(invalidatedKeys()).toEqual(LIST_KEYS)
+const drawing = (id: string, deletedAt: Date | null = null) => ({
+  id,
+  deletedAt,
+  space: "private",
 })
 
-test("a library change refetches only the library", () => {
+test("each frame refetches only what it names", async () => {
   const { invalidate, invalidatedKeys } = renderListUpdates()
   act(() => sockets[0].open())
-  invalidate.mockClear()
 
-  act(() => sockets[0].receive(LIBRARY_CHANGED))
+  for (const [frame, keys] of [
+    [LISTS_CHANGED, [LIST, ["folders"], DETAIL]],
+    [TRASH_CHANGED, [["trash"], DETAIL]],
+    [
+      SPACES_CHANGED,
+      [
+        ["account", "currentUser"],
+        ["drawings", "live"],
+      ],
+    ],
+    [LIVE_CHANGED, [["drawings", "live"]]],
+    [libraryChanged(1), [["library"]]],
+    [editsChanged("d1"), [["drawing-edits", "d1"]]],
+    [commentsChanged("d1"), [["comments", "d1"]]],
+  ] as const) {
+    invalidate.mockClear()
+    await act(async () => sockets[0].receive(frame))
+    expect(invalidatedKeys()).toEqual(keys)
+  }
+})
+
+test("a list change leaves an open drawing alone, unless it left the list", async () => {
+  const { queryClient } = renderListUpdates()
+  act(() => sockets[0].open())
+  queryClient.setQueryData(LIST, [drawing("listed")])
+  for (const open of [
+    drawing("listed"),
+    drawing("gone"),
+    drawing("trashed", new Date()),
+  ])
+    queryClient.setQueryData([...DETAIL, open.id], open)
+  const observers = ["listed", "gone", "trashed"].map((id) => {
+    const queryFn = vi.fn(async () => drawing(id))
+    const stop = new QueryObserver(queryClient, {
+      queryKey: [...DETAIL, id],
+      queryFn,
+      staleTime: Number.POSITIVE_INFINITY,
+    }).subscribe(() => {})
+    return { id, queryFn, stop }
+  })
+
+  await act(async () => sockets[0].receive(LISTS_CHANGED))
+
+  const refetched = observers.filter(({ queryFn }) => queryFn.mock.calls.length)
+  expect(refetched.map(({ id }) => id)).toEqual(["gone", "trashed"])
+  for (const { stop } of observers) stop()
+})
+
+test("the first item in a hidden space refetches the member's spaces", async () => {
+  const { queryClient, invalidatedKeys } = renderListUpdates()
+  act(() => sockets[0].open())
+  queryClient.setQueryData(["account", "currentUser"], { sharedSpaces: [] })
+  queryClient.setQueryData(LIST, [{ ...drawing("d1"), space: "team" }])
+
+  await act(async () => sockets[0].receive(LISTS_CHANGED))
+  expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
+})
+
+test("a comment frame waits for a read of a thread to be saved", async () => {
+  const { queryClient, invalidatedKeys } = renderListUpdates()
+  act(() => sockets[0].open())
+  let answer = () => {}
+  const reading = queryClient
+    .getMutationCache()
+    .build(queryClient, {
+      mutationKey: ["comments", "d1"],
+      mutationFn: () =>
+        new Promise<void>((resolve) => {
+          answer = resolve
+        }),
+    })
+    .execute(undefined)
+  await vi.advanceTimersByTimeAsync(0)
+
+  act(() => sockets[0].receive(commentsChanged("d1")))
+  expect(invalidatedKeys()).toEqual([])
+  answer()
+  await reading
+  await vi.advanceTimersByTimeAsync(0)
+  expect(invalidatedKeys()).toEqual([["comments", "d1"]])
+})
+
+test("the last item leaving Team refetches the member's spaces", async () => {
+  const { queryClient, invalidatedKeys } = renderListUpdates()
+  act(() => sockets[0].open())
+  queryClient.setQueryData(["account", "currentUser"], {
+    sharedSpaces: [{ id: "team" }],
+  })
+  queryClient.setQueryData(LIST, [{ ...drawing("d1"), space: "team" }])
+  await act(async () => sockets[0].receive(TRASH_CHANGED))
+  expect(invalidatedKeys()).not.toContainEqual(["account", "currentUser"])
+
+  queryClient.setQueryData(LIST, [])
+  await act(async () => sockets[0].receive(TRASH_CHANGED))
+  expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
+})
+
+test("a library change during the first download is loaded after it", async () => {
+  const { queryClient } = renderListUpdates()
+  act(() => sockets[0].open())
+  const answers: ((library: { version: number }) => void)[] = []
+  const stop = new QueryObserver(queryClient, {
+    queryKey: ["library"],
+    queryFn: () =>
+      new Promise<{ version: number }>((resolve) => {
+        answers.push(resolve)
+      }),
+  }).subscribe(() => {})
+
+  act(() => sockets[0].receive(libraryChanged(2)))
+  answers[0]({ version: 1 })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(answers).toHaveLength(2)
+  answers[1]({ version: 2 })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(queryClient.getQueryData(["library"])).toEqual({ version: 2 })
+  stop()
+})
+
+test("the echo of this tab's own library save refetches nothing", async () => {
+  vi.useRealTimers()
+  const { queryClient, invalidatedKeys } = renderListUpdates()
+  act(() => sockets[0].open())
+  queryClient.setQueryData(["library"], { items: [], version: 1 })
+  let answer = () => {}
+  const promise = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  const saving = queryClient
+    .getMutationCache()
+    .build(queryClient, {
+      mutationKey: ["library"],
+      mutationFn: () => promise,
+      onSuccess: () => {
+        queryClient.setQueryData(["library"], { items: [], version: 2 })
+      },
+    })
+    .execute(undefined)
+
+  // The frame beats the save's answer, a large download.
+  act(() => sockets[0].receive(libraryChanged(2)))
+  await act(async () => {
+    answer()
+    await saving
+  })
+  expect(invalidatedKeys()).toEqual([])
+
+  act(() => sockets[0].receive(libraryChanged(3)))
   expect(invalidatedKeys()).toEqual([["library"]])
-})
-
-test("an edits change refetches only the proposed edits", () => {
-  const { invalidate, invalidatedKeys } = renderListUpdates()
-  act(() => sockets[0].open())
-  invalidate.mockClear()
-
-  act(() => sockets[0].receive(EDITS_CHANGED))
-  expect(invalidatedKeys()).toEqual([["drawing-edits"]])
-})
-
-test("a comments change refetches only comments", () => {
-  const { invalidate, invalidatedKeys } = renderListUpdates()
-  act(() => sockets[0].open())
-  invalidate.mockClear()
-
-  act(() => sockets[0].receive(COMMENTS_CHANGED))
-  expect(invalidatedKeys()).toEqual([["comments"]])
 })
 
 test("a change during this tab's own mutation waits for it to settle", async () => {
@@ -142,19 +280,89 @@ test("a change during this tab's own mutation waits for it to settle", async () 
     await settled
   })
   await waitFor(() => expect(invalidatedKeys()).not.toEqual([]))
-  expect(invalidatedKeys()).toEqual(LIST_KEYS)
+  expect(invalidatedKeys()).toEqual([LIST, ["folders"], DETAIL])
 })
 
-test("each open catches up on changes the tab missed", () => {
-  const { invalidate } = renderListUpdates()
+test("the first open refetches nothing; a reconnect catches up on it all", async () => {
+  const { invalidatedKeys } = renderListUpdates()
   act(() => sockets[0].open())
-  expect(invalidate).toHaveBeenCalledTimes(7)
+  expect(invalidatedKeys()).toEqual([])
   act(() => sockets[0].close(1006))
 
   waitOutBackoff()
   expect(sockets).toHaveLength(2)
-  act(() => sockets[1].open())
-  expect(invalidate).toHaveBeenCalledTimes(14)
+  await act(async () => sockets[1].open())
+  for (const key of [
+    LIST,
+    ["folders"],
+    ["trash"],
+    ["account", "currentUser"],
+    ["drawings", "live"],
+    ["library"],
+    ["drawing-edits"],
+    ["comments"],
+  ])
+    expect(invalidatedKeys()).toContainEqual(key)
+})
+
+test("a shell opened again in the same page catches up on it all", async () => {
+  const { queryClient, unmount, invalidatedKeys } = renderListUpdates()
+  act(() => sockets[0].open())
+  unmount()
+
+  renderHook(() => useListUpdates(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  })
+  await act(async () => sockets[1].open())
+  expect(invalidatedKeys()).toContainEqual(["library"])
+  expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
+})
+
+test("a reconnect restarts a first download, which may predate the outage", async () => {
+  const { queryClient } = renderListUpdates()
+  act(() => sockets[0].open())
+  const queryFn = vi.fn(() => new Promise<Library>(() => {}))
+  const stop = new QueryObserver<Library>(queryClient, {
+    queryKey: ["library"],
+    queryFn,
+  }).subscribe(() => {})
+  act(() => sockets[0].close(1006))
+  waitOutBackoff()
+  await act(async () => sockets[1].open())
+  await vi.advanceTimersByTimeAsync(0)
+  expect(queryFn).toHaveBeenCalledTimes(2)
+  stop()
+})
+
+test("pushed data polls slowly while the socket is up, and fast while it is down", async () => {
+  vi.spyOn(FakeSocket.prototype, "send").mockImplementation(function (
+    this: FakeSocket,
+  ) {
+    this.receive(PONG)
+  })
+  const { queryClient } = renderListUpdates()
+  act(() => sockets[0].open())
+  const queryFn = vi.fn(async () => 1)
+  const stop = new QueryObserver(queryClient, {
+    queryKey: ["pushed"],
+    queryFn,
+    ...pushed,
+  }).subscribe(() => {})
+  await vi.advanceTimersByTimeAsync(PUSHED_POLL_INTERVAL_MS - 1)
+  expect(queryFn).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(queryFn).toHaveBeenCalledTimes(2)
+
+  act(() => sockets[0].close(1006))
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+  expect(queryFn).toHaveBeenCalledTimes(3)
+
+  act(() => sockets.at(-1)?.open())
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 2)
+  expect(queryFn).toHaveBeenCalledTimes(3)
+  stop()
 })
 
 test("a signed-out close stops dialing", () => {

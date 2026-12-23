@@ -4,7 +4,7 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { listUpdates } from "@/features/list-updates/hub"
-import { EDITS_CHANGED } from "@/features/list-updates/protocol"
+import { editsChanged } from "@/features/list-updates/protocol"
 import { authMiddleware } from "@/middleware/auth"
 import { drawingEdits } from "./store"
 
@@ -37,12 +37,11 @@ export const decideDrawingEdit = createServerFn({ method: "POST" })
     }),
   )
   .handler(({ data, context }) => {
-    const decided = drawingEdits.decide(
-      data.id,
-      context.session.user.id,
-      data.decision,
-    )
+    const userId = context.session.user.id
+    const decided = drawingEdits.decide(data.id, userId, data.decision)
+    const edit = drawingEdits.get(data.id, userId)
     // The member's other tabs drop the card.
-    if (decided) listUpdates.notify(EDITS_CHANGED)
+    if (decided && edit)
+      listUpdates.notify(editsChanged(edit.drawingId), { to: [userId] })
     return decided
   })

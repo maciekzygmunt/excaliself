@@ -9,3 +9,6 @@ export const MAX_LIBRARY_BYTES = 10 * 1024 * 1024
 
 /** Saves per member, each one a refetch in every open editor. */
 export const LIBRARY_CHANGES_PER_MINUTE = 60
+
+/** On a library response: its version, matched by the lists socket's frame. */
+export const LIBRARY_VERSION_HEADER = "x-library-version"

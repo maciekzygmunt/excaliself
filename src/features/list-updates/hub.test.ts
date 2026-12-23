@@ -1,27 +1,133 @@
-import { expect, test, vi } from "vitest"
-import { createListUpdateHub } from "./hub"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { createListUpdateHub, MAX_WAIT_MS, QUIET_MS, REPLAY_MS } from "./hub"
+import { LISTS_CHANGED, libraryChanged, TRASH_CHANGED } from "./protocol"
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
+
+const settle = () => vi.advanceTimersByTime(QUIET_MS)
+
+function setup() {
+  const hub = createListUpdateHub()
+  const join = (userId: string, tabId: string | null = null) => {
+    const notify = vi.fn()
+    const close = vi.fn()
+    const leave = hub.add({
+      userId,
+      sessionId: `${userId}-session`,
+      tabId,
+      notify,
+      close,
+    })
+    return { notify, close, leave }
+  }
+  return { hub, join }
+}
 
 test("a change reaches every open tab, and a closed one hears nothing", () => {
-  const hub = createListUpdateHub()
-  const ada = vi.fn()
-  const bob = vi.fn()
-  const removeAda = hub.add({ notify: ada, close: vi.fn() })
-  hub.add({ notify: bob, close: vi.fn() })
+  const { hub, join } = setup()
+  const ada = join("ada")
+  const bob = join("bob")
 
-  hub.notify()
-  removeAda()
-  hub.notify()
+  hub.notify(LISTS_CHANGED)
+  settle()
+  ada.leave()
+  hub.notify(LISTS_CHANGED)
+  settle()
 
-  expect(ada).toHaveBeenCalledOnce()
-  expect(bob).toHaveBeenCalledTimes(2)
+  expect(ada.notify).toHaveBeenCalledOnce()
+  expect(bob.notify).toHaveBeenCalledTimes(2)
+})
+
+test("a member's own change reaches all their tabs and no teammate's", () => {
+  const { hub, join } = setup()
+  const tabs = [join("ada"), join("ada")]
+  const bob = join("bob")
+
+  hub.notify(LISTS_CHANGED, { to: ["ada"] })
+  settle()
+
+  for (const tab of tabs) expect(tab.notify).toHaveBeenCalledOnce()
+  expect(bob.notify).not.toHaveBeenCalled()
+})
+
+test("the tab that made a change is skipped, but still hears a teammate's", () => {
+  const { hub, join } = setup()
+  const mine = join("ada", "tab-1")
+  const other = join("ada", "tab-2")
+
+  hub.notify(LISTS_CHANGED, { exceptTab: "tab-1" })
+  settle()
+  expect(mine.notify).not.toHaveBeenCalled()
+  expect(other.notify).toHaveBeenCalledOnce()
+
+  hub.notify(LISTS_CHANGED, { exceptTab: "tab-1" })
+  hub.notify(LISTS_CHANGED, { exceptTab: "tab-9" })
+  settle()
+  expect(mine.notify).toHaveBeenCalledOnce()
+  expect(other.notify).toHaveBeenCalledTimes(2)
+})
+
+test("a burst is one frame of each kind, with the newest library version", () => {
+  const { hub, join } = setup()
+  const ada = join("ada")
+
+  for (let i = 1; i <= 20; i++) {
+    hub.notify(LISTS_CHANGED)
+    hub.notify(LISTS_CHANGED, { to: ["ada"] })
+    hub.notify(libraryChanged(i))
+  }
+  hub.notify(TRASH_CHANGED)
+  settle()
+
+  expect(ada.notify.mock.calls.flat().sort()).toEqual([
+    LISTS_CHANGED,
+    libraryChanged(20),
+    TRASH_CHANGED,
+  ])
+})
+
+test("a burst that never pauses still gets through", () => {
+  const { hub, join } = setup()
+  const ada = join("ada")
+  for (let waited = 0; waited < MAX_WAIT_MS; waited += QUIET_MS / 2) {
+    hub.notify(LISTS_CHANGED)
+    vi.advanceTimersByTime(QUIET_MS / 2)
+  }
+  expect(ada.notify).toHaveBeenCalledOnce()
+})
+
+test("a new tab hears what changed just before it joined, if it is for them", () => {
+  const { hub, join } = setup()
+  hub.notify(LISTS_CHANGED, { to: ["ada"] })
+  hub.notify(TRASH_CHANGED)
+  settle()
+
+  expect(join("ada").notify.mock.calls).toEqual([
+    [LISTS_CHANGED],
+    [TRASH_CHANGED],
+  ])
+  expect(join("bob").notify.mock.calls).toEqual([[TRASH_CHANGED]])
+
+  vi.advanceTimersByTime(REPLAY_MS + 1)
+  expect(join("ada").notify).not.toHaveBeenCalled()
 })
 
 test("a tab that joins after closeAll is hung up at once", () => {
-  const hub = createListUpdateHub()
+  const { hub, join } = setup()
   hub.closeAll()
-  const close = vi.fn()
+  expect(join("ada").close).toHaveBeenCalledOnce()
+})
 
-  hub.add({ notify: vi.fn(), close })
-
-  expect(close).toHaveBeenCalledOnce()
+test("a tab whose session ended is hung up and hears nothing more", () => {
+  const { hub, join } = setup()
+  const ada = join("ada")
+  const bob = join("bob")
+  hub.notify(LISTS_CHANGED)
+  hub.hangUp(({ sessionId }) => sessionId === "ada-session")
+  settle()
+  expect(ada.close).toHaveBeenCalledOnce()
+  expect(ada.notify).not.toHaveBeenCalled()
+  expect(bob.close).not.toHaveBeenCalled()
+  expect(bob.notify).toHaveBeenCalledOnce()
 })

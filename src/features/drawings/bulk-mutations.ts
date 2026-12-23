@@ -12,7 +12,7 @@ import {
   trashDrawings,
 } from "./bulk-server"
 import { insertByRecency } from "./mutations"
-import { type Drawing, drawingsQueryOptions } from "./queries"
+import { type Drawing, drawingsQueryOptions, refetchDrawings } from "./queries"
 
 // Patches the listed drawings, leaves the rest.
 const patchIds = (list: Drawing[], ids: string[], patch: Partial<Drawing>) => {
@@ -66,7 +66,7 @@ export function useBulkTrash() {
     mutationFn: restoreDrawings,
     onError: () => toast.error(m.drawings_restore_many_failed()),
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey })
+      void refetchDrawings(queryClient)
       invalidateTrash()
     },
   })

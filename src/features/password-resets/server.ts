@@ -10,6 +10,7 @@ import { accounts, passwordResets, sessions, users } from "@/db/schema"
 import { ssoOnly } from "@/features/auth/sso"
 import { rooms } from "@/features/collab/room-registry"
 import { evictSessions } from "@/features/collab/room-session"
+import { listUpdates } from "@/features/list-updates/hub"
 import { auth } from "@/lib/auth"
 import { clientIpKey, socketIpOf } from "@/lib/client-ip"
 import { processSingleton } from "@/lib/process-singleton"
@@ -206,7 +207,9 @@ export const resetPasswordWithToken = createServerFn({ method: "POST" })
       return { email: user.email, ended }
     })
     // Open sockets checked the session only when they joined.
-    await evictSessions(rooms, new Set(ended.map((session) => session.id)))
+    const endedIds = new Set(ended.map((session) => session.id))
+    listUpdates.hangUp(({ sessionId }) => endedIds.has(sessionId))
+    await evictSessions(rooms, endedIds)
 
     // The fresh sign-in mints the only surviving session, and
     // tanstackStartCookies copies its cookie onto this server function's

@@ -7,7 +7,6 @@ import { demoAdmin } from "@/db/demo-content"
 import { createPreviewDb } from "@/db/preview"
 import { drawings, libraryItems, users } from "@/db/schema"
 import { listUpdates } from "@/features/list-updates/hub"
-import { LIBRARY_CHANGED } from "@/features/list-updates/protocol"
 import { listLibraryItems, planLibraryPlacements } from "./library"
 import { createMcpServer, type Member } from "./tools"
 
@@ -238,7 +237,7 @@ test("import_library adds items members can list and place, and a retry adds not
     },
     expect.objectContaining({ status: "added", id: "h2", sampleText: "H2" }),
   ])
-  expect(notify).toHaveBeenCalledWith(LIBRARY_CHANGED)
+  expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^library:\d+$/))
 
   // Listed newest first, in the file's order, like an editor import.
   const { items } = await ok("list_library_items", {})

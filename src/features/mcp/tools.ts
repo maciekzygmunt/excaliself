@@ -13,7 +13,7 @@ import { McpServer } from "@modelcontextprotocol/server"
 import { and, eq, isNull } from "drizzle-orm"
 import { z } from "zod"
 import type { Db } from "@/db"
-import { drawings, PRIVATE_SPACE, TEAM_SPACE } from "@/db/schema"
+import { drawings, folders, PRIVATE_SPACE, TEAM_SPACE } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { storedImages } from "@/features/collab/room-file-store"
 import { MAX_DRAWING_IMAGE_BYTES } from "@/features/collab/room-files"
@@ -50,8 +50,14 @@ import {
 } from "@/features/library/limits"
 import { listUpdates } from "@/features/list-updates/hub"
 import {
-  COMMENTS_CHANGED,
-  EDITS_CHANGED,
+  notifyComments,
+  notifyItems,
+  notifySpaces,
+} from "@/features/list-updates/notify"
+import {
+  editsChanged,
+  LISTS_CHANGED,
+  TRASH_CHANGED,
 } from "@/features/list-updates/protocol"
 import {
   isSharedSpace,
@@ -792,7 +798,7 @@ Colors: Excalidraw's palette reads best, e.g. backgrounds "#a5d8ff" (blue), "#b2
         space,
         elements,
       })
-      listUpdates.notify()
+      notifySpaces(member.id, [created.space], LISTS_CHANGED)
       // The write has committed. A failed display-path lookup must never
       // invite the client to retry the creation.
       let folder: string | undefined
@@ -897,7 +903,7 @@ Up to ${MAX_ROOM_ELEMENTS.toLocaleString("en")} elements and ${MAX_ROOM_SCENE_BY
         lastModified: Date.now(),
         content,
       })
-      listUpdates.notify()
+      notifySpaces(member.id, [created.space], LISTS_CHANGED)
       const folder = input.folderId
         ? folderPaths(await listFolders(db, member)).get(input.folderId)
         : undefined
@@ -1177,7 +1183,7 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
         files: pictures.files,
         changes: [...pictures.changes, ...plan.changes, ...library.changes],
       })
-      listUpdates.notify(EDITS_CHANGED)
+      listUpdates.notify(editsChanged(input.id), { to: [member.id] })
       const decided = await drawingEdits.wait(edit.id, member.id, EDIT_WAIT_MS)
       return editResult(decided ?? edit)
     },
@@ -1245,7 +1251,7 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
         parentId: parentId ?? null,
         space: parentId ? PRIVATE_SPACE : await toSpace(space),
       })
-      listUpdates.notify()
+      notifySpaces(member.id, [folder.space], LISTS_CHANGED)
       const paths = folderPaths(await listFolders(db, member))
       return json({
         id: folder.id,
@@ -1411,7 +1417,9 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
         )
       throw error
     }
-    listUpdates.notify()
+    notifySpaces(member.id, [to.id], LISTS_CHANGED)
+    // A folder takes the trashed items inside it along.
+    if (item.type === "folder") notifySpaces(member.id, [to.id], TRASH_CHANGED)
     const folder = folderId
       ? folderPaths(await listFolders(db, member)).get(folderId)
       : undefined
@@ -1496,7 +1504,7 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
         }
         throw error
       }
-      listUpdates.notify()
+      await notifyItems(db, drawings, member.id, [id], LISTS_CHANGED)
       const folder = folderId
         ? folderPaths(await listFolders(db, member)).get(folderId)
         : undefined
@@ -1578,7 +1586,14 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
     async ({ id }) => {
       await trashDrawingUnit(db, member, id)
       await endTrashedRooms([id], trasher)
-      listUpdates.notify()
+      await notifyItems(
+        db,
+        drawings,
+        member.id,
+        [id],
+        LISTS_CHANGED,
+        TRASH_CHANGED,
+      )
       return json(trashed(id))
     },
   )
@@ -1600,7 +1615,14 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
     async ({ id }) => {
       const swept = await trashFolderUnit(db, member, id)
       await endTrashedRooms(swept, trasher)
-      listUpdates.notify()
+      await notifyItems(
+        db,
+        folders,
+        member.id,
+        [id],
+        LISTS_CHANGED,
+        TRASH_CHANGED,
+      )
       return json({ ...trashed(id), drawings: swept.length })
     },
   )
@@ -1622,7 +1644,14 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
     },
     async ({ id }) => {
       const { originalFolderGone } = await restoreDrawingUnit(db, member, id)
-      listUpdates.notify()
+      await notifyItems(
+        db,
+        drawings,
+        member.id,
+        [id],
+        LISTS_CHANGED,
+        TRASH_CHANGED,
+      )
       return json({ id, originalFolderGone, url: drawingUrl(id) })
     },
   )
@@ -1644,7 +1673,14 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
     },
     async ({ id }) => {
       const { originalParentGone } = await restoreFolderUnit(db, member, id)
-      listUpdates.notify()
+      await notifyItems(
+        db,
+        folders,
+        member.id,
+        [id],
+        LISTS_CHANGED,
+        TRASH_CHANGED,
+      )
       return json({ id, originalParentGone })
     },
   )
@@ -1728,7 +1764,7 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
         body,
         via: member.client,
       })
-      listUpdates.notify(COMMENTS_CHANGED)
+      await notifyComments(db, id)
       return json({ threadId, url: drawingUrl(id) })
     },
   )
@@ -1746,8 +1782,12 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async ({ threadId, body }) => {
-      await addReply(db, member, { threadId, body, via: member.client })
-      listUpdates.notify(COMMENTS_CHANGED)
+      const drawingId = await addReply(db, member, {
+        threadId,
+        body,
+        via: member.client,
+      })
+      await notifyComments(db, drawingId)
       return json({ threadId })
     },
   )
@@ -1772,8 +1812,8 @@ Read the drawing with read_drawing first, and refer to its elements by the [id â
       },
     },
     async ({ threadId, resolved }) => {
-      await setResolved(db, member, threadId, resolved)
-      listUpdates.notify(COMMENTS_CHANGED)
+      const drawingId = await setResolved(db, member, threadId, resolved)
+      await notifyComments(db, drawingId)
       return json({ threadId, status: resolved ? "resolved" : "open" })
     },
   )

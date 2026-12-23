@@ -103,6 +103,7 @@ function renderOpener(
     name: "Ada",
     role: "user",
     image: null,
+    createdAt: new Date(0),
     hasPassword: true,
     sharedSpaces:
       options.sharedSpaces ?? ((options.teamEnabled ?? true) ? [team] : []),

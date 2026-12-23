@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query"
+import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Outlet } from "@tanstack/react-router"
-import { createServerFn } from "@tanstack/react-start"
 import type React from "react"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { currentUserQueryOptions } from "@/features/account/queries"
@@ -20,51 +19,40 @@ import { MoveToSpaceProvider } from "./-components/MoveToSpaceDialog"
 import { SidebarReopenButton } from "./-components/SidebarReopenButton"
 import { DrawSidebar } from "./-components/sidebar"
 
-// Only the user fields the shell reads. The session row holds the token.
-const getSession = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }) => {
-    const { id, email, createdAt } = context.session.user
-    return { user: { id, email, createdAt } }
-  })
-
 export const Route = createFileRoute("/_app")({
   server: {
     middleware: [setupMiddleware, authMiddleware],
   },
+  // Only fills the query cache, which keeps itself fresh: no rerun per click.
+  // A signed-out tab's next server call redirects to /login.
+  staleTime: Number.POSITIVE_INFINITY,
   loader: async ({ context }) => {
-    const session = await getSession()
-    // isAdmin comes from the currentUser query, which a self-demote updates,
-    // so the admin-only chrome disappears right then (issue #65).
-    const [user] = await Promise.all([
+    await Promise.all([
       context.queryClient.ensureQueryData(currentUserQueryOptions()),
       context.queryClient.ensureQueryData(drawingsQueryOptions()),
       context.queryClient.ensureQueryData(foldersQueryOptions()),
     ])
-    return { session, isAdmin: user.role === "admin" }
   },
   component: AppShellLayout,
 })
 
 function AppShellLayout() {
-  const { session, isAdmin } = Route.useLoaderData()
-  // The user card subscribes to the currentUser cache so an optimistic
-  // profile save on /settings shows up in the sidebar in the same frame.
-  const { data: currentUser } = useQuery(currentUserQueryOptions())
+  // Subscribed, so an optimistic profile save or a self-demote on /settings
+  // shows up in the sidebar in the same frame.
+  const { data: user } = useSuspenseQuery(currentUserQueryOptions())
   useSettingsShortcut()
   // Applies this browser's stored theme choice (spec §4.4, device-scoped).
   useStoredTheme()
-  // Teammates' creates, moves, and trashes show up without waiting for the poll.
+  // Teammates' creates, moves, and trashes show up at once.
   useListUpdates()
-  useOfflineSupport(session.user.id)
+  useOfflineSupport(user.id)
 
   return (
     <SidebarProvider
       defaultOpen
       style={
         {
-          "--sidebar-width":
-            (currentUser?.sharedSpaces.length ?? 0) > 1 ? "264px" : "240px",
+          "--sidebar-width": user.sharedSpaces.length > 1 ? "264px" : "240px",
         } as React.CSSProperties
       }
     >
@@ -72,22 +60,13 @@ function AppShellLayout() {
         <CreateDialogProvider>
           <MoveToSpaceProvider>
             <CommandPaletteProvider>
-              <DrawSidebar
-                user={{
-                  id: session.user.id,
-                  createdAt: session.user.createdAt,
-                  email: currentUser?.email ?? session.user?.email ?? "",
-                  name: currentUser?.name ?? null,
-                  image: currentUser?.image ?? null,
-                  isAdmin,
-                }}
-              />
+              <DrawSidebar user={{ ...user, isAdmin: user.role === "admin" }} />
               {/* The Etched panel look lives in the SidebarInset primitive. */}
               <SidebarInset className="overflow-clip">
                 <SidebarReopenButton />
                 <Outlet />
               </SidebarInset>
-              <FirstVisitTour userId={session.user.id} />
+              <FirstVisitTour userId={user.id} />
             </CommandPaletteProvider>
           </MoveToSpaceProvider>
         </CreateDialogProvider>

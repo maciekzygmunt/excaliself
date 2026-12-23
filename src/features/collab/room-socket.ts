@@ -17,13 +17,16 @@ import {
   ROOM_FULL_CLOSE_CODE,
 } from "@/features/collab/protocol"
 import { rooms } from "@/features/collab/room-registry"
-import type { ParticipantIdentity } from "@/features/collab/room-session"
+import type { ParticipantIdentity, Room } from "@/features/collab/room-session"
 import {
   joinRoom,
   leaveRoom,
   receiveFromPeer,
 } from "@/features/collab/room-session"
 import type { RoomJoin } from "@/features/collab/room-token"
+import { listUpdates } from "@/features/list-updates/hub"
+import { notifySpaces } from "@/features/list-updates/notify"
+import { LIVE_CHANGED } from "@/features/list-updates/protocol"
 import { spendFailedTokenLookup } from "@/features/shares/token-rate-limit"
 import { socketIpOf } from "@/lib/client-ip"
 import { fromOwnOrigin } from "@/lib/same-origin"
@@ -54,6 +57,17 @@ function roomContextOf(peer: { context: Record<string, unknown> }) {
     identity: ParticipantIdentity
   }>
   return roomId && identity ? { roomId, identity } : null
+}
+
+/** Per seated socket. A Room ended by the server leaves the registry before its sockets close. */
+const seatedIn = new WeakMap<object, Room>()
+
+/** Tells the tabs that show this Room's live badge. */
+function announceLive({ access }: Room) {
+  if (!access) return
+  if (access.createdBy)
+    notifySpaces(access.createdBy, [access.space], LIVE_CHANGED)
+  else listUpdates.notify(LIVE_CHANGED)
 }
 
 /**
@@ -140,6 +154,11 @@ export const defineRoomSocket = (
       if (status === "full") peer.close(ROOM_FULL_CLOSE_CODE, "Room full")
       if (status === "closing")
         peer.close(SERVER_RESTART_CLOSE_CODE, SERVER_RESTART_CLOSE_REASON)
+      const room = rooms.rooms.get(context.roomId)
+      if (status === "ok" && room) {
+        seatedIn.set(peer, room)
+        announceLive(room)
+      }
     },
 
     async message(peer, message) {
@@ -161,7 +180,12 @@ export const defineRoomSocket = (
 
       // A seat with stale edit rights is gone by then, and its frames with it.
       await rechecks.get(peer)
+      const room = seatedIn.get(peer)
+      const nameNow = () => room?.seats.get(peer.id)?.participant.name
+      const nameBefore = nameNow()
       const outcome = await receiveFromPeer(rooms, context.roomId, peer, text)
+      // A guest named themselves, which their badge shows.
+      if (room && nameNow() !== nameBefore) announceLive(room)
       // Seat swept while the socket stayed open: close so the client rejoins.
       if (outcome === "evicted") peer.close(1000, "Rejoin")
     },
@@ -170,6 +194,8 @@ export const defineRoomSocket = (
     async close(peer) {
       const context = roomContextOf(peer)
       if (!context) return
+      const room = seatedIn.get(peer)
+      if (room) announceLive(room)
       await leaveRoom(rooms, context.roomId, peer)
     },
   })
