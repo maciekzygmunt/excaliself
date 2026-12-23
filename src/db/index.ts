@@ -44,6 +44,8 @@ async function connectPostgres(): Promise<Db> {
     max: 25,
     idleTimeoutMillis: 30_000,
     statement_timeout: 30_000,
+    // Idle connections must not delay shutdown.
+    allowExitOnIdle: true,
   })
   // Without a listener, an idle connection Postgres closes throws uncaught.
   // Only the message: pg attaches the whole client to the error.

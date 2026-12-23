@@ -320,6 +320,15 @@ test("cleanup drops untraded grants and unused clients, and keeps connected apps
   await callToken(connected.exchange)
   const abandoned = await authorize()
 
+  // More than one batch.
+  await db.insert(oauthClients).values(
+    Array.from({ length: 1_001 }, (_, i) => ({
+      id: `unused-${i}`,
+      name: "Unused",
+      redirectUris: [],
+    })),
+  )
+
   const inADay = new Date(Date.now() + 25 * 60 * 60_000)
   await deleteUnusedOAuthRows(db, inADay)
 
@@ -328,6 +337,7 @@ test("cleanup drops untraded grants and unused clients, and keeps connected apps
   expect(clients).toContainEqual({ id: connected.clientId })
   expect(grants).toContainEqual({ id: connected.clientId })
   expect(clients).not.toContainEqual({ id: abandoned.clientId })
+  expect(clients.filter(({ id }) => id.startsWith("unused-"))).toEqual([])
 })
 
 test("discovery is cacheable only when BASE_URL fixes the origin", () => {
