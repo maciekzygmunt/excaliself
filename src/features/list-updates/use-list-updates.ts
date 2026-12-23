@@ -16,7 +16,7 @@ import {
 } from "@/features/drawings/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import type { Library } from "@/features/library/queries"
-import { isSharedSpace } from "@/features/spaces/space-ids"
+import { isSharedSpace, TEAM_SPACE } from "@/features/spaces/space-ids"
 import { setPushDown } from "@/lib/polling"
 import { createReconnectBackoff } from "@/lib/socket/backoff"
 import { createHeartbeat } from "@/lib/socket/heartbeat"
@@ -84,40 +84,55 @@ export function useListUpdates() {
 
     const refetch = (queryKey: QueryKey) =>
       void queryClient.invalidateQueries({ queryKey })
-    const refetchSpaces = () => refetch(USER_KEY)
     const refetchLive = () => refetch(LIVE_KEY)
-    const refetchTrash = () => {
-      refetch(TRASH_KEY)
-      void refetchTrashChanges(queryClient)
+    // Badges show only in the member's spaces.
+    const refetchSpaces = () => {
+      refetch(USER_KEY)
+      refetchLive()
     }
-    const refetchLists = async () => {
-      const drawingsKey = drawingsQueryOptions().queryKey
-      const foldersKey = foldersQueryOptions().queryKey
-      await Promise.all([
-        refetchDrawings(queryClient),
-        queryClient.invalidateQueries({ queryKey: foldersKey }),
-      ])
-      // Team stays hidden until it holds something: its first item shows it.
+    // A solo admin's Team shows while it holds something, trash included: its
+    // first item may show it, and its last one leaving may hide it.
+    const refetchSpacesIfTeamChanged = () => {
       const user = queryClient.getQueryData<CurrentUser>(USER_KEY)
-      const known = new Set(user?.sharedSpaces.map((space) => space.id))
-      const items = [
-        ...(queryClient.getQueryData(drawingsKey) ?? []),
-        ...(queryClient.getQueryData(foldersKey) ?? []),
-      ]
+      if (!user) return
+      const known = new Set(user.sharedSpaces.map((space) => space.id))
+      const inUse = new Set(
+        [
+          ...(queryClient.getQueryData(drawingsQueryOptions().queryKey) ?? []),
+          ...(queryClient.getQueryData(foldersQueryOptions().queryKey) ?? []),
+        ].map(({ space }) => space),
+      )
       if (
-        user &&
-        items.some(({ space }) => isSharedSpace(space) && !known.has(space))
+        [...inUse].some((space) => isSharedSpace(space) && !known.has(space)) ||
+        (known.has(TEAM_SPACE) && !inUse.has(TEAM_SPACE))
       )
         refetchSpaces()
     }
+    const refetchTrash = () => {
+      refetch(TRASH_KEY)
+      void refetchTrashChanges(queryClient)
+      refetchSpacesIfTeamChanged()
+    }
+    const refetchLists = async () => {
+      await Promise.all([
+        refetchDrawings(queryClient),
+        queryClient.invalidateQueries({
+          queryKey: foldersQueryOptions().queryKey,
+        }),
+      ])
+      refetchSpacesIfTeamChanged()
+    }
 
     let newestLibrary = 0
-    const refetchLibrary = () => {
+    const refetchLibrary = async () => {
       const newest = newestLibrary
       newestLibrary = 0
+      const held = () => queryClient.getQueryData<Library>(LIBRARY_KEY)
       // This tab's own save was already answered with the library.
-      const held = queryClient.getQueryData<Library>(LIBRARY_KEY)
-      if (!held || held.version < newest) refetch(LIBRARY_KEY)
+      if ((held()?.version ?? 0) >= newest) return
+      await queryClient.invalidateQueries({ queryKey: LIBRARY_KEY })
+      // That joins a first download, which may predate the change.
+      if ((held()?.version ?? newest) < newest) refetch(LIBRARY_KEY)
     }
     const libraryChangedTo = (version: number) => {
       newestLibrary = Math.max(newestLibrary, version)
@@ -140,7 +155,7 @@ export function useListUpdates() {
       for (const kind of [LISTS_CHANGED, TRASH_CHANGED, SPACES_CHANGED])
         receive(kind)
       refetchLive()
-      libraryChangedTo(Number.POSITIVE_INFINITY)
+      refetch(LIBRARY_KEY)
       refetch(EDITS_KEY)
       refetch(COMMENTS_KEY)
     }

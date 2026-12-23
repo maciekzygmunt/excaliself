@@ -17,7 +17,7 @@ import {
   ROOM_FULL_CLOSE_CODE,
 } from "@/features/collab/protocol"
 import { rooms } from "@/features/collab/room-registry"
-import type { ParticipantIdentity } from "@/features/collab/room-session"
+import type { ParticipantIdentity, Room } from "@/features/collab/room-session"
 import {
   joinRoom,
   leaveRoom,
@@ -59,10 +59,13 @@ function roomContextOf(peer: { context: Record<string, unknown> }) {
   return roomId && identity ? { roomId, identity } : null
 }
 
-/** Tells the tabs that show this Room's live badge. Call it before a leave. */
-function announceLive(roomId: string) {
-  const access = rooms.rooms.get(roomId)?.access
-  if (access?.createdBy)
+/** Per seated socket. A Room ended by the server leaves the registry before its sockets close. */
+const seatedIn = new WeakMap<object, Room>()
+
+/** Tells the tabs that show this Room's live badge. */
+function announceLive({ access }: Room) {
+  if (!access) return
+  if (access.createdBy)
     notifySpaces(access.createdBy, [access.space], LIVE_CHANGED)
   else listUpdates.notify(LIVE_CHANGED)
 }
@@ -151,7 +154,11 @@ export const defineRoomSocket = (
       if (status === "full") peer.close(ROOM_FULL_CLOSE_CODE, "Room full")
       if (status === "closing")
         peer.close(SERVER_RESTART_CLOSE_CODE, SERVER_RESTART_CLOSE_REASON)
-      if (status === "ok") announceLive(context.roomId)
+      const room = rooms.rooms.get(context.roomId)
+      if (status === "ok" && room) {
+        seatedIn.set(peer, room)
+        announceLive(room)
+      }
     },
 
     async message(peer, message) {
@@ -182,7 +189,8 @@ export const defineRoomSocket = (
     async close(peer) {
       const context = roomContextOf(peer)
       if (!context) return
-      announceLive(context.roomId)
+      const room = seatedIn.get(peer)
+      if (room) announceLive(room)
       await leaveRoom(rooms, context.roomId, peer)
     },
   })

@@ -63,19 +63,35 @@ export const useDeleteComment = (drawingId: string) =>
   )
 
 /**
- * Clears the dot at once and refetches nothing. Quiet, and with no rollback:
- * the open thread would mark itself again, in a loop while the server fails.
+ * Clears the dot at once, with no refetch of its own. Quiet, and with no
+ * rollback: the open thread would mark itself again, in a loop while the
+ * server fails.
  */
 export function useMarkRead(drawingId: string) {
   const queryClient = useQueryClient()
+  const { queryKey } = commentThreadsQueryOptions(drawingId)
   return useMutation({
     mutationFn: (threadId: string) =>
       markCommentThreadRead({ data: threadId, headers }),
-    onMutate: (threadId) => {
+    onMutate: async (threadId) => {
+      // A refetch already under way would bring the dot back: run it after.
+      const refetching = queryClient.isFetching({ queryKey }) > 0
+      await queryClient.cancelQueries({ queryKey })
       queryClient.setQueryData(
-        commentThreadsQueryOptions(drawingId).queryKey,
+        queryKey,
         (threads) => threads && patchById(threads, threadId, { unread: false }),
       )
+      const patchedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt
+      return { refetching, patchedAt }
+    },
+    onSettled: (_data, _error, _threadId, before) => {
+      const state = queryClient.getQueryState(queryKey)
+      if (
+        before?.refetching ||
+        state?.fetchStatus === "fetching" ||
+        state?.dataUpdatedAt !== before?.patchedAt
+      )
+        return queryClient.invalidateQueries({ queryKey })
     },
   })
 }

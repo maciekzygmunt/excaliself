@@ -105,7 +105,13 @@ test("each frame refetches only what it names", async () => {
   for (const [frame, keys] of [
     [LISTS_CHANGED, [LIST, ["folders"], DETAIL]],
     [TRASH_CHANGED, [["trash"], DETAIL]],
-    [SPACES_CHANGED, [["account", "currentUser"]]],
+    [
+      SPACES_CHANGED,
+      [
+        ["account", "currentUser"],
+        ["drawings", "live"],
+      ],
+    ],
     [LIVE_CHANGED, [["drawings", "live"]]],
     [libraryChanged(1), [["library"]]],
     [editsChanged("d1"), [["drawing-edits", "d1"]]],
@@ -152,6 +158,43 @@ test("the first item in a hidden space refetches the member's spaces", async () 
 
   await act(async () => sockets[0].receive(LISTS_CHANGED))
   expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
+})
+
+test("the last item leaving Team refetches the member's spaces", async () => {
+  const { queryClient, invalidatedKeys } = renderListUpdates()
+  act(() => sockets[0].open())
+  queryClient.setQueryData(["account", "currentUser"], {
+    sharedSpaces: [{ id: "team" }],
+  })
+  queryClient.setQueryData(LIST, [{ ...drawing("d1"), space: "team" }])
+  await act(async () => sockets[0].receive(TRASH_CHANGED))
+  expect(invalidatedKeys()).not.toContainEqual(["account", "currentUser"])
+
+  queryClient.setQueryData(LIST, [])
+  await act(async () => sockets[0].receive(TRASH_CHANGED))
+  expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
+})
+
+test("a library change during the first download is loaded after it", async () => {
+  const { queryClient } = renderListUpdates()
+  act(() => sockets[0].open())
+  const answers: ((library: { version: number }) => void)[] = []
+  const stop = new QueryObserver(queryClient, {
+    queryKey: ["library"],
+    queryFn: () =>
+      new Promise<{ version: number }>((resolve) => {
+        answers.push(resolve)
+      }),
+  }).subscribe(() => {})
+
+  act(() => sockets[0].receive(libraryChanged(2)))
+  answers[0]({ version: 1 })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(answers).toHaveLength(2)
+  answers[1]({ version: 2 })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(queryClient.getQueryData(["library"])).toEqual({ version: 2 })
+  stop()
 })
 
 test("the echo of this tab's own library save refetches nothing", async () => {
