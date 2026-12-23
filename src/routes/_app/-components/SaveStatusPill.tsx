@@ -1,4 +1,5 @@
 import { Cloud, CloudOff, Loader2 } from "lucide-react"
+import { type SaveStatusStore, useSaveStatus } from "@/hooks/use-auto-save"
 import { m } from "@/paraglide/messages"
 
 type Props = {
@@ -6,6 +7,24 @@ type Props = {
   saved: boolean
   /** The last save failed, and the edits wait on this device. */
   onDevice?: boolean
+}
+
+/** The pill of an autosaved canvas. Only it re-renders as a save starts and ends. */
+export function AutoSaveStatusPill({
+  status,
+  onDevice,
+}: {
+  status: SaveStatusStore
+  onDevice: boolean
+}) {
+  const { saving, saved } = useSaveStatus(status)
+  return (
+    <SaveStatusPill
+      saving={saving && !onDevice}
+      saved={saved}
+      onDevice={onDevice}
+    />
+  )
 }
 
 export function SaveStatusPill({ saving, saved, onDevice }: Props) {

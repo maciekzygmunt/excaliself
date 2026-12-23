@@ -317,7 +317,7 @@ async function callDuringChange(
       wait()
       return loaded
     },
-    elements: [],
+    elementsById: new Map(),
   }
   rooms.rooms.set("work-doc", room as unknown as Room)
   try {

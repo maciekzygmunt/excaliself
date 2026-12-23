@@ -16,7 +16,12 @@ function useExcalidrawPortalTarget(findTarget: () => HTMLElement | null) {
     }
     resolve()
     const observer = new MutationObserver(resolve)
-    observer.observe(document.body, { childList: true, subtree: true })
+    // Rendered inside the canvas, so its container is there by now. Watching
+    // the page instead would run this on every change of the app around it.
+    observer.observe(
+      document.querySelector(".excalidraw-container") ?? document.body,
+      { childList: true, subtree: true },
+    )
     return () => observer.disconnect()
   }, [findTarget])
 

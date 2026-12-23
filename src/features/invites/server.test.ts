@@ -36,7 +36,12 @@ vi.mock("@/features/collab/room-registry", async () => {
   const { createRoomRegistry } = await import("@/features/collab/room-session")
   return {
     rooms: createRoomRegistry(
-      async () => ({ elements: [], access: null, readable: true }),
+      async () => ({
+        elements: [],
+        access: null,
+        readable: true,
+        saveState: { envelope: {}, fileIds: null, sweptAt: 0 },
+      }),
       async () => {},
     ),
   }

@@ -183,6 +183,14 @@ function fakeExcalidraw(initial: SceneElement[] = [], files: FakeFiles = {}) {
     // Follow mode subscribes on mount (spec §1.3). Nothing here drives it,
     // but the real API always has it, so the stand-in must too.
     onUserFollow: () => () => {},
+    /** Replayed to whoever subscribes late, as the real event bus does. */
+    loaded: true,
+    onLoaded: () => {},
+    onEvent: (_name: "editor:initialize", callback: () => void) => {
+      api.onLoaded = callback
+      if (api.loaded) callback()
+      return () => {}
+    },
   }
   return api
 }
@@ -901,4 +909,73 @@ test.each([
 
   expect(calls).toHaveLength(1)
   expect(api.scene().map((e) => e.status)).toEqual(["error"])
+})
+
+test("the room is dialed while the canvas loads, and its scene waits for it", () => {
+  const api = fakeExcalidraw([element("mine", 1)])
+  api.loaded = false
+  const { socket, status } = renderRoom(api)
+  act(() => {
+    socket.receive({
+      type: "ROOM_JOINED",
+      payload: { connectionId: "me", participants: [], canEdit: true },
+    })
+    socket.receive({
+      type: "SCENE_INIT",
+      payload: { elements: [element("theirs", 1, { index: "a1" })] },
+    })
+    socket.receive({
+      type: "SCENE_UPDATE",
+      payload: { elements: [element("theirs", 2, { index: "a1" })] },
+    })
+  })
+  expect(status()).toBe("connected")
+  expect(api.updateScene).not.toHaveBeenCalled()
+
+  act(() => api.onLoaded())
+
+  expect(api.scene().map((e) => [e.id, e.version])).toEqual([
+    ["mine", 1],
+    ["theirs", 2],
+  ])
+  // The catch-up: what the room had never seen.
+  expect(socket.scenesSent.map((sent) => sent.map((e) => e.id))).toEqual([
+    ["mine"],
+  ])
+})
+
+test("a held scene is dropped with the connection it came from", () => {
+  const api = fakeExcalidraw()
+  api.loaded = false
+  const { socket } = renderRoom(api)
+  act(() => {
+    socket.receive({
+      type: "SCENE_INIT",
+      payload: { elements: [element("stale", 1)] },
+    })
+    socket.close(1006)
+    api.onLoaded()
+  })
+  expect(api.scene()).toEqual([])
+})
+
+test("a burst of cursors redraws the canvas once per frame", () => {
+  const api = fakeExcalidraw()
+  const { socket } = renderRoom(api)
+  api.updateScene.mockClear()
+  act(() => {
+    for (let x = 0; x < 50; x++)
+      socket.receive({
+        type: "MOUSE_LOCATION",
+        payload: {
+          connectionId: `peer-${x % 5}`,
+          pointer: { x, y: 0, tool: "pointer" },
+          button: "up",
+          selectedElementIds: {},
+        },
+      })
+  })
+  expect(api.updateScene).not.toHaveBeenCalled()
+  act(() => vi.advanceTimersToNextFrame())
+  expect(api.updateScene).toHaveBeenCalledTimes(1)
 })

@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input"
 import { m } from "@/paraglide/messages"
 import { ButtonDestinations } from "./ButtonDestinations"
 import { EmbedPreview } from "./EmbedPreview"
-import { prepareHtml, survivingLinks } from "./html"
+import { linksBetween, prepareHtml, survivingLinks } from "./html"
 import {
   type Content,
   HTML_LIMIT,
@@ -70,13 +70,6 @@ export function EmbedDialog({
     html,
     links: original ? readLinks(original) : [],
   }))
-  const links = useMemo(
-    () =>
-      preview.length <= HTML_LIMIT
-        ? survivingLinks(assigned.html, preview, assigned.links)
-        : [],
-    [assigned, preview],
-  )
   const [picking, setPicking] = useState<{ key: string; label: string }>()
   const targets = useMemo(
     () => (inline ? destinations(api, original?.id) : []),
@@ -87,6 +80,16 @@ export function EmbedDialog({
       inline && preview.length <= HTML_LIMIT ? prepareHtml(preview) : null,
     [inline, preview],
   )
+  const assignedKeys = useMemo(
+    () =>
+      assigned.links.length > 0 ? prepareHtml(assigned.html).stableKeys : null,
+    [assigned],
+  )
+  const links = useMemo(() => {
+    if (!prepared) return []
+    if (!assignedKeys || assigned.html === preview) return assigned.links
+    return linksBetween(assignedKeys, prepared.stableKeys, assigned.links)
+  }, [assigned, assignedKeys, prepared, preview])
   function assign(button: string, to: string) {
     const next = links.filter((l) => l.button !== button)
     if (to) next.push({ button, to })

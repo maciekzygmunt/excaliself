@@ -2,14 +2,15 @@ import { expect, test, vi } from "vitest"
 import { INBOUND_FRAME_BURST } from "@/features/collab/inbound-budget"
 import { listUpdates } from "@/features/list-updates/hub"
 import { FAILED_TOKEN_LOOKUPS_PER_MINUTE } from "@/features/shares/token-rate-limit"
+import { LINK_DEAD_CLOSE_CODE, LINK_DEAD_CLOSE_REASON } from "./protocol"
 import type { RoomJoin } from "./room-token"
 
 // Hand back the hooks themselves, so a test can call `upgrade` directly.
 vi.mock("nitro", () => ({ defineWebSocketHandler: (hooks: unknown) => hooks }))
-const { registry } = vi.hoisted(() => ({
-  registry: { rooms: new Map<string, unknown>() },
+const { rooms } = vi.hoisted(() => ({
+  rooms: { accessEpoch: 1, rooms: new Map<string, unknown>() },
 }))
-vi.mock("./room-registry", () => ({ rooms: registry }))
+vi.mock("./room-registry", () => ({ rooms }))
 vi.mock("@/env", () => ({ env: {} }))
 const { receiveFromPeer, joinRoom, leaveRoom } = vi.hoisted(() => ({
   receiveFromPeer: vi.fn(async () => "ok"),
@@ -111,41 +112,70 @@ test("frames past a socket's budget are dropped unread", async () => {
   vi.useRealTimers()
 })
 
+const recheckedPeer = (ip: string) => ({
+  request: from(ip),
+  // No epoch matches 0, so `open` reads the access again.
+  context: { roomId: "drawing-1", identity: admitted.identity, accessEpoch: 0 },
+  close: vi.fn(),
+})
+type Open = { open(peer: unknown): Promise<void> }
+
 // The upgrade read "edit" (or the member's spaces), then the owner switched
-// the link to view, or an admin took the member out of a space, before the
-// seat existed, so that change's rejoin missed this socket.
+// the link to view, or an admin took the member out of a space.
 test.each([
   ["permission", { canEdit: false }],
   ["spaces", { spaces: new Map() }],
 ])(
-  "a socket whose %s changed during the handshake rejoins",
+  "a socket whose %s changed during the handshake is seated under the new one",
   async (_, change) => {
-    // The upgrade's identity is in the peer context; this is the recheck.
-    const resolve = vi.fn(async () => ({
-      ...admitted,
-      identity: { ...admitted.identity, ...change },
-    }))
-    const entry = defineRoomSocket(resolve, {
+    joinRoom.mockClear()
+    const identity = { ...admitted.identity, ...change }
+    const entry = defineRoomSocket(async () => ({ ...admitted, identity }), {
       limitFailures: true,
-    }) as unknown as {
-      open(peer: unknown): Promise<void>
-    }
-    const peer = {
-      request: from("203.0.113.40"),
-      context: { roomId: "drawing-1", identity: admitted.identity },
-      close: vi.fn(),
-    }
+    }) as unknown as Open
+    const peer = recheckedPeer("203.0.113.40")
 
     await entry.open(peer)
 
-    expect(leaveRoom).toHaveBeenCalledWith(registry, "drawing-1", peer)
-    expect(peer.close).toHaveBeenCalledWith(1000, "Rejoin")
+    expect(joinRoom.mock.calls).toEqual([
+      [rooms, "drawing-1", peer, identity, undefined],
+    ])
   },
 )
 
-test("a frame sent before the recheck waits, so a stale seat edits nothing", async () => {
-  receiveFromPeer.mockClear()
-  leaveRoom.mockClear()
+test("a socket that lost access during the handshake is never seated", async () => {
+  joinRoom.mockClear()
+  const peer = recheckedPeer("203.0.113.44")
+
+  await (socket(refused, false) as unknown as Open).open(peer)
+
+  expect(joinRoom).not.toHaveBeenCalled()
+  expect(peer.close).toHaveBeenCalledWith(
+    LINK_DEAD_CLOSE_CODE,
+    LINK_DEAD_CLOSE_REASON,
+  )
+})
+
+test("access that changes again during the recheck is read once more", async () => {
+  joinRoom.mockClear()
+  const resolve = vi
+    .fn(async (): Promise<RoomJoin> => refused)
+    .mockImplementationOnce(async () => {
+      rooms.accessEpoch++
+      return admitted
+    })
+  const entry = defineRoomSocket(resolve, {
+    limitFailures: false,
+  }) as unknown as Open
+
+  await entry.open(recheckedPeer("203.0.113.45"))
+
+  expect(resolve).toHaveBeenCalledTimes(2)
+  expect(joinRoom).not.toHaveBeenCalled()
+})
+
+test("frames and a close during the recheck wait for the seat", async () => {
+  for (const mock of [receiveFromPeer, joinRoom, leaveRoom]) mock.mockClear()
   let finish = (_: RoomJoin) => {}
   const entry = defineRoomSocket(
     () =>
@@ -153,34 +183,69 @@ test("a frame sent before the recheck waits, so a stale seat edits nothing", asy
         finish = resolve
       }),
     { limitFailures: false },
-  ) as unknown as Message & { open(peer: unknown): Promise<void> }
-  const peer = {
-    request: from("203.0.113.41"),
-    context: { roomId: "drawing-1", identity: admitted.identity },
-    close: vi.fn(),
-  }
+  ) as unknown as Message & Open & { close(peer: unknown): Promise<void> }
+  const peer = recheckedPeer("203.0.113.41")
   const frame = '{"type":"SCENE_UPDATE","payload":{"elements":[]}}'
 
-  const opened = entry.open(peer)
-  const received = entry.message(peer, { rawData: frame, text: () => frame })
+  const hooks = [
+    entry.open(peer),
+    entry.message(peer, { rawData: frame, text: () => frame }),
+    entry.close(peer),
+  ]
   await new Promise((resolve) => setTimeout(resolve))
   expect(receiveFromPeer).not.toHaveBeenCalled()
+  expect(leaveRoom).not.toHaveBeenCalled()
 
-  finish({
-    ...admitted,
-    identity: { ...admitted.identity, canEdit: false },
-  })
-  await Promise.all([opened, received])
+  finish(admitted)
+  await Promise.all(hooks)
 
-  // The seat went first, so the frame finds none.
-  expect(leaveRoom.mock.invocationCallOrder[0]).toBeLessThan(
-    receiveFromPeer.mock.invocationCallOrder[0],
+  const [joined, received, left] = [joinRoom, receiveFromPeer, leaveRoom].map(
+    (mock) => mock.mock.invocationCallOrder[0],
   )
+  expect(joined).toBeLessThan(received)
+  // Otherwise the seat would outlive its socket.
+  expect(joined).toBeLessThan(left)
+})
+
+test("access is read once when nobody's changed during the handshake", async () => {
+  const resolve = vi.fn(async () => admitted)
+  const entry = defineRoomSocket(resolve, {
+    limitFailures: false,
+  }) as unknown as Upgrade & { open(peer: unknown): Promise<void> }
+  const request = from("203.0.113.42")
+  const { context } = (await entry.upgrade(request)) as { context: unknown }
+  const peer = { request, context, close: vi.fn() }
+
+  await entry.open(peer)
+  expect(resolve).toHaveBeenCalledTimes(1)
+
+  // The same socket, had a link been stopped before it was seated.
+  rooms.accessEpoch++
+  await entry.open(peer)
+  expect(resolve).toHaveBeenCalledTimes(2)
+})
+
+test("a change while the upgrade reads access is noticed", async () => {
+  const resolve = vi
+    .fn(async () => admitted)
+    .mockImplementationOnce(async () => {
+      rooms.accessEpoch++
+      return admitted
+    })
+  const entry = defineRoomSocket(resolve, {
+    limitFailures: false,
+  }) as unknown as Upgrade & { open(peer: unknown): Promise<void> }
+  const request = from("203.0.113.43")
+  const { context } = (await entry.upgrade(request)) as { context: unknown }
+
+  await entry.open({ request, context, close: vi.fn() })
+
+  expect(resolve).toHaveBeenCalledTimes(2)
 })
 
 test("a Private room's badge is only its creator's news, even once it ended", async () => {
   const notify = vi.spyOn(listUpdates, "notify").mockImplementation(() => {})
-  registry.rooms.set("drawing-1", {
+  rooms.rooms.set("drawing-1", {
     access: { space: "private", createdBy: "ada" },
   })
   const entry = defineRoomSocket(async () => admitted, {
@@ -193,7 +258,7 @@ test("a Private room's badge is only its creator's news, even once it ended", as
   }
 
   await entry.open(peer)
-  registry.rooms.clear()
+  rooms.rooms.clear()
   await entry.close(peer)
 
   expect(notify.mock.calls).toEqual([
@@ -205,7 +270,7 @@ test("a Private room's badge is only its creator's news, even once it ended", as
 test("a guest's new name refreshes the badges that show it", async () => {
   const notify = vi.spyOn(listUpdates, "notify").mockImplementation(() => {})
   const seat = { participant: { name: "Guest" } }
-  registry.rooms.set("drawing-1", {
+  rooms.rooms.set("drawing-1", {
     access: { space: "team", createdBy: "ada" },
     seats: new Map([["c1", seat]]),
   })

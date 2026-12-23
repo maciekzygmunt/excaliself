@@ -5,8 +5,8 @@ import { drawingFiles } from "@/db/schema"
 import type { SceneElement } from "./protocol"
 import {
   FILE_GRACE_MS,
-  mergeSceneElements,
   parseStoredScene,
+  type SaveState,
   saveRoomScene,
 } from "./scene-store"
 
@@ -53,7 +53,10 @@ test("only entries with no usable id are skipped — the rest of the drawing sur
 
 test("a blank or elementless drawing opens as an empty scene, and stays writable", () => {
   for (const data of [undefined, "", "{}", stored({ elements: "nope" })]) {
-    expect(parseStoredScene(data)).toEqual({ elements: [], readable: true })
+    expect(parseStoredScene(data)).toMatchObject({
+      elements: [],
+      readable: true,
+    })
   }
 })
 
@@ -61,7 +64,10 @@ test("a blank or elementless drawing opens as an empty scene, and stays writable
 // that emptiness back is how an unreadable file becomes an empty one (spec §2.3).
 test("a drawing whose JSON cannot be read opens empty and is marked unreadable", () => {
   for (const data of ["not json at all", stored(null), stored([1, 2])]) {
-    expect(parseStoredScene(data)).toEqual({ elements: [], readable: false })
+    expect(parseStoredScene(data)).toMatchObject({
+      elements: [],
+      readable: false,
+    })
   }
 })
 
@@ -73,48 +79,25 @@ const element = (id: string, version: number) => ({
   versionNonce: 1,
 })
 
-test("a flush replaces the elements and leaves the rest of the stored scene alone", () => {
-  const data = stored({
-    type: "excalidraw",
-    version: 2,
-    source: "https://excalidraw.com",
-    appState: { viewBackgroundColor: "#fff", gridSize: 20 },
-    elements: [element("old", 1)],
-  })
-
-  const merged = JSON.parse(mergeSceneElements(data, [element("new", 9)]))
-
-  // appState is whatever the last solo save wrote — mid-session scene tweaks
-  // neither sync nor persist (spec §2.3).
-  expect(merged.appState).toEqual({ viewBackgroundColor: "#fff", gridSize: 20 })
-  expect(merged.type).toBe("excalidraw")
-  expect(merged.source).toBe("https://excalidraw.com")
-  expect(merged.elements).toEqual([element("new", 9)])
-})
-
-test("a blank or corrupt stored scene is replaced rather than preserved", () => {
-  const elements = [element("rect", 2)]
-  for (const data of [null, "", "not json at all", stored([1, 2, 3])]) {
-    expect(JSON.parse(mergeSceneElements(data, elements))).toEqual({ elements })
-  }
+test("a stored scene's other fields are kept for the saves", () => {
+  const { envelope } = parseStoredScene(
+    stored({
+      type: "excalidraw",
+      appState: { gridSize: 20 },
+      elements: [element("old", 1)],
+    }),
+  )
+  expect(envelope).toEqual({ type: "excalidraw", appState: { gridSize: 20 } })
 })
 
 type SaveCall =
-  | { kind: "select"; where: SQL }
   | { kind: "update"; set: Record<string, unknown>; where: SQL }
   | { kind: "delete"; table: unknown; where: SQL }
 
-function fakeDb(row: { data: string | null } | undefined) {
+function fakeDb() {
   const calls: SaveCall[] = []
+  let transactions = 0
   const tx = {
-    select: () => ({
-      from: () => ({
-        where: (where: SQL) => {
-          calls.push({ kind: "select", where })
-          return Promise.resolve(row ? [row] : [])
-        },
-      }),
-    }),
     update: () => ({
       set: (set: Record<string, unknown>) => ({
         where: (where: SQL) => {
@@ -131,51 +114,43 @@ function fakeDb(row: { data: string | null } | undefined) {
     }),
   }
   const db = {
-    transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(tx),
+    ...tx,
+    transaction: (fn: (tx: unknown) => Promise<unknown>) => {
+      transactions++
+      return fn(tx)
+    },
   } as unknown as Parameters<typeof saveRoomScene>[0]
-  return { db, calls }
+  return { db, calls, transactions: () => transactions }
 }
 
-test("saveRoomScene writes the merged scene and bumps updatedAt", async () => {
-  const { db, calls } = fakeDb({
-    data: stored({ appState: { gridSize: 20 }, elements: [element("old", 1)] }),
-  })
+const freshState = (envelope: Record<string, unknown> = {}): SaveState => ({
+  envelope,
+  fileIds: null,
+  sweptAt: 0,
+})
 
-  await saveRoomScene(db, "drawing-1", [element("new", 5)])
+test("saveRoomScene writes the elements into the kept envelope and bumps updatedAt", async () => {
+  const { db, calls } = fakeDb()
 
-  expect(calls.map((call) => call.kind)).toEqual(["select", "update", "delete"])
-  const update = calls[1] as Extract<SaveCall, { kind: "update" }>
+  await saveRoomScene(
+    db,
+    "drawing-1",
+    [element("new", 5)],
+    freshState({ appState: { gridSize: 20 } }),
+  )
+
+  const update = calls[0] as Extract<SaveCall, { kind: "update" }>
+  // appState is whatever the last solo save wrote — mid-session scene tweaks
+  // neither sync nor persist (spec §2.3).
   expect(JSON.parse(update.set.data as string)).toEqual({
     appState: { gridSize: 20 },
     elements: [element("new", 5)],
   })
   // A collaborative edit is an edit: the drawing has to surface as Recent.
   expect(update.set.updatedAt).toBeInstanceOf(Date)
-  expect(new PgDialect().sqlToQuery(update.where).sql).toContain(
-    `"drawings"."id" =`,
-  )
-})
-
-test("saveRoomScene writes nothing when the drawing is gone", async () => {
-  const { db, calls } = fakeDb(undefined)
-
-  await saveRoomScene(db, "drawing-1", [element("rect", 1)])
-
-  expect(calls.map((call) => call.kind)).toEqual(["select"])
-})
-
-test("saveRoomScene is not blocked by the trash — a trashed drawing keeps the work", async () => {
-  const { db, calls } = fakeDb({ data: stored({ elements: [] }) })
-
-  await saveRoomScene(db, "drawing-1", [element("rect", 1)])
-
-  // §5.1: trashing mid-session ends with a final flush so guest work up to
-  // that moment comes back with the drawing on restore.
-  const select = calls[0] as Extract<SaveCall, { kind: "select" }>
-  expect(new PgDialect().sqlToQuery(select.where).sql).not.toContain(
-    "deletedAt",
-  )
-  expect(calls.map((call) => call.kind)).toEqual(["select", "update", "delete"])
+  // By id only. §5.1: a drawing trashed mid-session keeps the guests' work.
+  const { sql } = new PgDialect().sqlToQuery(update.where)
+  expect(sql).toBe(`"drawings"."id" = $1`)
 })
 
 // --- dropping unused images -----------------------------------------------
@@ -196,13 +171,51 @@ const image = (fileId: string, deleted?: { updated?: number }) => ({
 
 async function flushDelete(elements: SceneElement[]) {
   vi.useFakeTimers({ now: NOW })
-  const { db, calls } = fakeDb({ data: stored({ elements: [] }) })
-  await saveRoomScene(db, "drawing-1", elements)
+  const { db, calls } = fakeDb()
+  await saveRoomScene(db, "drawing-1", elements, freshState())
   const remove = calls.find((call) => call.kind === "delete")
   if (remove?.kind !== "delete") throw new Error("no delete")
   expect(remove.table).toBe(drawingFiles)
   return new PgDialect().sqlToQuery(remove.where)
 }
+
+test("a save is one statement, unless an image may have gone unused", async () => {
+  vi.useFakeTimers({ now: NOW })
+  const { db, calls, transactions } = fakeDb()
+  const state = freshState()
+  const kinds = async (elements: SceneElement[]) => {
+    calls.length = 0
+    await saveRoomScene(db, "drawing-1", elements, state)
+    return calls.map((call) => call.kind)
+  }
+
+  // The first save of a Room clears what earlier ones left.
+  expect(await kinds([image("a")])).toEqual(["update", "delete"])
+  expect(transactions()).toBe(1)
+  expect(await kinds([image("a")])).toEqual(["update"])
+  expect(await kinds([image("a"), image("b")])).toEqual(["update"])
+  expect(transactions()).toBe(1)
+  // An image left the scene.
+  expect(await kinds([image("b")])).toEqual(["update", "delete"])
+  // An upload whose element never came is caught once its grace is over.
+  vi.advanceTimersByTime(FILE_GRACE_MS + 1)
+  expect(await kinds([image("b")])).toEqual(["update", "delete"])
+})
+
+test("a failed save sweeps again next time, and reads the drawing back", async () => {
+  const { db } = fakeDb()
+  const state = freshState()
+  const failing = {
+    ...db,
+    transaction: () => Promise.reject(new Error("down")),
+  } as unknown as typeof db
+
+  await expect(
+    saveRoomScene(failing, "drawing-1", [image("a")], state),
+  ).rejects.toThrow("down")
+
+  expect(state).toEqual({ ...freshState(), envelope: null })
+})
 
 test("a flush drops this drawing's old image rows that no image uses", async () => {
   const { sql, params } = await flushDelete([

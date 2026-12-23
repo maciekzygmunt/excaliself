@@ -15,15 +15,15 @@ import type {
   ExcalidrawInitialDataState,
 } from "@excalidraw/excalidraw/types"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { BROWSER_MAX_IMAGE_BYTES } from "@/features/collab/browser-image-cap"
 import { parseFileUpload } from "@/features/collab/room-files"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { m } from "@/paraglide/messages"
 import { drawingQueryOptions, drawingsQueryOptions } from "./queries"
-import { extractSceneText } from "./search"
-import { saveDrawingScene } from "./server"
+import { sceneText } from "./search"
+import { type getDrawing, saveDrawingScene } from "./server"
 
 export type SceneData = {
   elements: readonly ExcalidrawElement[]
@@ -49,6 +49,9 @@ export type ScenePayload = {
    * as an undo would find their bytes nowhere else.
    */
   keepFileIds: string[]
+  /** The words in the scene, as the server derives them. */
+  searchText: string
+  dataHash: number
 }
 
 /**
@@ -107,24 +110,31 @@ export function selectOversizedImages(
   })
 }
 
+// Autosave and the device copy each build the payload of the same change.
+const serialized = new WeakMap<SceneData, ReturnType<typeof serializeScene>>()
+
+/** The slow parts of a payload, which depend on nothing but the scene. */
+function serializeScene({ elements, appState, files }: SceneData) {
+  // Excalidraw no longer drops deleted elements when it serializes.
+  const drawn = getNonDeletedElements(elements)
+  const data = serializeAsJSON(drawn, appState, files, "database")
+  return { data, dataHash: hashString(data), searchText: sceneText(drawn) }
+}
+
 /** `stored`: images the server holds, which the canvas may still be loading. */
 export function buildScenePayload(
   scene: SceneData,
   stored?: ReadonlySet<string>,
 ): ScenePayload {
   const { files } = scene
+  const parts = serialized.get(scene) ?? serializeScene(scene)
+  serialized.set(scene, parts)
   const live = liveImageIds(scene.elements)
   const fileIds = [...live].filter(
     (fileId) => files[fileId] || stored?.has(fileId),
   )
   return {
-    data: serializeAsJSON(
-      // Excalidraw no longer drops deleted elements when it serializes.
-      getNonDeletedElements(scene.elements),
-      scene.appState,
-      files,
-      "database",
-    ),
+    ...parts,
     files: fileIds.flatMap((fileId) => {
       const file = files[fileId]
       if (!file) return []
@@ -144,7 +154,7 @@ export function buildScenePayload(
  * as an id's bytes never change: a stored image that loads is not an edit.
  */
 export function getScenePayloadSignature(payload: ScenePayload) {
-  return `${hashString(payload.data)}|${payload.fileIds.join(",")}`
+  return `${payload.dataHash}|${payload.fileIds.join(",")}`
 }
 
 function toBinaryFiles(
@@ -197,17 +207,36 @@ export function buildInitialSceneData(
   }
 }
 
-export function useDrawingScene(id: string) {
-  const { data: drawing } = useQuery(drawingQueryOptions(id))
-  const scene = useMemo(
-    () => (drawing ? buildInitialSceneData(drawing) : null),
-    [drawing],
-  )
-  return {
-    drawing,
-    initialData: scene?.initialData ?? null,
-    isDataCorrupt: scene?.isDataCorrupt ?? false,
+// The canvas owns the scene once open, so a save mirrored into the cache must
+// not re-render it. Unchanged parts keep their reference.
+const openDrawing = (drawing: OpenedDrawing | null) =>
+  drawing && {
+    name: drawing.name,
+    space: drawing.space,
+    storedFileIds: drawing.storedFileIds,
   }
+type OpenedDrawing = NonNullable<Awaited<ReturnType<typeof getDrawing>>>
+
+/**
+ * The drawing an editor opened. The scene is read once: the caller keys its
+ * canvas by drawing. Report later loads and saves to `setDataCorrupt`.
+ */
+export function useDrawingScene(id: string) {
+  const queryClient = useQueryClient()
+  const options = drawingQueryOptions(id)
+  const { data: drawing } = useQuery({ ...options, select: openDrawing })
+  const [initialData, setInitialData] =
+    useState<ExcalidrawInitialDataState | null>(null)
+  const [isDataCorrupt, setDataCorrupt] = useState(false)
+  // Set during render, so the canvas mounts in the same commit.
+  if (drawing && !initialData) {
+    const scene = buildInitialSceneData(
+      queryClient.getQueryData(options.queryKey),
+    )
+    setInitialData(scene.initialData)
+    setDataCorrupt(scene.isDataCorrupt)
+  }
+  return { drawing, initialData, isDataCorrupt, setDataCorrupt }
 }
 
 /**
@@ -221,6 +250,8 @@ export function useReloadSceneAfterRoom(
   drawingId: string,
   isSharedSpace: boolean,
   excalidrawAPI: ExcalidrawImperativeAPI | null,
+  /** Holds autosave when the loaded scene can't be read. */
+  setDataCorrupt: (isDataCorrupt: boolean) => void,
 ) {
   const queryClient = useQueryClient()
   const [wasShared, setWasShared] = useState(isSharedSpace)
@@ -241,6 +272,7 @@ export function useReloadSceneAfterRoom(
           // Gone: nothing to load, and nothing may be saved.
           if (cancelled || !drawing) return
           const { initialData, isDataCorrupt } = buildInitialSceneData(drawing)
+          setDataCorrupt(isDataCorrupt)
           // The corrupt-scene pause guards that case; don't blank the canvas.
           if (!isDataCorrupt) {
             excalidrawAPI.updateScene({
@@ -262,7 +294,7 @@ export function useReloadSceneAfterRoom(
     return () => {
       cancelled = true
     }
-  }, [reloading, excalidrawAPI, drawingId, queryClient])
+  }, [reloading, excalidrawAPI, drawingId, queryClient, setDataCorrupt])
 
   return reloading
 }
@@ -398,11 +430,7 @@ export function useSaveScenePayload(
       queryClient.setQueryData(drawingsQueryOptions().queryKey, (drawings) =>
         drawings?.map((drawing) =>
           drawing.id === id
-            ? {
-                ...drawing,
-                searchText: extractSceneText(payload.data),
-                updatedAt,
-              }
+            ? { ...drawing, searchText: payload.searchText, updatedAt }
             : drawing,
         ),
       )

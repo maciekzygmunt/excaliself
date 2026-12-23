@@ -101,6 +101,16 @@ test("a click near a line drawn leftwards hits it within the tolerance", () => {
   })
 })
 
+test("a very long pen stroke can be hit", () => {
+  const stroke = rect({
+    id: "stroke",
+    points: Array.from({ length: 200_000 }, (_, i) => [i % 100, i % 50]),
+  })
+  expect(anchorAt({ x: 50, y: 25 }, [stroke], 0)).toMatchObject({
+    elementId: "stroke",
+  })
+})
+
 test("a click on empty canvas or a deleted element is a point anchor", () => {
   expect(anchorAt({ x: 500, y: 500 }, [rect()], 4)).toEqual({ x: 500, y: 500 })
   expect(anchorAt({ x: 10, y: 10 }, [rect({ isDeleted: true })], 4)).toEqual({

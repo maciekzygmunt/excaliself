@@ -2,7 +2,7 @@ import type {
   ExcalidrawImperativeAPI,
   ExcalidrawProps,
 } from "@excalidraw/excalidraw/types"
-import { useEffect, useMemo, useRef } from "react"
+import { memo, useEffect, useMemo, useRef } from "react"
 import { toast } from "sonner"
 import { m } from "@/paraglide/messages"
 import { frameDocument, prepareHtml } from "./html"
@@ -10,7 +10,7 @@ import { HTML_LINK, readEmbed, readHtml } from "./model"
 import { followButton } from "./scene"
 import type { embedPolicy } from "./website"
 
-function HtmlFrame({
+const HtmlFrame = memo(function HtmlFrame({
   html,
   api,
   sourceId,
@@ -61,7 +61,7 @@ function HtmlFrame({
       srcDoc={src}
     />
   )
-}
+})
 
 type Render = NonNullable<ExcalidrawProps["renderEmbeddable"]>
 // Proposal previews never load a website or navigate the drawing.
@@ -78,6 +78,21 @@ export const previewEmbedProps = {
   },
 } satisfies ExcalidrawProps
 
+// The canvas asks for each embed on every render, 60 times a second while it
+// pans. Edits replace `customData`, so it keys what was read from it.
+const embeds = new WeakMap<object, ReturnType<typeof readEmbed>>()
+function cachedEmbed(element: Parameters<Render>[0]) {
+  // An imported scene can hold any JSON here.
+  const customData: unknown = element.customData
+  if (typeof customData !== "object" || !customData) return null
+  let embed = embeds.get(customData)
+  if (embed === undefined) {
+    embed = readEmbed(element)
+    embeds.set(customData, embed)
+  }
+  return embed
+}
+
 export function embedRenderer(
   policy: ReturnType<typeof embedPolicy>,
   api: ExcalidrawImperativeAPI | null,
@@ -88,7 +103,7 @@ export function embedRenderer(
       activeEmbeddable.state === "active"
     const link = element.link ?? ""
     if (link === HTML_LINK) {
-      const embed = readEmbed(element)
+      const embed = cachedEmbed(element)
       if (!embed) return <div role="status">{m.embed_invalid()}</div>
       return (
         <HtmlFrame

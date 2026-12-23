@@ -24,34 +24,27 @@ const SCENE = '{"elements":[]}'
 function fakeDb(options: {
   /** What the ownership + share lookup resolves to; none means "not found". */
   target?: { id: string; space?: Space; shareId: string | null }
-  /** Rows already in drawing_files for this drawing. */
+  /** Rows already in drawing_files for this drawing, 4 bytes each. */
   storedFileIds?: string[]
   /** When false, the guarded UPDATE matches nothing — a share landed first. */
   updateHits?: boolean
-  /** What the stored-size query answers, one per ask; the last repeats. */
-  storedBytes?: number[]
+  /** The size of each stored row, when not 4 bytes. */
+  storedSize?: number
 }) {
   const calls: Call[] = []
-  const storedBytes = [...(options.storedBytes ?? [0])]
   const tx = {
-    select: (fields: Record<string, unknown>) => ({
+    select: () => ({
       from: (table: unknown) => {
         const chain = {
           leftJoin: () => chain,
           where: (where: SQL) => {
             calls.push({ kind: "select", table, where })
-            if ("total" in fields)
-              return Promise.resolve([
-                {
-                  total:
-                    storedBytes.length > 1
-                      ? storedBytes.shift()
-                      : storedBytes[0],
-                },
-              ])
             if (table === drawingFiles)
               return Promise.resolve(
-                (options.storedFileIds ?? []).map((fileId) => ({ fileId })),
+                (options.storedFileIds ?? []).map((fileId) => ({
+                  fileId,
+                  size: options.storedSize ?? 4,
+                })),
               )
             // A target with no space is Private.
             return Promise.resolve(
@@ -292,7 +285,8 @@ test("an image over the instance's cap is not stored", async () => {
 test("images past the drawing's image cap are not stored, and reported", async () => {
   const { db, calls } = fakeDb({
     target: { id: "d1", shareId: null },
-    storedBytes: [MAX_DRAWING_IMAGE_BYTES - 4],
+    storedFileIds: ["kept"],
+    storedSize: MAX_DRAWING_IMAGE_BYTES - 4,
   })
 
   const result = await writeDrawingScene(
@@ -300,7 +294,9 @@ test("images past the drawing's image cap are not stored, and reported", async (
     "user-1",
     {
       id: "d1",
-      data: JSON.stringify({ elements: [image("fits"), image("over")] }),
+      data: JSON.stringify({
+        elements: [image("kept"), image("fits"), image("over")],
+      }),
       files: [file("fits"), file("over")],
     },
     MAX_IMAGE_BYTES,
@@ -322,7 +318,7 @@ test("a removed image kept for undo makes way for a new one at the image cap", a
   const { db, calls } = fakeDb({
     target: { id: "d1", shareId: null },
     storedFileIds: ["removed"],
-    storedBytes: [MAX_DRAWING_IMAGE_BYTES, 0],
+    storedSize: MAX_DRAWING_IMAGE_BYTES,
   })
 
   const result = await writeDrawingScene(
@@ -344,6 +340,27 @@ test("a removed image kept for undo makes way for a new one at the image cap", a
   })
   const removed = calls.find((call) => call.kind === "delete")
   expect(toParams(removed?.where as SQL)).toEqual(["d1", "removed"])
+})
+
+test("an image this save drops frees its room under the cap", async () => {
+  const { db } = fakeDb({
+    target: { id: "d1", shareId: null },
+    storedFileIds: ["dropped"],
+    storedSize: MAX_DRAWING_IMAGE_BYTES,
+  })
+
+  const result = await writeDrawingScene(
+    db,
+    "user-1",
+    {
+      id: "d1",
+      data: JSON.stringify({ elements: [image("new")] }),
+      files: [file("new")],
+    },
+    MAX_IMAGE_BYTES,
+  )
+
+  expect(result).toMatchObject({ status: "saved", overCapFileIds: [] })
 })
 
 // Regression: a tab that had not fetched a guest's upload yet sent no bytes

@@ -1,12 +1,13 @@
 import { MainMenu } from "@excalidraw/excalidraw"
 import type { ExcalidrawEmbeddableElement } from "@excalidraw/excalidraw/element/types"
 import type {
+  AppState,
   ExcalidrawImperativeAPI,
   ExcalidrawProps,
 } from "@excalidraw/excalidraw/types"
 import { useLoaderData } from "@tanstack/react-router"
 import { CodeXmlIcon, PencilIcon } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { m } from "@/paraglide/messages"
 import { EmbedDialog } from "./EmbedDialog"
@@ -23,7 +24,7 @@ export function useEmbeds(
 ) {
   const canvasRef = useRef<HTMLDivElement>(null)
   const [dialog, setDialog] = useState<Embed | "new">()
-  const [selected, setSelected] = useState<Embed>()
+  const [selectedId, setSelectedId] = useState<string>()
   const origins = useLoaderData({
     from: "__root__",
     select: (data) => data.embedOrigins,
@@ -67,11 +68,28 @@ export function useEmbeds(
       }) satisfies ExcalidrawProps,
     [policy, api, readOnly],
   )
+  const editableEmbed = useCallback(
+    (id: string | undefined): Embed | undefined => {
+      const el = id && api?.getSceneElementsMapIncludingDeleted().get(id)
+      return el &&
+        el.type === "embeddable" &&
+        !el.isDeleted &&
+        !el.locked &&
+        policy.validateEmbeddable(el.link ?? "")
+        ? el
+        : undefined
+    },
+    [api, policy],
+  )
   useEffect(() => {
     if (!api || readOnly) return
+    let ids: AppState["selectedElementIds"] | undefined
+    let onlyId: string | undefined
+    // Runs for every frame of a drag or a pan. Only the id is state, as each
+    // edit from the Room replaces the element.
     return api.onChange((_, state) => {
       if (state.viewModeEnabled) {
-        setSelected(undefined)
+        setSelectedId(undefined)
         return
       }
       // Use the same chooser from the built-in toolbar and from the menu.
@@ -81,27 +99,20 @@ export function useEmbeds(
         setDialog("new")
         return
       }
-      const ids = Object.keys(state.selectedElementIds)
-      const el =
-        ids.length === 1
-          ? api.getSceneElementsMapIncludingDeleted().get(ids[0])
-          : undefined
-      if (
-        el?.type !== "embeddable" ||
-        el.isDeleted ||
-        el.locked ||
-        !policy.validateEmbeddable(el.link ?? "")
-      ) {
-        setSelected(undefined)
-        return
+      // The same object until the selection changes.
+      if (state.selectedElementIds !== ids) {
+        ids = state.selectedElementIds
+        const [first, second] = Object.keys(ids)
+        onlyId = second === undefined ? first : undefined
       }
-      setSelected(el)
-      if (state.showHyperlinkPopup === "editor") {
+      const el = editableEmbed(onlyId)
+      setSelectedId(el?.id)
+      if (el && state.showHyperlinkPopup === "editor") {
         api.updateScene({ appState: { showHyperlinkPopup: false } })
         setDialog(el)
       }
     })
-  }, [api, readOnly, policy])
+  }, [api, readOnly, editableEmbed])
   const original = dialog === "new" ? undefined : dialog
   function close() {
     setDialog(undefined)
@@ -111,17 +122,23 @@ export function useEmbeds(
         ?.focus({ preventScroll: true }),
     )
   }
+  // Stable, so the canvas's memoized menu can hold it.
+  const menu = useMemo(
+    () =>
+      !readOnly && (
+        <MainMenu.Item
+          icon={<CodeXmlIcon className="size-4" />}
+          onSelect={() => setDialog("new")}
+        >
+          {m.embed_add()}
+        </MainMenu.Item>
+      ),
+    [readOnly],
+  )
   return {
     props,
     canvasRef,
-    menu: !readOnly && (
-      <MainMenu.Item
-        icon={<CodeXmlIcon className="size-4" />}
-        onSelect={() => setDialog("new")}
-      >
-        {m.embed_add()}
-      </MainMenu.Item>
-    ),
+    menu,
     controls:
       !readOnly &&
       api &&
@@ -138,11 +155,11 @@ export function useEmbeds(
           }}
         />
       ) : (
-        selected && (
+        selectedId && (
           <Button
             className="absolute bottom-16 left-1/2 z-10 -translate-x-1/2 [.excalidraw:has(.App-bottom-bar)~&]:bottom-30"
             size="sm"
-            onClick={() => setDialog(selected)}
+            onClick={() => setDialog(editableEmbed(selectedId))}
           >
             <PencilIcon />
             {m.embed_edit()}

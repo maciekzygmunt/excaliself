@@ -51,7 +51,12 @@ vi.mock("@/features/collab/room-registry", async () => {
   const { createRoomRegistry } = await import("@/features/collab/room-session")
   return {
     rooms: createRoomRegistry(
-      async () => ({ elements: [], access: null, readable: true }),
+      async () => ({
+        elements: [],
+        access: null,
+        readable: true,
+        saveState: { envelope: {}, fileIds: null, sweptAt: 0 },
+      }),
       async () => {},
     ),
   }
@@ -273,9 +278,9 @@ test.each<[string, (here: Device, other: Device) => Promise<unknown>, Ended]>([
     const rejoin = { code: 1000, reason: "Rejoin" }
     expect(seats.here.closes).toEqual(ends("here") ? [rejoin] : [])
     expect(seats.other.closes).toEqual(ends("other") ? [rejoin] : [])
-    const drawn = rooms.rooms.get(roomId)?.elements.map((element) => element.id)
+    const drawn = [...(rooms.rooms.get(roomId)?.elementsById.keys() ?? [])]
     const kept = (["here", "other"] as const).filter((who) => !ends(who))
-    expect(drawn ?? []).toEqual(kept.map((who) => seats[who].id))
+    expect(drawn).toEqual(kept.map((who) => seats[who].id))
   },
 )
 

@@ -48,15 +48,17 @@ export const lastPathSegment = (request: Request) =>
 /** Per socket; dies with its peer. */
 const budgets = new WeakMap<object, InboundBudget>()
 
-/** Per socket: the access check after it is seated. Its frames wait for it. */
-const rechecks = new WeakMap<object, Promise<RoomJoin>>()
+/** Per socket: settles once it is seated or refused. Its other hooks wait for it. */
+const seatings = new WeakMap<object, Promise<unknown>>()
 
 function roomContextOf(peer: { context: Record<string, unknown> }) {
-  const { roomId, identity } = peer.context as Partial<{
+  const { roomId, identity, accessEpoch } = peer.context as Partial<{
     roomId: string
     identity: ParticipantIdentity
+    /** The registry's epoch before `identity` was read. */
+    accessEpoch: number
   }>
-  return roomId && identity ? { roomId, identity } : null
+  return roomId && identity ? { roomId, identity, accessEpoch } : null
 }
 
 /** Per seated socket. A Room ended by the server leaves the registry before its sockets close. */
@@ -71,10 +73,11 @@ function announceLive({ access }: Room) {
 }
 
 /**
- * `resolve` admits or refuses a socket. It runs on the upgrade and again once
- * the socket is seated, and refuses every failure alike. `limitFailures` puts
- * the entry under the token-guessing budget; by-id joins need a session, so
- * guessing ids gains nothing and their refusals must not block share links.
+ * `resolve` admits or refuses a socket, and refuses every failure alike. It
+ * runs on the upgrade, and again before the socket is seated if anyone's
+ * access changed in between. `limitFailures` puts the entry under the
+ * token-guessing budget; by-id joins need a session, so guessing ids gains
+ * nothing and their refusals must not block share links.
  */
 export const defineRoomSocket = (
   resolve: (request: Request) => Promise<RoomJoin>,
@@ -85,6 +88,8 @@ export const defineRoomSocket = (
       // Refused like a dead link (see below), and not a token guess.
       if (!fromOwnOrigin(request)) return
 
+      // Read before the access, so a change during the read is noticed.
+      const { accessEpoch } = rooms
       // Runs on every (re)connect, so link changes apply on the next join.
       const join = await resolve(request)
       if (join.status !== "ok") {
@@ -106,6 +111,7 @@ export const defineRoomSocket = (
         context: {
           roomId: join.roomId,
           identity: join.identity,
+          accessEpoch,
         },
       }
     },
@@ -117,40 +123,36 @@ export const defineRoomSocket = (
       if (!context)
         return peer.close(LINK_DEAD_CLOSE_CODE, LINK_DEAD_CLOSE_REASON)
 
-      // Seat first, then check access again. Access lost during the
-      // handshake (a dead link, a trash) either fails this check or finds the
-      // seat to evict.
-      const joining = joinRoom(
-        rooms,
-        context.roomId,
-        peer,
-        context.identity,
-        env.LIVE_DRAWING_SEATS,
-      )
-      const rechecking = resolve(peer.request)
-      rechecks.set(peer, rechecking)
-      const recheck = await rechecking
-      if (recheck.status !== "ok" || recheck.roomId !== context.roomId) {
-        await leaveRoom(rooms, context.roomId, peer)
-        return peer.close(LINK_DEAD_CLOSE_CODE, LINK_DEAD_CLOSE_REASON)
-      }
-      // The link's permission or the member's spaces changed during the
-      // handshake: rejoin under them, as no eviction saw this seat.
-      const { canEdit, spaces } = recheck.identity
-      if (
-        canEdit !== context.identity.canEdit ||
-        spaces.size !== context.identity.spaces.size ||
-        [...spaces].some(
-          ([space, permission]) =>
-            context.identity.spaces.get(space) !== permission,
+      const { roomId } = context
+      const seat = async () => {
+        let { identity, accessEpoch } = context
+        while (accessEpoch !== rooms.accessEpoch) {
+          accessEpoch = rooms.accessEpoch
+          const join = await resolve(peer.request)
+          if (join.status !== "ok" || join.roomId !== roomId) return "dead"
+          identity = join.identity
+        }
+        // Nothing awaits between that check and the seat, so any later change
+        // finds a seat to evict. Wrapped, as the load isn't waited for here.
+        const joining = joinRoom(
+          rooms,
+          roomId,
+          peer,
+          identity,
+          env.LIVE_DRAWING_SEATS,
         )
-      ) {
-        await leaveRoom(rooms, context.roomId, peer)
-        return peer.close(1000, "Rejoin")
+        return { joining }
       }
+      const seating = seat().catch(() => "failed" as const)
+      seatings.set(peer, seating)
+      const seated = await seating
+      if (seated === "dead")
+        return peer.close(LINK_DEAD_CLOSE_CODE, LINK_DEAD_CLOSE_REASON)
+      // The client retries on this one.
+      if (seated === "failed") return peer.close(1011, "Access unavailable")
       // The cap is checked here, not at the upgrade: a refused handshake
       // reaches the browser as an opaque 1006.
-      const { status } = await joining
+      const { status } = await seated.joining
       if (status === "full") peer.close(ROOM_FULL_CLOSE_CODE, "Room full")
       if (status === "closing")
         peer.close(SERVER_RESTART_CLOSE_CODE, SERVER_RESTART_CLOSE_REASON)
@@ -178,8 +180,7 @@ export const defineRoomSocket = (
       budgets.set(peer, budget)
       if (!budget.spend(Buffer.byteLength(text), now)) return
 
-      // A seat with stale edit rights is gone by then, and its frames with it.
-      await rechecks.get(peer)
+      await seatings.get(peer)
       const room = seatedIn.get(peer)
       const nameNow = () => room?.seats.get(peer.id)?.participant.name
       const nameBefore = nameNow()
@@ -194,6 +195,7 @@ export const defineRoomSocket = (
     async close(peer) {
       const context = roomContextOf(peer)
       if (!context) return
+      await seatings.get(peer)
       const room = seatedIn.get(peer)
       if (room) announceLive(room)
       await leaveRoom(rooms, context.roomId, peer)

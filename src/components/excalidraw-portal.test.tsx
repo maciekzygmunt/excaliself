@@ -7,14 +7,17 @@ afterEach(() => {
   document.body.innerHTML = ""
 })
 
-// Stands in for Excalidraw's UI; `mount` adds a fresh copy, like a layout switch.
-function mountExcalidrawUi() {
-  document.querySelector(".excalidraw")?.remove()
+/** Excalidraw's container, which is there before its UI. */
+function mountExcalidraw() {
   const root = document.createElement("div")
-  root.className = "excalidraw"
-  root.innerHTML = `<div class="layer-ui__wrapper__footer-right"></div>`
+  root.className = "excalidraw excalidraw-container"
   document.body.append(root)
   return root
+}
+
+/** A fresh copy of its UI, as a layout switch makes. */
+function mountUi(root: HTMLElement) {
+  root.innerHTML = `<div class="layer-ui__wrapper__footer-right"></div>`
 }
 
 const renderPortal = () =>
@@ -25,10 +28,11 @@ const renderPortal = () =>
   )
 
 test("the portal renders once Excalidraw mounts its footer", async () => {
+  const root = mountExcalidraw()
   renderPortal()
   expect(screen.queryByText("Saved")).toBeNull()
 
-  mountExcalidrawUi()
+  mountUi(root)
 
   await waitFor(() =>
     expect(
@@ -38,13 +42,12 @@ test("the portal renders once Excalidraw mounts its footer", async () => {
 })
 
 test("the portal follows Excalidraw when it re-creates its UI", async () => {
-  mountExcalidrawUi()
+  const root = mountExcalidraw()
+  mountUi(root)
   renderPortal()
   await waitFor(() => expect(screen.getByText("Saved").isConnected).toBe(true))
 
-  const next = mountExcalidrawUi()
+  mountUi(root)
 
-  await waitFor(() =>
-    expect(next.contains(screen.getByText("Saved"))).toBe(true),
-  )
+  await waitFor(() => expect(root.textContent).toBe("Saved"))
 })

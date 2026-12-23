@@ -19,6 +19,7 @@ import {
   moveToNewDeviceDrawing,
   purgeDeviceDrawings,
   readDeviceDrawing,
+  subscribeToDeviceDrawings,
 } from "./store"
 
 const lockName = (owner: string, id: string) =>
@@ -198,8 +199,11 @@ function syncAll(owner: string, onSynced?: (id: string) => void) {
   return syncing
 }
 
+const RETRY_MS = 10_000
+
 /**
- * Syncs on load, on reconnect, on focus, and every 10 seconds. `onSynced`
+ * Syncs on load, on reconnect, on focus, and 10 seconds after a change here
+ * or in another tab, again until nothing is pending. `onSynced`
  * gets each drawing whose stored scene changed: replaced, or changed
  * elsewhere so the edits went up as a copy.
  */
@@ -211,15 +215,27 @@ export function useDeviceSync(
   synced.current = onSynced
   useEffect(() => {
     if (!owner) return
-    const run = () => {
-      if (navigator.onLine) void syncAll(owner, (id) => synced.current?.(id))
+    let disposed = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const runSoon = () => {
+      if (!disposed) timer ??= setTimeout(run, RETRY_MS)
     }
-    run()
-    const interval = setInterval(run, 10_000)
+    const run = async () => {
+      clearTimeout(timer)
+      timer = undefined
+      if (navigator.onLine) await syncAll(owner, (id) => synced.current?.(id))
+      const pending = await listPendingDeviceDrawings(owner).catch(() => null)
+      // Null: the store didn't answer, so there may be some.
+      if (pending === null || pending.length > 0) runSoon()
+    }
+    void run()
+    const unsubscribe = subscribeToDeviceDrawings(runSoon)
     window.addEventListener("online", run)
     window.addEventListener("focus", run)
     return () => {
-      clearInterval(interval)
+      disposed = true
+      clearTimeout(timer)
+      unsubscribe()
       window.removeEventListener("online", run)
       window.removeEventListener("focus", run)
     }

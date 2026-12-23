@@ -5,10 +5,11 @@ export const FRAME_TOO_LARGE_CLOSE_CODE = 1009
 
 const encoder = new TextEncoder()
 
-/** Exact UTF-8 size. Allocates a copy, so keep it off the hot path. */
-export function utf8ByteLength(text: string): number {
-  return encoder.encode(text).length
-}
+/** Exact UTF-8 size. In a browser it allocates a copy, so keep it off the hot path. */
+export const utf8ByteLength: (text: string) => number =
+  typeof Buffer === "undefined"
+    ? (text) => encoder.encode(text).length
+    : (text) => Buffer.byteLength(text)
 
 /**
  * Whether a string or binary frame is over the cap. UTF-8 is 1–3 bytes per

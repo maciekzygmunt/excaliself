@@ -10,7 +10,7 @@ export type EditingState = {
   newElement?: { id: string } | null
 }
 
-function shouldDiscardRemoteElement(
+export function shouldDiscardRemoteElement(
   localAppState: EditingState,
   local: SceneElement | undefined,
   remote: SceneElement,
@@ -31,7 +31,9 @@ function shouldDiscardRemoteElement(
 }
 
 /** Upstream's comparator, quirks included. */
-function orderByFractionalIndex(elements: SceneElement[]): SceneElement[] {
+export function orderByFractionalIndex(
+  elements: SceneElement[],
+): SceneElement[] {
   return elements.sort((a, b) => {
     if (a.index != null && b.index != null) {
       if (a.index < b.index) return -1

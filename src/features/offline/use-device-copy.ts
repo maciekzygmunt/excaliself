@@ -1,6 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { fetchRoomFiles } from "@/features/collab/file-transport"
 import { roomPathForDrawing } from "@/features/collab/room-url"
+import { drawingQueryOptions } from "@/features/drawings/queries"
 import type { ScenePayload } from "@/features/drawings/scene"
 import { sceneRevision } from "@/features/drawings/scene-revision"
 import {
@@ -10,13 +12,6 @@ import {
 } from "./store"
 import { holdDeviceDrawing } from "./sync"
 import { useDeviceDraft } from "./use-device-draft"
-
-type Opened = {
-  id: string
-  name: string
-  data: string
-  storedFileIds: string[]
-}
 
 const RETRY_MS = 10_000
 
@@ -28,21 +23,18 @@ const RETRY_MS = 10_000
  */
 export function useDeviceCopy(
   owner: string | undefined,
-  drawing: Opened | null | undefined,
+  id: string,
   /** From `useKnownStoredIds`. */
   stored: ReadonlySet<string>,
   enabled: boolean,
 ) {
   const [kept, setKept] = useState<string | null>(null)
-  const opened = useRef(drawing)
-  opened.current = drawing
-  const id = drawing?.id
+  const queryClient = useQueryClient()
   const draft = useDeviceDraft(kept && owner ? owner : null, kept, stored)
   const { flush: flushDraft, writer, base } = draft
 
-  // Keyed on the id: a later save updates `drawing`, but doesn't start over.
   useEffect(() => {
-    if (!enabled || !owner || !id) return
+    if (!enabled || !owner) return
     const { granted, release } = holdDeviceDrawing(owner, id)
     let active = true
     // Closed before its images came: a copy written now could replace a newer
@@ -51,7 +43,7 @@ export function useDeviceCopy(
     let retry: ReturnType<typeof setTimeout>
     const keep = async () => {
       // Re-read by each try: a save may have changed the scene and its images.
-      const open = opened.current
+      const open = queryClient.getQueryData(drawingQueryOptions(id).queryKey)
       if (!active || !open) return
       const { storedFileIds } = open
       const revision = await sceneRevision(open.data)
@@ -83,7 +75,7 @@ export function useDeviceCopy(
       release()
       setKept(null)
     }
-  }, [enabled, owner, id, base, writer])
+  }, [enabled, owner, id, base, writer, queryClient])
 
   const acknowledge = useCallback(
     (copy: string, payload: ScenePayload, session: string) => {

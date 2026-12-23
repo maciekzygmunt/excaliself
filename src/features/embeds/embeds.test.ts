@@ -1,4 +1,5 @@
 import { expect, test } from "vitest"
+import { embedRenderer } from "./EmbedFrame"
 import { frameDocument, prepareHtml, survivingLinks } from "./html"
 import {
   copyEmbedLinks,
@@ -169,4 +170,11 @@ test("an explicit button id cannot inherit a link from an identical generated ke
   const links = [{ button: "@Go", to: "checkout" }]
   expect(survivingLinks(named, anonymous, links)).toEqual([])
   expect(survivingLinks(anonymous, named, links)).toEqual([])
+})
+
+test("an imported embed whose data isn't an object shows as invalid", () => {
+  const render = embedRenderer(embedPolicy([]), null)
+  const embed = { id: "a", link: HTML_LINK, customData: "junk" }
+  const shown = render(embed as never, {} as never)
+  expect(shown).toMatchObject({ props: { role: "status" } })
 })

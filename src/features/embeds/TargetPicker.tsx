@@ -14,6 +14,16 @@ export function destinations(api: ExcalidrawImperativeAPI, except?: string) {
   })
 }
 
+type View = Record<
+  "scale" | "scrollX" | "scrollY" | "offsetLeft" | "offsetTop",
+  number
+>
+
+function readView(api: ExcalidrawImperativeAPI): View {
+  const { zoom, scrollX, scrollY, offsetLeft, offsetTop } = api.getAppState()
+  return { scale: zoom.value, scrollX, scrollY, offsetLeft, offsetTop }
+}
+
 // Keep the draft in the editor while temporarily framing the available
 // destinations. The dialog intercepts clicks even on an already active iframe.
 export function TargetPicker({
@@ -27,10 +37,23 @@ export function TargetPicker({
   label: string
   finish: (id?: string) => void
 }) {
-  const [view, setView] = useState(() => api.getAppState())
+  const [view, setView] = useState(() => readView(api))
   useLayoutEffect(() => {
     const { zoom, scrollX, scrollY } = api.getAppState()
-    const unsubscribe = api.onChange((_, state) => setView(state))
+    let frame = 0
+    const unsubscribe = api.onChange(() => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0
+        const next = readView(api)
+        setView((current) =>
+          Object.entries(next).every(
+            ([key, value]) => current[key as keyof View] === value,
+          )
+            ? current
+            : next,
+        )
+      })
+    })
     api.setViewport({
       target: targets.map((t) => t.element),
       fit: "scale-down",
@@ -38,13 +61,14 @@ export function TargetPicker({
     })
     return () => {
       unsubscribe()
+      cancelAnimationFrame(frame)
       api.updateScene({
         appState: { zoom, scrollX, scrollY },
         captureUpdate: CaptureUpdateAction.NEVER,
       })
     }
   }, [api, targets])
-  const scale = view.zoom.value
+  const { scale } = view
   return (
     <Dialog.Root
       open

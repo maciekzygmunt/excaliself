@@ -5,7 +5,7 @@
 
 import { exceedsFrameCap, MAX_FRAME_BYTES, utf8ByteLength } from "./frame-cap"
 import type { SceneElement } from "./protocol"
-import { getSceneVersion } from "./reconcile"
+import { getSceneVersion, shouldDiscardRemoteElement } from "./reconcile"
 
 /** Upstream's `SYNC_FULL_SCENE_INTERVAL_MS`. */
 export const SYNC_FULL_SCENE_INTERVAL_MS = 20_000
@@ -24,45 +24,51 @@ export function isSyncableElement(element: SceneElement, now: number): boolean {
     : true
 }
 
-/** Room enough for `{"type":"SCENE_UPDATE","payload":{"elements":[]}}`, and then some. */
+const FRAME_START = '{"type":"SCENE_UPDATE","payload":{"elements":['
+const FRAME_END = "]}}"
+/** Room enough for the frame around the elements, and then some. */
 const FRAME_ENVELOPE_BYTES = 128
 
 /**
- * Splits elements into frames under the server cap. An oversized frame closes
- * the socket (1009), and resending it on reconnect would loop forever.
+ * `SCENE_UPDATE` frames for the elements, serialized and under the server cap.
+ * An oversized frame closes the socket (1009), and resending it on reconnect
+ * would loop forever.
  */
 export function splitSceneFrames(
   elements: readonly SceneElement[],
   maxBytes: number = MAX_FRAME_BYTES,
-): SceneElement[][] {
+): string[] {
   if (elements.length === 0) return []
   const budget = maxBytes - FRAME_ENVELOPE_BYTES
 
   // Fast path for ordinary deltas, using the server's own size check.
-  const serialized = JSON.stringify(elements)
-  if (!exceedsFrameCap(serialized, budget)) return [[...elements]]
+  const parts = elements.map((element) => JSON.stringify(element))
+  const joined = parts.join(",")
+  if (!exceedsFrameCap(joined, budget))
+    return [FRAME_START + joined + FRAME_END]
 
-  const frames: SceneElement[][] = []
-  let frame: SceneElement[] = []
+  const frames: string[] = []
+  let frame: string[] = []
   let frameBytes = 0
-  for (const element of elements) {
-    const bytes = utf8ByteLength(JSON.stringify(element)) + 1 // the comma
+  const push = () => frames.push(FRAME_START + frame.join(",") + FRAME_END)
+  for (const [i, part] of parts.entries()) {
+    const bytes = utf8ByteLength(part) + 1 // the comma
     // One element over the cap can't be split; drop it rather than kill the session.
     if (bytes > budget) {
       console.warn(
-        `[collab] element ${element.id} is ${bytes} bytes — too large for one frame, not synced`,
+        `[collab] element ${elements[i].id} is ${bytes} bytes — too large for one frame, not synced`,
       )
       continue
     }
     if (frame.length > 0 && frameBytes + bytes > budget) {
-      frames.push(frame)
+      push()
       frame = []
       frameBytes = 0
     }
-    frame.push(element)
+    frame.push(part)
     frameBytes += bytes
   }
-  if (frame.length > 0) frames.push(frame)
+  if (frame.length > 0) push()
   return frames
 }
 
@@ -107,21 +113,29 @@ export function createSceneBroadcaster(now: () => number = () => Date.now()) {
       return select(elements, true)
     },
 
-    /** Call before `updateScene`, whose sync `onChange` would echo the merge. */
+    /**
+     * Call before `updateScene`, whose sync `onChange` would echo the merge.
+     * True if this tab kept a copy the Room's rule turns down, of an element
+     * being edited here: the Room won't send its own again unless this tab syncs.
+     */
     received(
       remote: readonly SceneElement[],
       reconciled: readonly SceneElement[],
-    ) {
+    ): boolean {
       const kept = new Map(reconciled.map((element) => [element.id, element]))
+      let behind = false
       for (const element of remote) {
+        const winner = kept.get(element.id)
+        if (winner && shouldDiscardRemoteElement({}, element, winner))
+          behind = true
         // A local copy that won the merge (e.g. a version tie) is news to the room.
-        if (kept.get(element.id)?.versionNonce !== element.versionNonce)
-          continue
+        if (winner?.versionNonce !== element.versionNonce) continue
         const known = roomElementVersions.get(element.id) ?? -1
         if (element.version > known)
           roomElementVersions.set(element.id, element.version)
       }
       lastSceneVersion = getSceneVersion(reconciled)
+      return behind
     },
   }
 }

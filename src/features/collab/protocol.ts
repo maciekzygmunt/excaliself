@@ -149,9 +149,22 @@ export const MAX_ELEMENT_DEPTH = 64
 export function nestedDeeperThan(value: unknown, depth: number): boolean {
   if (typeof value !== "object" || value === null) return false
   if (depth === 0) return true
-  return Object.values(value).some((child) =>
-    nestedDeeperThan(child, depth - 1),
-  )
+  // Plain loops: a freedraw stroke is thousands of [x, y] pairs, and
+  // `Object.values` would allocate an array for each.
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const child: unknown = value[i]
+      if (typeof child === "object" && nestedDeeperThan(child, depth - 1))
+        return true
+    }
+    return false
+  }
+  for (const key in value) {
+    const child: unknown = value[key as keyof typeof value]
+    if (typeof child === "object" && nestedDeeperThan(child, depth - 1))
+      return true
+  }
+  return false
 }
 
 /**

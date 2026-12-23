@@ -25,8 +25,12 @@ import {
   SCENE_UNREADABLE_CLOSE_CODE,
   SCENE_UNREADABLE_CLOSE_REASON,
 } from "./protocol"
-import { reconcileElements } from "./reconcile"
-import type { StoredScene } from "./scene-store"
+import {
+  orderByFractionalIndex,
+  reconcileElements,
+  shouldDiscardRemoteElement,
+} from "./reconcile"
+import type { SaveState, StoredScene } from "./scene-store"
 import { isSyncableElement } from "./scene-sync"
 
 /** The slice of a crossws `Peer` the room logic uses. */
@@ -35,9 +39,10 @@ export interface RoomPeer {
   readonly id: string
   /** Bytes queued for this socket that it has not read yet. */
   readonly bufferedAmount: number
-  send(data: ServerMessage): void
+  /** Takes the serialized frame, so one frame to many peers is built once. */
+  send(frame: string): void
   /** Never echoes to the sender. */
-  publish(topic: string, data: ServerMessage): void
+  publish(topic: string, frame: string): void
   subscribe(topic: string): void
   close(code: number, reason: string): void
 }
@@ -63,10 +68,19 @@ export type SceneLoader = (roomId: string) => Promise<StoredScene>
 export type SceneSaver = (
   roomId: string,
   elements: SceneElement[],
-) => Promise<void>
+  /** From the load, updated by each save. */
+  state: SaveState,
+  // After a failed save: what was stored, as someone else may have written it.
+) => Promise<SceneElement[] | undefined>
 
 /** Trailing write delay; a crash loses at most this much from the db. */
 export const ROOM_FLUSH_INTERVAL_MS = 15_000
+
+/**
+ * An empty Room whose write keeps failing backs off to this. It never gives
+ * up: the Room holds the only copy of those edits.
+ */
+export const MAX_FLUSH_RETRY_MS = 2 * 60_000
 
 export type Seat = {
   participant: Participant
@@ -89,14 +103,25 @@ export type Room = {
   seats: Map<string, Seat>
   /** Follower connection id → followed connection id. */
   follows: Map<string, string>
+  /** The reverse of `follows`. A leader with no followers has no entry. */
+  followersByLeader: Map<string, Set<string>>
   loaded: Promise<void>
-  elements: SceneElement[]
-  /** Serialized size of `elements`, for the scene cap. */
+  /** The scene, iterated in scene order. */
+  elementsById: Map<string, SceneElement>
+  /** The newest version in the scene. */
+  maxVersion: number
+  /** Serialized size of the scene, for the scene cap. */
   bytes: number
+  /** What a save needs besides the elements; null until loaded. */
+  saveState: SaveState | null
   /** Cached for the live badge and the reserved seat; null until loaded. */
   access: AccessRow | null
   dirty: boolean
   flushTimer: ReturnType<typeof setTimeout> | null
+  /** Writes failed in a row. */
+  failedFlushes: number
+  /** Writes started or waiting their turn. The Room stays until they end. */
+  queuedWrites: number
   /** The write in flight; overlapping flushes chain onto it. */
   flushing: Promise<void>
 }
@@ -110,7 +135,18 @@ export type RoomRegistry = {
   now: () => number
   /** Set on shutdown: joins are refused from then on. */
   closing: boolean
+  /**
+   * Goes up whenever access somewhere was taken away or changed, before the
+   * seats are checked. A socket whose access was read at an older epoch must
+   * read it again before it is seated.
+   */
+  accessEpoch: number
 }
+
+/** The scene as a new array, in scene order. */
+export const sceneOf = (room: Room): SceneElement[] => [
+  ...room.elementsById.values(),
+]
 
 export function createRoomRegistry(
   loadScene: SceneLoader,
@@ -123,6 +159,7 @@ export function createRoomRegistry(
     saveScene,
     now,
     closing: false,
+    accessEpoch: 0,
   }
 }
 
@@ -135,12 +172,17 @@ function ensureRoom(registry: RoomRegistry, roomId: string): Room {
     id: roomId,
     seats: new Map(),
     follows: new Map(),
+    followersByLeader: new Map(),
     loaded: Promise.resolve(),
-    elements: [],
+    elementsById: new Map(),
+    maxVersion: 0,
     bytes: 0,
+    saveState: null,
     access: null,
     dirty: false,
     flushTimer: null,
+    failedFlushes: 0,
+    queuedWrites: 0,
     flushing: Promise.resolve(),
   }
   registry.rooms.set(roomId, room)
@@ -149,8 +191,7 @@ function ensureRoom(registry: RoomRegistry, roomId: string): Room {
   const abandon = (code: number, reason: string) => {
     if (registry.rooms.get(roomId) === room) registry.rooms.delete(roomId)
     const seats = [...room.seats.values()]
-    room.seats.clear()
-    room.follows.clear()
+    clearSeats(room)
     for (const { peer } of seats) peer.close(code, reason)
   }
 
@@ -163,8 +204,12 @@ function ensureRoom(registry: RoomRegistry, roomId: string): Room {
           SCENE_UNREADABLE_CLOSE_CODE,
           SCENE_UNREADABLE_CLOSE_REASON,
         )
-      room.elements = stored.elements
-      room.bytes = sceneBytes(stored.elements)
+      for (const element of stored.elements) {
+        room.elementsById.set(element.id, element)
+        room.maxVersion = Math.max(room.maxVersion, element.version)
+      }
+      room.bytes = sceneBytes(sceneOf(room))
+      room.saveState = stored.saveState
       room.access = stored.access
     },
     (error) => {
@@ -184,7 +229,7 @@ function disarmFlush(room: Room) {
 
 /** Drops an empty, written Room. Also runs after writes: a leave can race one. */
 function reapIfIdle(registry: RoomRegistry, room: Room) {
-  if (room.seats.size > 0 || room.dirty) return
+  if (room.seats.size > 0 || room.dirty || room.queuedWrites > 0) return
   if (registry.rooms.get(room.id) !== room) return
   disarmFlush(room)
   registry.rooms.delete(room.id)
@@ -192,10 +237,18 @@ function reapIfIdle(registry: RoomRegistry, room: Room) {
 
 function armFlush(registry: RoomRegistry, room: Room) {
   if (room.flushTimer !== null) return
+  // With someone in it, a Room always writes on the normal beat.
+  const delay =
+    room.seats.size > 0
+      ? ROOM_FLUSH_INTERVAL_MS
+      : Math.min(
+          ROOM_FLUSH_INTERVAL_MS * 2 ** Math.max(0, room.failedFlushes - 1),
+          MAX_FLUSH_RETRY_MS,
+        )
   room.flushTimer = setTimeout(() => {
     room.flushTimer = null
     void flushRoom(registry, room)
-  }, ROOM_FLUSH_INTERVAL_MS)
+  }, delay)
 }
 
 function markDirty(registry: RoomRegistry, room: Room) {
@@ -217,13 +270,19 @@ function errorCode(error: unknown): string {
  */
 function flushRoom(registry: RoomRegistry, room: Room): Promise<void> {
   disarmFlush(room)
-  if (!room.dirty) return room.flushing
+  const { saveState } = room
+  // Only a loaded Room gets dirty, so it has a save state by then.
+  if (!room.dirty || !saveState) return room.flushing
 
   room.dirty = false
+  room.queuedWrites++
   room.flushing = room.flushing.then(() =>
     // Read inside the chain, so merges during an earlier write ride along.
-    registry.saveScene(room.id, room.elements).then(
-      () => {
+    registry.saveScene(room.id, sceneOf(room), saveState).then(
+      (stored) => {
+        if (stored) adoptStored(room, stored, registry.now())
+        room.failedFlushes = 0
+        room.queuedWrites--
         reapIfIdle(registry, room)
       },
       (error) => {
@@ -232,6 +291,10 @@ function flushRoom(registry: RoomRegistry, room: Room): Promise<void> {
           `[collab] could not flush room ${room.id}`,
           errorCode(error),
         )
+        room.queuedWrites--
+        room.failedFlushes++
+        // A write waiting behind this one carries the same edits.
+        if (room.queuedWrites > 0) return
         room.dirty = true
         armFlush(registry, room)
       },
@@ -261,27 +324,32 @@ export async function closeAllRooms(registry: RoomRegistry): Promise<void> {
  */
 export const MAX_SEAT_BUFFERED_BYTES = 8 * 1024 * 1024
 
+const frameOf = (message: ServerMessage) => JSON.stringify(message)
+
+const PONG_FRAME = frameOf({ type: "PONG", payload: {} })
+
 /** Fans out to every other seat, then hangs up on seats too far behind. */
-function publish(room: Room, peer: RoomPeer, message: ServerMessage) {
-  peer.publish(ROOM_TOPIC, message)
-  const limit = room.bytes + MAX_SEAT_BUFFERED_BYTES
-  for (const seat of room.seats.values())
-    if (seat.peer.bufferedAmount > limit) closeToRejoin(seat.peer)
+function publish(room: Room, peer: RoomPeer, frame: string) {
+  peer.publish(ROOM_TOPIC, frame)
+  for (const seat of room.seats.values()) closeIfBehind(room, seat.peer)
+}
+
+function closeIfBehind(room: Room, peer: RoomPeer) {
+  if (peer.bufferedAmount > room.bytes + MAX_SEAT_BUFFERED_BYTES)
+    closeToRejoin(peer)
 }
 
 function rosterOf(room: Room): Participant[] {
   return [...room.seats.values()].map((seat) => seat.participant)
 }
 
-const rosterMessage = (room: Room): ServerMessage => ({
-  type: "PARTICIPANTS",
-  payload: { participants: rosterOf(room) },
-})
+const rosterFrame = (room: Room) =>
+  frameOf({ type: "PARTICIPANTS", payload: { participants: rosterOf(room) } })
 
 function broadcastRoster(peer: RoomPeer, room: Room) {
-  const message = rosterMessage(room)
-  peer.send(message)
-  publish(room, peer, message)
+  const frame = rosterFrame(room)
+  peer.send(frame)
+  publish(room, peer, frame)
 }
 
 /**
@@ -338,17 +406,23 @@ async function settleAfterForget(registry: RoomRegistry, room: Room) {
     reapIfIdle(registry, room)
     return
   }
-  const message = rosterMessage(room)
-  for (const { peer } of room.seats.values()) peer.send(message)
+  const frame = rosterFrame(room)
+  for (const { peer } of room.seats.values()) peer.send(frame)
+}
+
+function clearSeats(room: Room) {
+  room.seats.clear()
+  room.follows.clear()
+  room.followersByLeader.clear()
 }
 
 function forgetConnection(room: Room, connectionId: string) {
   room.seats.delete(connectionId)
 
   const wasFollowing = room.follows.get(connectionId) ?? null
-  room.follows.delete(connectionId)
+  setFollow(room, connectionId, null)
   for (const follower of followersOf(room, connectionId))
-    room.follows.delete(follower)
+    setFollow(room, follower, null)
   if (wasFollowing) sendFollowedBy(room, wasFollowing)
 }
 
@@ -411,34 +485,57 @@ export async function joinRoom(
     spaces: identity.spaces,
     lastSeenAt: registry.now(),
   })
+  // An empty Room's retry may be minutes away; new edits can't wait for it.
+  if (room.dirty && room.seats.size === 1) {
+    disarmFlush(room)
+    armFlush(registry, room)
+  }
 
   peer.subscribe(ROOM_TOPIC)
   // Presence before the scene read, so avatars never wait on the db.
-  peer.send({
-    type: "ROOM_JOINED",
-    payload: {
-      connectionId: peer.id,
-      participants: rosterOf(room),
-      canEdit: identity.canEdit,
-    },
-  })
-  publish(room, peer, rosterMessage(room))
+  peer.send(
+    frameOf({
+      type: "ROOM_JOINED",
+      payload: {
+        connectionId: peer.id,
+        participants: rosterOf(room),
+        canEdit: identity.canEdit,
+      },
+    }),
+  )
+  publish(room, peer, rosterFrame(room))
 
   await room.loaded
   if (room.seats.has(peer.id)) {
     // The Room keeps stale tombstones to correct tabs with a pre-delete
     // copy; a joiner never needs them.
     const now = registry.now()
-    const elements = room.elements.filter((el) => isSyncableElement(el, now))
-    peer.send({ type: "SCENE_INIT", payload: { elements } })
+    const elements = sceneOf(room).filter((el) => isSyncableElement(el, now))
+    peer.send(frameOf({ type: "SCENE_INIT", payload: { elements } }))
   }
   return { status: "ok" }
 }
 
-const followersOf = (room: Room, followedId: string) =>
-  [...room.follows.entries()]
-    .filter(([, followed]) => followed === followedId)
-    .map(([follower]) => follower)
+const followersOf = (room: Room, followedId: string) => [
+  ...(room.followersByLeader.get(followedId) ?? []),
+]
+
+/** The one writer of `follows` and its reverse. Null follows nobody. */
+function setFollow(room: Room, followerId: string, followed: string | null) {
+  const previous = room.follows.get(followerId)
+  if (previous !== undefined) {
+    const followers = room.followersByLeader.get(previous)
+    followers?.delete(followerId)
+    if (followers?.size === 0) room.followersByLeader.delete(previous)
+  }
+  if (followed === null) {
+    room.follows.delete(followerId)
+    return
+  }
+  room.follows.set(followerId, followed)
+  const followers = room.followersByLeader.get(followed) ?? new Set()
+  room.followersByLeader.set(followed, followers.add(followerId))
+}
 
 /** Everyone up this peer's follow chain, so a ring A→B→C→A never loops bounds. */
 function upstreamOf(room: Room, peerId: string): Set<string> {
@@ -453,10 +550,12 @@ function upstreamOf(room: Room, peerId: string): Set<string> {
 
 /** A peer relays its viewport only while this list is non-empty. */
 function sendFollowedBy(room: Room, followedId: string) {
-  room.seats.get(followedId)?.peer.send({
-    type: "FOLLOWED_BY",
-    payload: { connectionIds: followersOf(room, followedId) },
-  })
+  room.seats.get(followedId)?.peer.send(
+    frameOf({
+      type: "FOLLOWED_BY",
+      payload: { connectionIds: followersOf(room, followedId) },
+    }),
+  )
 }
 
 function setFollowTarget(
@@ -470,8 +569,7 @@ function setFollowTarget(
   const previous = room.follows.get(followerId) ?? null
   if (previous === followed) return
 
-  if (followed) room.follows.set(followerId, followed)
-  else room.follows.delete(followerId)
+  setFollow(room, followerId, followed)
 
   if (previous) sendFollowedBy(room, previous)
   if (followed) sendFollowedBy(room, followed)
@@ -523,12 +621,18 @@ export function exceedsRoomLimits(
   )
 }
 
+/** The same edit: a merge would keep either. The index can move on its own. */
+const isSameEdit = (a: SceneElement, b: SceneElement) =>
+  a.version === b.version &&
+  a.versionNonce === b.versionNonce &&
+  a.index === b.index
+
 /**
- * Merges a delta; others get the winners, the sender only its corrections.
- * Stale tombstones go only to a sender who can open the drawing: others
- * never got them, and a guest must not read older deletions. Returns
- * whether the scene changed, by identity: a version sum misses nonce
- * tie-breaks.
+ * Merges a delta; others get what changed, the sender only its corrections.
+ * Costs the delta's size, unless it adds or moves an element: only then is
+ * the whole scene put in order. Stale tombstones go only to a sender who can
+ * open the drawing: others never got them, and a guest must not read older
+ * deletions. Returns whether the scene changed.
  */
 function applySceneUpdate(
   room: Room,
@@ -536,57 +640,90 @@ function applySceneUpdate(
   delta: SceneElement[],
   now: number,
 ): boolean {
-  const previous = room.elements
-  const previousById = new Map(previous.map((el) => [el.id, el]))
-  const newest = previous.reduce((max, el) => Math.max(max, el.version), 0)
-  const incoming = delta.filter(
-    (el) =>
-      el.version <=
-      (previousById.get(el.id)?.version ?? newest) + MAX_VERSION_JUMP,
-  )
-  const merged = reconcileElements(previous, incoming, {})
-  let bytes = room.bytes
-  let changed = merged.length !== previous.length
-  for (const el of merged) {
-    const before = previousById.get(el.id)
-    if (before === el) continue
-    changed = true
-    bytes += bytesOf(el) - (before ? bytesOf(before) : 0)
-  }
-  const grows = merged.length > previous.length || bytes > room.bytes
-  if (grows && exceedsLimits(merged.length, bytes)) return false
-  room.elements = merged
-  room.bytes = bytes
-
-  // Winners are kept by reference, so `winner !== element` means it lost.
-  const authoritative = new Map(room.elements.map((el) => [el.id, el]))
-  const winners: SceneElement[] = []
+  const scene = room.elementsById
+  const changes: SceneElement[] = []
   const corrections: SceneElement[] = []
   const seen = new Set<string>()
-  for (const element of incoming) {
+  let bytes = room.bytes
+  let added = 0
+  let reordered = false
+  for (const element of delta) {
+    const before = scene.get(element.id)
+    if (
+      element.version >
+      (before?.version ?? room.maxVersion) + MAX_VERSION_JUMP
+    )
+      continue
+    // The first copy in a frame counts.
     if (seen.has(element.id)) continue
     seen.add(element.id)
-    const winner = authoritative.get(element.id) ?? element
-    winners.push(winner)
-    if (winner !== element) corrections.push(winner)
+    if (!before) {
+      added++
+      reordered = true
+    } else if (isSameEdit(before, element)) continue
+    else if (shouldDiscardRemoteElement({}, before, element)) {
+      corrections.push(before)
+      continue
+    } else if (before.index !== element.index) reordered = true
+    changes.push(element)
+    bytes += bytesOf(element) - (before ? bytesOf(before) : 0)
   }
 
-  const published = winners.filter((el) => isSyncableElement(el, now))
-  if (published.length)
-    publish(room, peer, {
-      type: "SCENE_UPDATE",
-      payload: { elements: published },
-    })
+  const count = scene.size + added
+  const grows = added > 0 || bytes > room.bytes
+  if (grows && exceedsLimits(count, bytes)) return false
+
+  // Replacing a value keeps its place in the Map.
+  for (const element of changes) {
+    scene.set(element.id, element)
+    room.maxVersion = Math.max(room.maxVersion, element.version)
+  }
+  room.bytes = bytes
+  if (reordered) {
+    const ordered = orderByFractionalIndex(sceneOf(room))
+    room.elementsById = new Map(ordered.map((el) => [el.id, el]))
+  }
+
+  const published = changes.filter((el) => isSyncableElement(el, now))
+  if (published.length) publish(room, peer, frameOf(sceneUpdate(published)))
   const seat = room.seats.get(peer.id)
   const seesStale = seat !== undefined && seatCanSee(seat, room.access)
   const corrected = seesStale
     ? corrections
     : corrections.filter((el) => isSyncableElement(el, now))
-  if (corrected.length)
-    peer.send({ type: "SCENE_UPDATE", payload: { elements: corrected } })
+  if (corrected.length) {
+    peer.send(frameOf(sceneUpdate(corrected)))
+    closeIfBehind(room, peer)
+  }
 
-  return changed
+  return changes.length > 0
 }
+
+/**
+ * Takes in what someone else stored between a failed write and its retry, so
+ * the next write can't put the older copies back, and shows it to every seat.
+ */
+function adoptStored(room: Room, stored: SceneElement[], now: number) {
+  const newer = stored.filter((element) => {
+    const mine = room.elementsById.get(element.id)
+    return !mine || shouldDiscardRemoteElement({}, element, mine)
+  })
+  if (newer.length === 0) return
+  // In the order the save merged them, so both hold the same layers.
+  const merged = reconcileElements(newer, sceneOf(room), {})
+  room.elementsById = new Map(merged.map((el) => [el.id, el]))
+  for (const { version } of newer)
+    room.maxVersion = Math.max(room.maxVersion, version)
+  room.bytes = sceneBytes(merged)
+  const shown = newer.filter((el) => isSyncableElement(el, now))
+  const frame = frameOf(sceneUpdate(shown))
+  for (const { peer } of room.seats.values()) peer.send(frame)
+}
+
+const sceneUpdate = (elements: SceneElement[]): ServerMessage => ({
+  type: "SCENE_UPDATE",
+  payload: { elements },
+})
 
 /** `evicted`: the seat is gone, so the transport must close to make it rejoin. */
 export type FrameOutcome = "ok" | "evicted"
@@ -613,7 +750,7 @@ export async function receiveFromPeer(
   switch (message.type) {
     case "PING":
       // Only seated peers get a PONG, so an evicted client never looks healthy.
-      peer.send({ type: "PONG", payload: {} })
+      peer.send(PONG_FRAME)
       return "ok"
 
     case "JOIN": {
@@ -631,13 +768,16 @@ export async function receiveFromPeer(
       return "ok"
 
     case "USER_VISIBLE_SCENE_BOUNDS": {
+      const followers = followersOf(room, peer.id)
+      if (followers.length === 0) return "ok"
       const upstream = upstreamOf(room, peer.id)
-      for (const followerId of followersOf(room, peer.id)) {
+      const frame = frameOf({
+        type: "USER_VISIBLE_SCENE_BOUNDS",
+        payload: { connectionId: peer.id, bounds: message.payload.bounds },
+      })
+      for (const followerId of followers) {
         if (upstream.has(followerId)) continue
-        room.seats.get(followerId)?.peer.send({
-          type: "USER_VISIBLE_SCENE_BOUNDS",
-          payload: { connectionId: peer.id, bounds: message.payload.bounds },
-        })
+        room.seats.get(followerId)?.peer.send(frame)
       }
       return "ok"
     }
@@ -655,10 +795,14 @@ export async function receiveFromPeer(
       return "ok"
 
     case "MOUSE_LOCATION":
-      publish(room, peer, {
-        type: "MOUSE_LOCATION",
-        payload: { ...message.payload, connectionId: peer.id },
-      })
+      publish(
+        room,
+        peer,
+        frameOf({
+          type: "MOUSE_LOCATION",
+          payload: { ...message.payload, connectionId: peer.id },
+        }),
+      )
       return "ok"
 
     default:
@@ -681,10 +825,13 @@ export async function leaveRoom(
     reapIfIdle(registry, room)
     return
   }
-  publish(room, peer, rosterMessage(room))
+  publish(room, peer, rosterFrame(room))
 }
 
 // --- link lifecycle ---
+// Everything below runs after its change is committed, and raises
+// `accessEpoch` first, even with no Room open: a socket still in its
+// handshake read the old access and has no seat to find yet.
 
 const closeAsDead = (peer: RoomPeer) =>
   peer.close(LINK_DEAD_CLOSE_CODE, LINK_DEAD_CLOSE_REASON)
@@ -746,6 +893,7 @@ export async function endLinkRoom(
   registry: RoomRegistry,
   roomId: string,
 ): Promise<void> {
+  registry.accessEpoch++
   const room = registry.rooms.get(roomId)
   if (!room) return
   // `access` is read once the scene has loaded.
@@ -776,6 +924,7 @@ export async function moveRoomToSpace(
   roomId: string,
   space: string,
 ): Promise<void> {
+  registry.accessEpoch++
   const room = registry.rooms.get(roomId)
   if (!room) return
   await room.loaded
@@ -802,7 +951,7 @@ export async function roomElements(
   const room = registry.rooms.get(roomId)
   if (!room) return null
   await room.loaded
-  return registry.rooms.get(roomId) === room ? room.elements : null
+  return registry.rooms.get(roomId) === room ? sceneOf(room) : null
 }
 
 /** Whether a seat's member can open the drawing; never true for a guest. */
@@ -823,6 +972,7 @@ async function endRoom(
   roomId: string,
   hangUp: (seat: Seat, access: AccessRow | null) => void,
 ): Promise<void> {
+  registry.accessEpoch++
   const room = registry.rooms.get(roomId)
   if (!room) return
 
@@ -832,8 +982,7 @@ async function endRoom(
   // Clear seats before the flush: that freezes the scene the write sees.
   // Peers are captured first, so their close hooks find nothing to flush.
   const seats = [...room.seats.values()]
-  room.seats.clear()
-  room.follows.clear()
+  clearSeats(room)
 
   await flushRoom(registry, room)
   reapIfIdle(registry, room)
@@ -850,6 +999,7 @@ export async function evictNonMembers(
   registry: RoomRegistry,
   roomId: string,
 ): Promise<void> {
+  registry.accessEpoch++
   const room = registry.rooms.get(roomId)
   if (!room) return
 
@@ -872,6 +1022,7 @@ export async function rejoinLinkVisitors(
   registry: RoomRegistry,
   roomId: string,
 ): Promise<void> {
+  registry.accessEpoch++
   const room = registry.rooms.get(roomId)
   if (!room) return
   await room.loaded
@@ -892,6 +1043,7 @@ export async function evictUser(
   registry: RoomRegistry,
   userId: string,
 ): Promise<void> {
+  registry.accessEpoch++
   await Promise.all(
     [...registry.rooms.values()].map((room) =>
       evictSeats(registry, room, (seat) => seat.userId === userId),
@@ -907,6 +1059,7 @@ export async function rejoinUser(
   registry: RoomRegistry,
   userId: string,
 ): Promise<void> {
+  registry.accessEpoch++
   await Promise.all(
     [...registry.rooms.values()].map((room) =>
       evictSeats(
@@ -927,6 +1080,7 @@ export async function evictSessions(
   registry: RoomRegistry,
   sessionIds: ReadonlySet<string>,
 ): Promise<void> {
+  registry.accessEpoch++
   await Promise.all(
     [...registry.rooms.values()].map((room) =>
       evictSeats(
