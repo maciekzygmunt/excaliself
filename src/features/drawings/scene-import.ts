@@ -11,7 +11,11 @@ import {
 } from "@/features/collab/room-files"
 import { assertFolderTarget } from "@/features/folders/ownership"
 import { lockFolderTree, type Tx } from "@/features/folders/tree-lock"
-import { requireSpaceEditor } from "@/features/spaces/access"
+import {
+  type Actor,
+  actorId,
+  requireSpaceEditor,
+} from "@/features/spaces/access"
 import { dataUrlToBytes } from "./file-bytes"
 import { referencedFileIds } from "./scene-write"
 import { sceneText } from "./search"
@@ -128,7 +132,7 @@ export async function insertPreparedDrawing(
 /** Imports one dropped file's scene into a folder, or the root of `space`. */
 export async function importDrawing(
   db: Db,
-  userId: string,
+  actor: Actor,
   input: {
     name: string
     folderId: string | null
@@ -142,16 +146,16 @@ export async function importDrawing(
     await lockFolderTree(tx, "place")
     // Inside a folder the drawing takes the folder's space.
     const space = input.folderId
-      ? await assertFolderTarget(tx, userId, input.folderId)
+      ? await assertFolderTarget(tx, actor, input.folderId)
       : input.space
-    await requireSpaceEditor(tx, userId, space)
+    await requireSpaceEditor(tx, actor, space)
     const now = new Date()
     const importedAt = new Date(Math.min(input.lastModified, now.getTime()))
     const id = await insertPreparedDrawing(tx, prepared, {
       name: input.name,
       folderId: input.folderId,
       space,
-      createdBy: userId,
+      createdBy: actorId(actor),
       createdAt: importedAt,
       updatedAt: importedAt,
     })

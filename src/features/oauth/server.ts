@@ -4,6 +4,11 @@ import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
 import { z } from "zod"
 import { db } from "@/db"
+import {
+  clientSpacesSchema,
+  requireOwnSpaces,
+} from "@/features/spaces/client-spaces"
+import { sharedSpacesOf } from "@/features/spaces/shared-spaces"
 import { authMiddleware } from "@/middleware/auth"
 import { checkAuthorizeRequest, clientRedirect } from "./authorize"
 import { originOf } from "./endpoints"
@@ -33,28 +38,34 @@ export const getAuthorizeRequest = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const result = await check(data)
     if (result.kind !== "ok") return result
-    const { name, email } = context.session.user
+    const { id, name, email } = context.session.user
     return {
       kind: "consent" as const,
       clientName: result.clientName,
       redirectHost: new URL(result.redirectUri).host,
       member: { name, email },
+      sharedSpaces: await sharedSpacesOf(db, id),
     }
   })
 
 /** Allow: a one-time code for the client, at its redirect URI. */
 export const approveAuthorize = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(authorizeParams)
-  .handler(async ({ data, context }) => {
-    const result = await check(data)
+  .validator(
+    z.object({ params: authorizeParams, spaceIds: clientSpacesSchema }),
+  )
+  .handler(async ({ data: { params, spaceIds }, context }) => {
+    const result = await check(params)
     if (result.kind === "invalid") throw new Error(result.message)
     if (result.kind === "error") return { redirectTo: result.redirectTo }
+    const userId = context.session.user.id
+    await requireOwnSpaces(db, userId, spaceIds)
     const code = await createGrant(db, {
-      userId: context.session.user.id,
+      userId,
       clientId: result.clientId,
       redirectUri: result.redirectUri,
       codeChallenge: result.codeChallenge,
+      spaceIds,
     })
     return {
       redirectTo: clientRedirect(result.redirectUri, originOf(getRequest()), {

@@ -31,7 +31,11 @@ beforeAll(async () => {
 }, 30_000)
 
 async function call(name: string, args: object) {
-  const server = createMcpServer(db, { ...member, client: "test" }, origin)
+  const server = createMcpServer(
+    db,
+    { ...member, client: "test", spaceIds: null },
+    origin,
+  )
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
     sessionIdGenerator: undefined,

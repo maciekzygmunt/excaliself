@@ -35,9 +35,13 @@ beforeAll(async () => {
 async function call(
   name: string,
   args: object,
-  as: Omit<Member, "client"> = member,
+  as: Omit<Member, "client" | "spaceIds"> = member,
 ) {
-  const server = createMcpServer(db, { ...as, client: "test" }, origin)
+  const server = createMcpServer(
+    db,
+    { ...as, client: "test", spaceIds: null },
+    origin,
+  )
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
     sessionIdGenerator: undefined,
@@ -66,7 +70,11 @@ async function call(
   }
 }
 
-async function tool(name: string, args: object, as?: Omit<Member, "client">) {
+async function tool(
+  name: string,
+  args: object,
+  as?: Omit<Member, "client" | "spaceIds">,
+) {
   const result = await call(name, args, as)
   expect(result.isError, result.content[0].text).not.toBe(true)
   return JSON.parse(result.content[0].text)
@@ -75,7 +83,7 @@ async function tool(name: string, args: object, as?: Omit<Member, "client">) {
 async function refused(
   name: string,
   args: object,
-  as?: Omit<Member, "client">,
+  as?: Omit<Member, "client" | "spaceIds">,
 ) {
   const result = await call(name, args, as)
   expect(result.isError).toBe(true)

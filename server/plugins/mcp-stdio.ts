@@ -35,7 +35,7 @@ async function serve(out: Writable) {
     () =>
       createMcpServer(
         db,
-        { ...demoAdmin, client: "A local AI client" },
+        { ...demoAdmin, client: "A local AI client", spaceIds: null },
         origin,
       ),
     {

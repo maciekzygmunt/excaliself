@@ -43,9 +43,13 @@ beforeAll(async () => {
 async function call(
   name: string,
   args: object,
-  member: Omit<Member, "client"> = demoAdmin,
+  member: Omit<Member, "client" | "spaceIds"> = demoAdmin,
 ) {
-  const server = createMcpServer(db, { ...member, client: "test" }, origin)
+  const server = createMcpServer(
+    db,
+    { ...member, client: "test", spaceIds: null },
+    origin,
+  )
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
     sessionIdGenerator: undefined,

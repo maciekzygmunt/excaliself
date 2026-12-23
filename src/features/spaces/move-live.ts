@@ -6,6 +6,7 @@ import type { Db } from "@/db"
 import { PRIVATE_SPACE } from "@/db/schema"
 import { rooms } from "@/features/collab/room-registry"
 import { moveRoomToSpace } from "@/features/collab/room-session"
+import type { Actor } from "./access"
 import {
   type MoveItem,
   moveDrawingsToSpace,
@@ -18,7 +19,7 @@ const moveRooms = (drawingIds: string[], space: string) =>
 /** {@link moveToSpace}, then the Rooms. Returns the moved drawing ids. */
 export async function moveItemToSpace(
   db: Db,
-  userId: string,
+  actor: Actor,
   item: MoveItem,
   space: string,
   targetFolderId: string | null,
@@ -26,7 +27,7 @@ export async function moveItemToSpace(
 ): Promise<string[]> {
   const drawingIds = await moveToSpace(
     db,
-    userId,
+    actor,
     item,
     space,
     targetFolderId,
@@ -39,11 +40,11 @@ export async function moveItemToSpace(
 /** {@link moveDrawingsToSpace}, then the Rooms. */
 export async function moveDrawingsToSpaceLive(
   db: Db,
-  userId: string,
+  actor: Actor,
   ids: string[],
   space: string,
   sourceSpace: string = PRIVATE_SPACE,
 ): Promise<void> {
-  await moveDrawingsToSpace(db, userId, ids, space, sourceSpace)
+  await moveDrawingsToSpace(db, actor, ids, space, sourceSpace)
   await moveRooms(ids, space)
 }

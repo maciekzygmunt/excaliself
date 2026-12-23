@@ -3,6 +3,10 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { db } from "@/db"
+import {
+  clientSpacesSchema,
+  requireOwnSpaces,
+} from "@/features/spaces/client-spaces"
 import { authMiddleware } from "@/middleware/auth"
 import {
   createAccessToken,
@@ -18,10 +22,17 @@ export const getAccessTokens = createServerFn({ method: "GET" })
 
 export const createToken = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ name: z.string().trim().min(1).max(100) }))
-  .handler(({ data, context }) =>
-    createAccessToken(db, context.session.user.id, data.name),
+  .validator(
+    z.object({
+      name: z.string().trim().min(1).max(100),
+      spaceIds: clientSpacesSchema,
+    }),
   )
+  .handler(async ({ data, context }) => {
+    const userId = context.session.user.id
+    await requireOwnSpaces(db, userId, data.spaceIds)
+    return createAccessToken(db, userId, data)
+  })
 
 export const revokeToken = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

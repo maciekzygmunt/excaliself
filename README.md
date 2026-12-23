@@ -221,8 +221,8 @@ The tools:
   everything in it, to the trash. `restore_drawing` and `restore_folder` take
   them out again.
 
-A token or a connected app acts as you: it sees what you see, and it can
-trash what you can trash. It can create drawings and folders, add items to
+A token or a connected app acts as you: it sees what you see, or only the
+spaces you pick when you connect it, and it can trash what you can trash. It can create drawings and folders, add items to
 the Team library, and move drawings between folders, or between shared
 spaces once you confirm. It cannot change what is in a drawing until you
 click **Apply**, and it cannot delete anything for

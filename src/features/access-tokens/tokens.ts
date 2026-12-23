@@ -16,7 +16,11 @@ export const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex")
 
 /** Returns the token itself: the only time it exists outside the client. */
-export async function createAccessToken(db: Db, userId: string, name: string) {
+export async function createAccessToken(
+  db: Db,
+  userId: string,
+  { name, spaceIds }: { name: string; spaceIds: string[] | null },
+) {
   const token = `${PREFIX}${randomBytes(32).toString("base64url")}`
   const id = randomUUID()
   await db.insert(accessTokens).values({
@@ -25,6 +29,7 @@ export async function createAccessToken(db: Db, userId: string, name: string) {
     name,
     tokenHash: hashToken(token),
     start: token.slice(0, PREFIX.length + 4),
+    spaceIds,
     createdAt: new Date(),
   })
   return { id, token }
@@ -36,6 +41,7 @@ export function listAccessTokens(db: Db, userId: string) {
       id: accessTokens.id,
       name: accessTokens.name,
       start: accessTokens.start,
+      spaceIds: accessTokens.spaceIds,
       lastUsedAt: accessTokens.lastUsedAt,
       createdAt: accessTokens.createdAt,
     })
@@ -65,6 +71,7 @@ export async function memberForToken(db: Db, token: string) {
         name: users.name,
         email: users.email,
         client: accessTokens.name,
+        spaceIds: accessTokens.spaceIds,
       },
     })
     .from(accessTokens)

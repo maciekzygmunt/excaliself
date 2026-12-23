@@ -6,7 +6,11 @@ import type { Db } from "@/db"
 import { drawings, type Space } from "@/db/schema"
 import { assertFolderTarget } from "@/features/folders/ownership"
 import { lockFolderTree } from "@/features/folders/tree-lock"
-import { requireSpaceEditor } from "@/features/spaces/access"
+import {
+  type Actor,
+  actorId,
+  requireSpaceEditor,
+} from "@/features/spaces/access"
 import { sceneText } from "./search"
 
 /**
@@ -16,7 +20,7 @@ import { sceneText } from "./search"
  */
 export async function insertDrawing(
   db: Db,
-  userId: string,
+  actor: Actor,
   input: {
     name: string
     folderId: string | null
@@ -29,9 +33,9 @@ export async function insertDrawing(
   return db.transaction(async (tx) => {
     await lockFolderTree(tx, "place")
     const space = input.folderId
-      ? await assertFolderTarget(tx, userId, input.folderId)
+      ? await assertFolderTarget(tx, actor, input.folderId)
       : input.space
-    await requireSpaceEditor(tx, userId, space)
+    await requireSpaceEditor(tx, actor, space)
     await tx.insert(drawings).values({
       id,
       name: input.name,
@@ -39,7 +43,7 @@ export async function insertDrawing(
       searchText: sceneText(input.elements),
       folderId: input.folderId,
       space,
-      createdBy: userId,
+      createdBy: actorId(actor),
       createdAt: now,
       updatedAt: now,
     })
