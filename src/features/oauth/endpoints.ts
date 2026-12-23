@@ -45,6 +45,16 @@ const json = (body: unknown, status = 200) =>
     headers: { ...CORS, "Cache-Control": "no-store" },
   })
 
+// With BASE_URL set, discovery is the same for every request. Without it the
+// origin comes from request headers, which a shared cache must not store.
+const discovery = (body: unknown) =>
+  Response.json(body, {
+    headers: {
+      ...CORS,
+      "Cache-Control": env.BASE_URL ? "public, max-age=300" : "no-store",
+    },
+  })
+
 const oauthError = (error: string, description: string, status = 400) =>
   json({ error, error_description: description }, status)
 
@@ -54,7 +64,7 @@ export const preflight = () =>
 /** RFC 9728: where the MCP endpoint's tokens come from. */
 export function protectedResourceMetadata(request: Request) {
   const origin = originOf(request)
-  return json({
+  return discovery({
     resource: mcpResource(origin),
     authorization_servers: [origin],
     bearer_methods_supported: ["header"],
@@ -65,7 +75,7 @@ export function protectedResourceMetadata(request: Request) {
 /** RFC 8414. The issuer is the bare origin. */
 export function authorizationServerMetadata(request: Request) {
   const origin = originOf(request)
-  return json({
+  return discovery({
     issuer: origin,
     authorization_endpoint: `${origin}/oauth/authorize`,
     token_endpoint: `${origin}/api/oauth/token`,

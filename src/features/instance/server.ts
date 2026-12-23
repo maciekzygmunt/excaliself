@@ -10,34 +10,36 @@ import packageJson from "../../../package.json"
 export const getInstanceStats = createServerFn({ method: "GET" })
   .middleware([adminMiddleware])
   .handler(async () => {
-    const [userCount] = await db.select({ value: count() }).from(users)
     // Drawing count matches what users see (trash excluded); storage is the
     // physical bytes held, trash included — scene JSON and the embedded
-    // images in drawing_files.
-    const [drawingCount] = await db
-      .select({ value: count() })
-      .from(drawings)
-      .where(isNull(drawings.deletedAt))
-    const [sceneBytes] = await db
-      .select({
-        value: sql`coalesce(sum(octet_length(${drawings.data})), 0)`.mapWith(
-          Number,
-        ),
-      })
-      .from(drawings)
-    const [fileBytes] = await db
-      .select({
-        value:
-          sql`coalesce(sum(octet_length(${drawingFiles.bytes})), 0)`.mapWith(
+    // images in drawing_files. octet_length reads a stored value's size from
+    // its header, so neither sum loads the scenes or images.
+    const [[userCount], [drawingStats], [fileStats]] = await Promise.all([
+      db.select({ value: count() }).from(users),
+      db
+        .select({
+          live: sql`count(*) filter (where ${isNull(drawings.deletedAt)})`.mapWith(
             Number,
           ),
-      })
-      .from(drawingFiles)
+          bytes: sql`coalesce(sum(octet_length(${drawings.data})), 0)`.mapWith(
+            Number,
+          ),
+        })
+        .from(drawings),
+      db
+        .select({
+          bytes:
+            sql`coalesce(sum(octet_length(${drawingFiles.bytes})), 0)`.mapWith(
+              Number,
+            ),
+        })
+        .from(drawingFiles),
+    ])
 
     return {
       version: packageJson.version,
       userCount: userCount.value,
-      drawingCount: drawingCount.value,
-      storageBytes: sceneBytes.value + fileBytes.value,
+      drawingCount: drawingStats.live,
+      storageBytes: drawingStats.bytes + fileStats.bytes,
     }
   })

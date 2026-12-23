@@ -4,8 +4,9 @@ import { eq } from "drizzle-orm"
 import { beforeAll, expect, test, vi } from "vitest"
 import type { Db } from "@/db"
 import { createPreviewDb } from "@/db/preview"
-import { users } from "@/db/schema"
+import { oauthClients, oauthGrants, users } from "@/db/schema"
 import { checkAuthorizeRequest } from "./authorize"
+import { deleteUnusedOAuthRows } from "./cleanup"
 import {
   createGrant,
   listGrants,
@@ -14,8 +15,11 @@ import {
   revokeGrant,
 } from "./grants"
 
-vi.mock("@/env", () => ({ env: {} }))
-const { register, token } = await import("./endpoints")
+const env = vi.hoisted((): { BASE_URL?: string } => ({}))
+vi.mock("@/env", () => ({ env }))
+const { authorizationServerMetadata, register, token } = await import(
+  "./endpoints"
+)
 
 const ORIGIN = "https://draw.example.com"
 const CALLBACK = "https://claude.ai/api/mcp/auth_callback"
@@ -309,4 +313,40 @@ test("an authorization request needs a registered redirect URI and S256 PKCE", a
       ORIGIN,
     ),
   ).toMatchObject({ kind: "error" })
+})
+
+test("cleanup drops untraded grants and unused clients, and keeps connected apps", async () => {
+  const connected = await authorize()
+  await callToken(connected.exchange)
+  const abandoned = await authorize()
+
+  // More than one batch.
+  await db.insert(oauthClients).values(
+    Array.from({ length: 1_001 }, (_, i) => ({
+      id: `unused-${i}`,
+      name: "Unused",
+      redirectUris: [],
+    })),
+  )
+
+  const inADay = new Date(Date.now() + 25 * 60 * 60_000)
+  await deleteUnusedOAuthRows(db, inADay)
+
+  const clients = await db.select({ id: oauthClients.id }).from(oauthClients)
+  const grants = await db.select({ id: oauthGrants.clientId }).from(oauthGrants)
+  expect(clients).toContainEqual({ id: connected.clientId })
+  expect(grants).toContainEqual({ id: connected.clientId })
+  expect(clients).not.toContainEqual({ id: abandoned.clientId })
+  expect(clients.filter(({ id }) => id.startsWith("unused-"))).toEqual([])
+})
+
+test("discovery is cacheable only when BASE_URL fixes the origin", () => {
+  const cacheControl = () =>
+    authorizationServerMetadata(new Request(ORIGIN)).headers.get(
+      "cache-control",
+    )
+  expect(cacheControl()).toBe("no-store")
+  env.BASE_URL = ORIGIN
+  expect(cacheControl()).toBe("public, max-age=300")
+  env.BASE_URL = undefined
 })

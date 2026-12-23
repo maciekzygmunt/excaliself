@@ -19,6 +19,9 @@ description: The settings of a deployment. Docker Compose takes them from .env, 
 
 `docker-compose.yaml` builds `DATABASE_URL` for the app from the Postgres values.
 To use your own Postgres, change `DATABASE_URL` in the compose file.
+The app opens up to 25 connections and stops a query after 30 seconds by
+default. PgBouncer refuses that timeout: add `statement_timeout` to its
+`ignore_startup_parameters`, and set the limit on the database role instead.
 
 `GET /api/health` returns `200` when the app is up and can reach Postgres.
 
