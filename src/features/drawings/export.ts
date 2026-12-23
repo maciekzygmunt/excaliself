@@ -6,8 +6,6 @@ import { getDrawingWithFiles } from "./server"
 
 // Lazy: keeps Excalidraw out of the SSR bundle and the Home chunk
 const loadExportFile = createClientOnlyFn(() => import("./export-file"))
-// Lazy too: only a multi-drawing export needs the zip library
-const loadZip = createClientOnlyFn(() => import("fflate"))
 
 /** Loads a drawing with its images as an `.excalidraw` file, without opening it. */
 export async function fetchDrawingFile(id: string): Promise<File> {
@@ -56,6 +54,25 @@ export function distinctFileNames(names: string[]): string[] {
   })
 }
 
+// One worker for the whole archive: fflate's own `zip` starts one per big file.
+async function zipInWorker(entries: Record<string, Uint8Array<ArrayBuffer>>) {
+  const worker = new Worker(new URL("./zip.worker.ts", import.meta.url), {
+    type: "module",
+  })
+  try {
+    return await new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
+      worker.onmessage = ({ data }) => resolve(data)
+      worker.onerror = reject
+      worker.postMessage(
+        entries,
+        Object.values(entries).map((bytes) => bytes.buffer),
+      )
+    })
+  } finally {
+    worker.terminate()
+  }
+}
+
 const FETCH_CONCURRENCY = 4
 
 /**
@@ -70,20 +87,12 @@ export async function exportDrawings(drawings: { id: string }[]) {
     downloadFile(files[0])
     return
   }
-  const [{ zip }, contents] = await Promise.all([
-    loadZip(),
-    Promise.all(files.map(async (f) => new Uint8Array(await f.arrayBuffer()))),
-  ])
-  const names = distinctFileNames(files.map((f) => f.name))
-  const entries = Object.fromEntries(
-    names.map((name, i) => [name, contents[i]]),
+  const contents = await Promise.all(
+    files.map(async (f) => new Uint8Array(await f.arrayBuffer())),
   )
-  // Compresses in workers, so the page stays responsive. The fastest level:
-  // most of a big export is images, which hardly shrink.
-  const bytes = await new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) =>
-    zip(entries, { level: 1 }, (error, data) =>
-      error ? reject(error) : resolve(data),
-    ),
+  const names = distinctFileNames(files.map((f) => f.name))
+  const bytes = await zipInWorker(
+    Object.fromEntries(names.map((name, i) => [name, contents[i]])),
   )
   const date = new Date().toISOString().slice(0, 10)
   downloadFile(

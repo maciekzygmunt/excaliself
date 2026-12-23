@@ -24,7 +24,7 @@ const IMPORT_CONCURRENCY = 3
  * appState to keep; elements and images go as they are, so images are never
  * turned into JSON and back.
  */
-async function readScene(
+export async function readScene(
   {
     getNonDeletedElements,
     loadFromBlob,
@@ -34,7 +34,7 @@ async function readScene(
 ) {
   const scene = await loadFromBlob(file, null, null)
   const elements = getNonDeletedElements(scene.elements)
-  const used = new Set(
+  const used = new Set<string>(
     elements.flatMap((element) =>
       element.type === "image" && element.fileId ? [element.fileId] : [],
     ),
@@ -43,7 +43,7 @@ async function readScene(
     ...JSON.parse(serializeAsJSON([], scene.appState, {}, "local")),
     elements,
     files: Object.fromEntries(
-      Object.entries(scene.files).filter(([, file]) => used.has(file.id)),
+      Object.entries(scene.files).filter(([id]) => used.has(id)),
     ),
   }
 }
