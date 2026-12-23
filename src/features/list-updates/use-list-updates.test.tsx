@@ -160,6 +160,29 @@ test("the first item in a hidden space refetches the member's spaces", async () 
   expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
 })
 
+test("a comment frame waits for a read of a thread to be saved", async () => {
+  const { queryClient, invalidatedKeys } = renderListUpdates()
+  act(() => sockets[0].open())
+  let answer = () => {}
+  const reading = queryClient
+    .getMutationCache()
+    .build(queryClient, {
+      mutationKey: ["comments", "d1"],
+      mutationFn: () =>
+        new Promise<void>((resolve) => {
+          answer = resolve
+        }),
+    })
+    .execute(undefined)
+  await vi.advanceTimersByTimeAsync(0)
+
+  act(() => sockets[0].receive(commentsChanged("d1")))
+  expect(invalidatedKeys()).toEqual([])
+  answer()
+  await reading
+  expect(invalidatedKeys()).toEqual([["comments", "d1"]])
+})
+
 test("the last item leaving Team refetches the member's spaces", async () => {
   const { queryClient, invalidatedKeys } = renderListUpdates()
   act(() => sockets[0].open())

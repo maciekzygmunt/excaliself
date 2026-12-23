@@ -81,6 +81,9 @@ export function useListUpdates() {
     const library = createRefetchQueue(queryClient, {
       mutationKey: LIBRARY_KEY,
     })
+    const comments = createRefetchQueue(queryClient, {
+      mutationKey: COMMENTS_KEY,
+    })
 
     const refetch = (queryKey: QueryKey) =>
       void queryClient.invalidateQueries({ queryKey })
@@ -106,7 +109,7 @@ export function useListUpdates() {
         [...inUse].some((space) => isSharedSpace(space) && !known.has(space)) ||
         (known.has(TEAM_SPACE) && !inUse.has(TEAM_SPACE))
       )
-        refetchSpaces()
+        refetch(USER_KEY)
     }
     const refetchTrash = () => {
       refetch(TRASH_KEY)
@@ -146,7 +149,8 @@ export function useListUpdates() {
       else if (kind === SPACES_CHANGED) lists.add(refetchSpaces)
       else if (kind === LIVE_CHANGED) refetchLive()
       else if (kind === "edits") refetch([...EDITS_KEY, detail])
-      else if (kind === "comments") refetch([...COMMENTS_KEY, detail])
+      else if (kind === "comments")
+        comments.add(() => refetch([...COMMENTS_KEY, detail]))
       else if (kind === "library") libraryChangedTo(Number(detail))
     }
 
@@ -203,6 +207,7 @@ export function useListUpdates() {
       if (retryTimer !== null) clearTimeout(retryTimer)
       lists.stop()
       library.stop()
+      comments.stop()
       const last = socket
       socket = null
       last?.close()

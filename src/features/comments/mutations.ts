@@ -73,6 +73,8 @@ export function useMarkRead(drawingId: string) {
   return useMutation({
     mutationFn: (threadId: string) =>
       markCommentThreadRead({ data: threadId, headers }),
+    // The lists socket holds this drawing's refetches while this runs.
+    mutationKey: queryKey,
     onMutate: async (threadId) => {
       // A refetch already under way would bring the dot back: run it after.
       const refetching = queryClient.isFetching({ queryKey }) > 0
@@ -81,17 +83,10 @@ export function useMarkRead(drawingId: string) {
         queryKey,
         (threads) => threads && patchById(threads, threadId, { unread: false }),
       )
-      const patchedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt
-      return { refetching, patchedAt }
+      return { refetching }
     },
     onSettled: (_data, _error, _threadId, before) => {
-      const state = queryClient.getQueryState(queryKey)
-      if (
-        before?.refetching ||
-        state?.fetchStatus === "fetching" ||
-        state?.dataUpdatedAt !== before?.patchedAt
-      )
-        return queryClient.invalidateQueries({ queryKey })
+      if (before?.refetching) queryClient.invalidateQueries({ queryKey })
     },
   })
 }
