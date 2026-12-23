@@ -9,6 +9,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react"
+import { useState } from "react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenuAction } from "@/components/ui/sidebar"
+import { useOpenedOnce } from "@/hooks/use-opened-once"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 
@@ -56,8 +58,11 @@ export function TreeRowActions({
   onDuplicate,
   onExport,
 }: TreeRowActionsProps) {
+  const [open, setOpen] = useState(false)
+  // A long tree has hundreds of these menus, and few ever open.
+  const mounted = useOpenedOnce(open)
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         render={
           <SidebarMenuAction
@@ -77,73 +82,75 @@ export function TreeRowActions({
       >
         <MoreHorizontal className="h-3.5! w-3.5!" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        side="right"
-        align="start"
-        finalFocus={menuFinalFocus}
-        // Portaled, but still a React child of the row — clicks bubble
-        // through the React tree to ancestor triggers such as FolderItem's
-        // CollapsibleTrigger unless fenced here
-        onClick={(e) => e.stopPropagation()}
-      >
-        {onCreateDrawing && (
-          <DropdownMenuItem onClick={onCreateDrawing}>
-            <FilePlus className="mr-2 h-4 w-4" />
-            {m.sidebar_new_drawing()}
-          </DropdownMenuItem>
-        )}
-        {onToggleStar &&
-          (starred ? (
-            <DropdownMenuItem onClick={onToggleStar}>
-              <StarOff className="mr-2 h-4 w-4" />
-              {m.drawings_action_unstar()}
+      {mounted && (
+        <DropdownMenuContent
+          side="right"
+          align="start"
+          finalFocus={menuFinalFocus}
+          // Portaled, but still a React child of the row — clicks bubble
+          // through the React tree to ancestor triggers such as FolderItem's
+          // CollapsibleTrigger unless fenced here
+          onClick={(e) => e.stopPropagation()}
+        >
+          {onCreateDrawing && (
+            <DropdownMenuItem onClick={onCreateDrawing}>
+              <FilePlus className="mr-2 h-4 w-4" />
+              {m.sidebar_new_drawing()}
             </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem onClick={onToggleStar}>
-              <Star className="mr-2 h-4 w-4" />
-              {m.drawings_action_star()}
+          )}
+          {onToggleStar &&
+            (starred ? (
+              <DropdownMenuItem onClick={onToggleStar}>
+                <StarOff className="mr-2 h-4 w-4" />
+                {m.drawings_action_unstar()}
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onClick={onToggleStar}>
+                <Star className="mr-2 h-4 w-4" />
+                {m.drawings_action_star()}
+              </DropdownMenuItem>
+            ))}
+          {onStartRename && (
+            <DropdownMenuItem onClick={onStartRename}>
+              <Pencil className="mr-2 h-4 w-4" />
+              {m.drawings_action_rename()}
             </DropdownMenuItem>
-          ))}
-        {onStartRename && (
-          <DropdownMenuItem onClick={onStartRename}>
-            <Pencil className="mr-2 h-4 w-4" />
-            {m.drawings_action_rename()}
-          </DropdownMenuItem>
-        )}
-        {onDuplicate && (
-          <DropdownMenuItem onClick={onDuplicate}>
-            <Copy className="mr-2 h-4 w-4" />
-            {m.drawings_action_duplicate()}
-          </DropdownMenuItem>
-        )}
-        {onExport && (
-          <DropdownMenuItem onClick={onExport}>
-            <Download className="mr-2 h-4 w-4" />
-            {m.drawings_action_export()}
-          </DropdownMenuItem>
-        )}
-        {moveToSpace && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={moveToSpace.onSelect}>
-              <Users className="mr-2 h-4 w-4" />
-              {moveToSpace.label}
+          )}
+          {onDuplicate && (
+            <DropdownMenuItem onClick={onDuplicate}>
+              <Copy className="mr-2 h-4 w-4" />
+              {m.drawings_action_duplicate()}
             </DropdownMenuItem>
-          </>
-        )}
-        {onTrash && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={onTrash}
-              className="text-destructive focus:text-destructive"
-            >
-              <Trash2 className="mr-2 h-4 w-4" />
-              {m.drawings_action_trash()}
+          )}
+          {onExport && (
+            <DropdownMenuItem onClick={onExport}>
+              <Download className="mr-2 h-4 w-4" />
+              {m.drawings_action_export()}
             </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
+          )}
+          {moveToSpace && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={moveToSpace.onSelect}>
+                <Users className="mr-2 h-4 w-4" />
+                {moveToSpace.label}
+              </DropdownMenuItem>
+            </>
+          )}
+          {onTrash && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={onTrash}
+                className="text-destructive focus:text-destructive"
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                {m.drawings_action_trash()}
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      )}
     </DropdownMenu>
   )
 }

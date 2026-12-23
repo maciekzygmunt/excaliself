@@ -9,7 +9,7 @@ import {
   StarOff,
   Trash2,
 } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
 import { RenameDialog } from "@/components/rename-dialog"
 import { useCanEditSpace } from "@/components/space-label"
 import {
@@ -64,12 +64,6 @@ export function DrawingPaletteContext({
   const moveMutation = useMoveDrawingToFolder()
   const moveMutate = moveMutation.mutate
   const trashDrawing = useTrashDrawing()
-  // Latest-ref so the section memo doesn't rebuild every render just because
-  // useTrashDrawing returns a fresh closure each time
-  const trashDrawingRef = useRef(trashDrawing)
-  useEffect(() => {
-    trashDrawingRef.current = trashDrawing
-  })
 
   const section = useMemo<PaletteContextSection | null>(() => {
     if (!drawing) return null
@@ -138,7 +132,7 @@ export function DrawingPaletteContext({
             // Instant, no confirm — the mutation shows the undo toast itself.
             // The viewed drawing was just trashed, so land on Home, not on a
             // read-only canvas under a purge banner.
-            trashDrawingRef.current(drawing)
+            trashDrawing(drawing)
             navigate({ to: "/draw" })
           },
         },
@@ -152,6 +146,7 @@ export function DrawingPaletteContext({
     duplicateMutate,
     flushCanvas,
     moveMutate,
+    trashDrawing,
     navigate,
   ])
 

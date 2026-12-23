@@ -10,7 +10,7 @@ import { useActiveSpace } from "./ActiveSpace"
 type Step = {
   id: "spaces" | "search" | "new-drawing" | "share"
   /** Home steps point into the sidebar; the Share step waits for a drawing. */
-  home: boolean
+  route: "/draw" | "/draw/$id"
   // Message functions, called at render so they follow the locale.
   title: () => string
   body: (keys: { palette: string }) => string
@@ -22,21 +22,21 @@ type Step = {
 export const TOUR_STEPS: Step[] = [
   {
     id: "spaces",
-    home: true,
+    route: "/draw",
     title: m.tour_spaces_title,
     body: () => m.tour_spaces_body(),
     side: "right",
   },
   {
     id: "search",
-    home: true,
+    route: "/draw",
     title: m.tour_search_title,
     body: ({ palette }) => m.tour_search_body({ palette }),
     side: "right",
   },
   {
     id: "new-drawing",
-    home: true,
+    route: "/draw",
     title: m.tour_new_drawing_title,
     body: () => m.tour_new_drawing_body(),
     tryLabel: m.tour_new_drawing_try,
@@ -44,7 +44,7 @@ export const TOUR_STEPS: Step[] = [
   },
   {
     id: "share",
-    home: false,
+    route: "/draw/$id",
     title: m.tour_share_title,
     body: () => m.tour_share_body(),
     side: "bottom",
@@ -80,7 +80,7 @@ function writeProgress(userId: string, progress: Progress) {
 export function FirstVisitTour({ userId }: { userId: string }) {
   const [progress, setProgress] = useState<Progress | null>(null)
   const { isMobile, state } = useSidebar()
-  const onHome = Boolean(useMatchRoute()({ to: "/draw" }))
+  const matchRoute = useMatchRoute()
   const { activeSpace } = useActiveSpace()
   const isApple = useIsApplePlatform()
   const primaryRef = useRef<HTMLButtonElement>(null)
@@ -99,7 +99,8 @@ export function FirstVisitTour({ userId }: { userId: string }) {
   const visible =
     step !== null &&
     !isMobile &&
-    (!step.home || (onHome && state === "expanded"))
+    matchRoute({ to: step.route }) !== false &&
+    (step.route !== "/draw" || state === "expanded")
   const target = useTourTarget(visible ? `[data-tour="${step.id}"]` : null)
 
   const save = (next: Progress) => {
@@ -193,8 +194,9 @@ const sameRect = (a: DOMRect, b: DOMRect) =>
   a.height === b.height
 
 /**
- * The element `selector` names, read every frame: it can load late, move, or
- * hide. A dialog on top pauses the tour.
+ * The element `selector` names, and where it is. It can load late, move, or
+ * hide, so it's read again when the page changes, at most once a frame. A
+ * dialog on top pauses the tour.
  */
 function useTourTarget(selector: string | null) {
   const [target, setTarget] = useState<Target | null>(null)
@@ -202,8 +204,15 @@ function useTourTarget(selector: string | null) {
   useEffect(() => {
     if (!selector) return setTarget(null)
     let frame = 0
+    let watched: Element | null = null
     const read = () => {
+      frame = 0
       const element = document.querySelector(selector)
+      if (element !== watched) {
+        if (watched) resizes.unobserve(watched)
+        if (element) resizes.observe(element)
+        watched = element
+      }
       const rect = element?.getBoundingClientRect()
       const covered = document.querySelector('[data-slot="dialog-content"]')
       setTarget((prev) => {
@@ -211,10 +220,27 @@ function useTourTarget(selector: string | null) {
         if (prev?.element === element && sameRect(prev.rect, rect)) return prev
         return { element, rect }
       })
-      frame = requestAnimationFrame(read)
     }
+    const schedule = () => {
+      frame ||= requestAnimationFrame(read)
+    }
+
+    const resizes = new ResizeObserver(schedule)
+    resizes.observe(document.body)
+    const mutations = new MutationObserver(schedule)
+    mutations.observe(document.body, { childList: true, subtree: true })
+    // Captured: scrolls don't bubble. Transitions move things without a resize.
+    const events = ["scroll", "resize", "transitionend", "animationend"]
+    for (const type of events) window.addEventListener(type, schedule, true)
     read()
-    return () => cancelAnimationFrame(frame)
+
+    return () => {
+      cancelAnimationFrame(frame)
+      resizes.disconnect()
+      mutations.disconnect()
+      for (const type of events)
+        window.removeEventListener(type, schedule, true)
+    }
   }, [selector])
 
   return target

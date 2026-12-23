@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
+import { keepUnchangedRows } from "@/lib/keep-unchanged-rows"
 import { pushed } from "@/lib/polling"
 import { getFolders } from "./server"
 
@@ -9,5 +10,6 @@ export const foldersQueryOptions = () =>
   queryOptions({
     queryKey: ["folders"] as const,
     queryFn: () => getFolders(),
+    structuralSharing: keepUnchangedRows,
     ...pushed,
   })

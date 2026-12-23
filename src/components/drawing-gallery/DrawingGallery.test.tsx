@@ -17,8 +17,8 @@ import {
 } from "@/features/drawings/server"
 import type { Folder } from "@/features/folders/queries"
 import type { SharedSpace } from "@/features/spaces/shared-spaces"
+import { formatAgo } from "@/lib/relative-time"
 import { DrawingGallery } from "./DrawingGallery"
-import { renderPreviewSvg } from "./preview"
 
 // Cards poll for live sessions (spec §1.5); these tests are not about the
 // badge, so the poll answers "nobody".
@@ -28,13 +28,13 @@ vi.mock("@/features/collab/server", () => ({
   getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
 }))
 
-// Each card fetches its own scene for the preview.
 vi.mock("@/features/drawings/server", () => ({
-  getDrawingScene: vi.fn(async () => "{}"),
   setDrawingStarred: vi.fn(async () => {}),
   duplicateDrawing: vi.fn(async () => ({ id: "copy", name: "Plan (copy)" })),
   updateDrawing: vi.fn(async () => {}),
 }))
+
+vi.mock("@/lib/relative-time", { spy: true })
 
 // The rename dialog also renames folders; cards never do.
 vi.mock("@/features/folders/server", () => ({ updateFolder: vi.fn() }))
@@ -97,11 +97,6 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }))
 
-// jsdom cannot rasterize Excalidraw scenes — assert cards, not pixels.
-vi.mock("./preview", () => ({
-  renderPreviewSvg: vi.fn(),
-}))
-
 // Radix's popper positions the open menu with ResizeObserver, which jsdom
 // doesn't implement.
 beforeAll(() => {
@@ -119,7 +114,6 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(renderPreviewSvg).mockResolvedValue(null)
 })
 
 // Auto-cleanup needs vitest globals, which this repo leaves off.
@@ -603,4 +597,73 @@ test("the loaded grid fades in instead of swapping in a single frame", () => {
   const grid = container.firstElementChild
   expect(grid?.className).toContain("animate-in")
   expect(grid?.className).toContain("fade-in-0")
+})
+
+test("selecting another card re-renders only that card", () => {
+  const drawings = [1, 2, 3].map((day) =>
+    makeDrawing({ id: `d${day}`, updatedAt: new Date(2026, 0, day) }),
+  )
+  render(<DrawingGallery {...defaultProps} drawings={drawings} selectable />)
+  fireEvent.click(screen.getByRole("checkbox", { name: /Drawing d1/ }))
+
+  // Every card formats its edit time when it renders.
+  const formatted = vi.mocked(formatAgo)
+  formatted.mockClear()
+  fireEvent.click(screen.getByRole("checkbox", { name: /Drawing d2/ }))
+
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(2)
+  expect(new Set(formatted.mock.calls.map(([at]) => at))).toEqual(
+    new Set([drawings[1].updatedAt]),
+  )
+})
+
+test("an open gallery keeps its edit times current", () => {
+  vi.useFakeTimers()
+  const drawing = makeDrawing({ id: "d1", updatedAt: new Date() })
+  render(<DrawingGallery {...defaultProps} drawings={[drawing]} />)
+  expect(screen.getByText("just now")).toBeTruthy()
+
+  act(() => vi.advanceTimersByTime(5 * 60_000))
+  expect(screen.getByText("5m ago")).toBeTruthy()
+})
+
+test("a preview lost to a bad connection comes back; an empty drawing isn't asked for again", async () => {
+  const fetchPreview = vi.fn(async (url: string) => ({
+    status: url.includes("/lost/") ? 200 : 204,
+  }))
+  vi.stubGlobal("fetch", fetchPreview)
+  const gallery = (open: boolean) => (
+    <DrawingGallery
+      {...defaultProps}
+      drawings={
+        open
+          ? [
+              makeDrawing({ id: "lost", name: "Lost" }),
+              makeDrawing({ id: "empty", name: "Empty" }),
+            ]
+          : []
+      }
+    />
+  )
+  const { rerender } = render(gallery(true))
+  fireEvent.error(screen.getByAltText("Preview of Lost"))
+  fireEvent.error(screen.getByAltText("Preview of Empty"))
+  expect(screen.queryByAltText("Preview of Lost")).toBeNull()
+
+  const retried = await screen.findByAltText("Preview of Lost")
+  expect(screen.queryByAltText("Preview of Empty")).toBeNull()
+
+  // Fetched, but unreadable: the placeholder stays.
+  fireEvent.error(retried)
+  expect(screen.queryByAltText("Preview of Lost")).toBeNull()
+  expect(fetchPreview).toHaveBeenCalledTimes(2)
+
+  // A later visit doesn't trust the earlier answer.
+  rerender(gallery(false))
+  rerender(gallery(true))
+  await act(async () => {})
+  fireEvent.error(screen.getByAltText("Preview of Lost"))
+  expect(screen.queryByAltText("Preview of Lost")).toBeNull()
+  await screen.findByAltText("Preview of Lost")
+  expect(fetchPreview).toHaveBeenCalledTimes(3)
 })

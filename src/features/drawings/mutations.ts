@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import { useCallback } from "react"
 import { toast } from "sonner"
 import {
   patchById,
@@ -108,17 +109,19 @@ export function useToggleStarDrawing() {
  * Tier-1 destructive ("Move to trash"): no confirm dialog. The drawing
  * vanishes from the cache instantly and an undo toast appears right away;
  * on server failure the toast is swapped for an error and the cache rolls
- * back. Undo restores the drawing in place, optimistically.
+ * back. Undo restores the drawing in place, optimistically. The returned
+ * function is stable, so memoized cards and rows can take it.
  */
 export function useTrashDrawing() {
   const queryClient = useQueryClient()
-  const queryKey = drawingsQueryOptions().queryKey
   // Key literal, not trashQueryOptions(): importing the trash feature here
   // would drag its server module into every consumer of these mutations.
-  const invalidateTrash = () =>
-    queryClient.invalidateQueries({ queryKey: ["trash"] })
+  const invalidateTrash = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: ["trash"] }),
+    [queryClient],
+  )
 
-  const restoreMutation = useMutation({
+  const { mutate: restore } = useMutation({
     mutationFn: restoreDrawing,
     onError: () => toast.error(m.drawings_restore_failed()),
     onSettled: () => {
@@ -127,44 +130,48 @@ export function useTrashDrawing() {
     },
   })
 
-  const trashMutation = useOptimisticListMutation<
+  const { mutateAsync: trash } = useOptimisticListMutation<
     Drawing,
     Parameters<typeof trashDrawing>[0]
   >({
-    queryKey,
+    queryKey: drawingsQueryOptions().queryKey,
     mutationFn: trashDrawing,
     optimisticUpdate: (drawings, { data: id }) => removeById(drawings, id),
   })
 
-  return (drawing: Drawing) => {
-    const trashed = trashMutation.mutateAsync({ data: drawing.id })
-    trashed.then(
-      () => {
-        invalidateTrash()
-        void refetchTrashChanges(queryClient)
-      },
-      () => {},
-    )
-    const toastId = toast(m.trash_moved(), {
-      action: {
-        label: m.trash_undo(),
-        onClick: () => {
-          // Wait out the in-flight trash call so restore can't race it
-          // server-side; if trashing failed there is nothing to restore.
-          trashed
-            .then(() => {
-              queryClient.setQueryData<Drawing[]>(queryKey, (list = []) =>
-                insertByRecency(list, drawing),
-              )
-              restoreMutation.mutate({ data: drawing.id })
-            })
-            .catch(() => {})
+  return useCallback(
+    (drawing: Drawing) => {
+      const trashed = trash({ data: drawing.id })
+      trashed.then(
+        () => {
+          invalidateTrash()
+          void refetchTrashChanges(queryClient)
         },
-      },
-    })
-    trashed.catch(() => {
-      toast.dismiss(toastId)
-      toast.error(m.trash_move_failed())
-    })
-  }
+        () => {},
+      )
+      const toastId = toast(m.trash_moved(), {
+        action: {
+          label: m.trash_undo(),
+          onClick: () => {
+            // Wait out the in-flight trash call so restore can't race it
+            // server-side; if trashing failed there is nothing to restore.
+            trashed
+              .then(() => {
+                queryClient.setQueryData<Drawing[]>(
+                  drawingsQueryOptions().queryKey,
+                  (list = []) => insertByRecency(list, drawing),
+                )
+                restore({ data: drawing.id })
+              })
+              .catch(() => {})
+          },
+        },
+      })
+      trashed.catch(() => {
+        toast.dismiss(toastId)
+        toast.error(m.trash_move_failed())
+      })
+    },
+    [queryClient, invalidateTrash, trash, restore],
+  )
 }

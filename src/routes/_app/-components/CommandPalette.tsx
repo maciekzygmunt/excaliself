@@ -17,13 +17,16 @@ import {
 import {
   createContext,
   Fragment,
+  memo,
   type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react"
+import { sortDrawings } from "@/components/drawing-gallery/browse"
 import { HintKey } from "@/components/key-hint"
 import { SpaceLabel } from "@/components/space-label"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -143,13 +146,44 @@ const actionRows = (): PaletteRow[] => [
   { kind: "action", id: "sign-out", label: m.palette_sign_out(), icon: LogOut },
 ]
 
+const matchesQuery = (q: string, label: string) =>
+  q === "" || fuzzysort.single(q, label) !== null
+
+const rankedByFuzzy = <T,>(
+  q: string,
+  items: T[],
+  name: (item: T) => string,
+): T[] =>
+  q === ""
+    ? items
+    : fuzzysort.go(q, items, { key: name }).map((result) => result.obj)
+
 type CommandPaletteProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   contextSection?: PaletteContextSection | null
 }
 
-export function CommandPalette({
+/**
+ * The palette's shell, mounted on every page. The dialog drops its content
+ * while closed, so the palette's queries and search run only while it shows.
+ */
+export function CommandPalette(props: CommandPaletteProps) {
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        // The bang beats data-open:animate-in's class+attribute specificity,
+        // which a bare motion-reduce:animate-none loses to (spec §4.3)
+        className="top-[30%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-md motion-reduce:animate-none!"
+      >
+        <PaletteBody {...props} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function PaletteBody({
   open,
   onOpenChange,
   contextSection,
@@ -164,7 +198,7 @@ export function CommandPalette({
     onPick: (folderId: string | null) => void
   } | null>(null)
 
-  // The provider keeps this component mounted across opens — reset on every
+  // Reopening during the exit animation keeps this mounted — reset on every
   // open so the previous session's query or picker can't leak into the next
   useEffect(() => {
     if (open) {
@@ -193,22 +227,23 @@ export function CommandPalette({
   // Actions) only filter — their fixed order is muscle memory, so a score
   // must never reshuffle them. Dynamic lists (drawings, folders, the picker)
   // rank best match first via rankedByFuzzy.
+  // Every list is memoized: moving the selection must not search again.
   const q = query.trim()
-  const matchesQuery = (label: string) =>
-    q === "" || fuzzysort.single(q, label) !== null
-  const matches = (row: PaletteRow) => matchesQuery(row.label)
-  const rankedByFuzzy = <T,>(items: T[], name: (item: T) => string): T[] =>
-    q === ""
-      ? items
-      : fuzzysort.go(q, items, { key: name }).map((result) => result.obj)
 
-  const contextRows: PaletteRow[] = (contextSection?.rows ?? [])
-    .filter((row) => matchesQuery(row.label))
-    .map((row) => ({ kind: "context" as const, ...row }))
+  const contextRows = useMemo<PaletteRow[]>(
+    () =>
+      (contextSection?.rows ?? [])
+        .filter((row) => matchesQuery(q, row.label))
+        .map((row) => ({ kind: "context", ...row })),
+    [contextSection, q],
+  )
 
   // getDrawings already excludes trashed rows; filter again so a stale cache
   // write can never surface one (trash is found via Trash).
-  const visibleDrawings = (drawings ?? []).filter((d) => d.deletedAt === null)
+  const visibleDrawings = useMemo(
+    () => (drawings ?? []).filter((d) => d.deletedAt === null),
+    [drawings],
+  )
 
   // Empty input is the launcher: the 5 most recent drawings lead the list, so
   // ⌘K → Enter reopens the last-edited drawing from anywhere (spec §3.2).
@@ -217,103 +252,127 @@ export function CommandPalette({
   // best match first, then drawings whose scene text contains the query.
   // Scene text is substring-only: fuzzy over a whole scene matches nearly
   // anything.
-  const titleMatches =
-    q === ""
-      ? [...visibleDrawings]
-          .sort(
-            (a, b) =>
-              new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-          )
-          .slice(0, 5)
-      : rankedByFuzzy(visibleDrawings, (d) => d.name)
-  const titleMatchIds = new Set(titleMatches.map((d) => d.id))
-  const sceneMatches = visibleDrawings.flatMap((d) => {
-    if (titleMatchIds.has(d.id)) return []
-    const snippet = findInScene(d, q)
-    return snippet === null ? [] : [{ drawing: d, snippet }]
-  })
-  const drawingRows: PaletteRow[] = [
-    ...titleMatches.map((drawing) => ({ drawing, snippet: undefined })),
-    ...sceneMatches,
-  ].map(({ drawing: d, snippet }) => ({
-    kind: "goto",
-    id: `drawing-${d.id}`,
-    label: d.name,
-    detail: snippet,
-    space: spacesEnabled ? d.space : undefined,
-    icon: File,
-    to: "/draw/$id",
-    params: { id: d.id },
-  }))
+  const drawingRows = useMemo<PaletteRow[]>(() => {
+    const titleMatches =
+      q === ""
+        ? sortDrawings(visibleDrawings, "last-edited").slice(0, 5)
+        : rankedByFuzzy(q, visibleDrawings, (d) => d.name)
+    const titleMatchIds = new Set(titleMatches.map((d) => d.id))
+    const sceneMatches = visibleDrawings.flatMap((d) => {
+      if (titleMatchIds.has(d.id)) return []
+      const snippet = findInScene(d, q)
+      return snippet === null ? [] : [{ drawing: d, snippet }]
+    })
+    return [
+      ...titleMatches.map((drawing) => ({ drawing, snippet: undefined })),
+      ...sceneMatches,
+    ].map(({ drawing: d, snippet }) => ({
+      kind: "goto",
+      id: `drawing-${d.id}`,
+      label: d.name,
+      detail: snippet,
+      space: spacesEnabled ? d.space : undefined,
+      icon: File,
+      to: "/draw/$id",
+      params: { id: d.id },
+    }))
+  }, [visibleDrawings, q, spacesEnabled])
 
   // Folders are never static Go to rows — they only appear while typing
-  const folderRows: PaletteRow[] =
-    q === ""
-      ? []
-      : rankedByFuzzy(folders ?? [], (f) => f.name).map((f) => ({
-          kind: "goto",
-          id: `folder-${f.id}`,
-          label: f.name,
-          icon: Folder,
-          to: "/folder/$id",
-          params: { id: f.id },
-        }))
+  const folderRows = useMemo<PaletteRow[]>(
+    () =>
+      q === ""
+        ? []
+        : rankedByFuzzy(q, folders ?? [], (f) => f.name).map((f) => ({
+            kind: "goto",
+            id: `folder-${f.id}`,
+            label: f.name,
+            icon: Folder,
+            to: "/folder/$id",
+            params: { id: f.id },
+          })),
+    [folders, q],
+  )
 
   // The nested picker replaces every section with one filterable folder list,
   // root first as "No folder" (spec §4.1) — ranked like any other row so
   // typing a folder name doesn't pin a barely-matched root above the matches
-  const folderPickerRows: PaletteRow[] = rankedByFuzzy(
-    [
-      {
-        kind: "pick-folder" as const,
-        id: "move-root",
-        label: m.palette_no_folder(),
-        icon: FolderX,
-        folderId: null,
-      },
-      ...(folders ?? []).map((f) => ({
-        kind: "pick-folder" as const,
-        id: `move-folder-${f.id}`,
-        label: f.name,
-        icon: Folder,
-        folderId: f.id,
-      })),
-    ],
-    (row) => row.label,
+  const picking = folderPicker !== null
+  const folderPickerRows = useMemo<PaletteRow[]>(
+    () =>
+      picking
+        ? rankedByFuzzy(
+            q,
+            [
+              {
+                kind: "pick-folder" as const,
+                id: "move-root",
+                label: m.palette_no_folder(),
+                icon: FolderX,
+                folderId: null,
+              },
+              ...(folders ?? []).map((f) => ({
+                kind: "pick-folder" as const,
+                id: `move-folder-${f.id}`,
+                label: f.name,
+                icon: Folder,
+                folderId: f.id,
+              })),
+            ],
+            (row) => row.label,
+          )
+        : [],
+    [picking, folders, q],
   )
 
   // Empty sections collapse; activeIndex runs across the remaining sections
   // so arrow keys walk the whole list, not one section
-  const sections = (
-    folderPicker
-      ? [
-          {
-            title: m.palette_section_move(),
-            rows: folderPickerRows,
-            offset: 0,
-          },
-        ]
-      : [
-          ...(contextSection
-            ? [{ title: contextSection.title, rows: contextRows, offset: 0 }]
-            : []),
-          { title: m.palette_section_drawings(), rows: drawingRows, offset: 0 },
-          {
-            title: m.palette_section_goto(),
-            rows: [...goToRows().filter(matches), ...folderRows],
-            offset: 0,
-          },
-          {
-            title: m.palette_section_actions(),
-            rows: actionRows().filter(matches),
-            offset: 0,
-          },
-        ]
-  ).filter((section) => section.rows.length > 0)
-  for (let i = 1; i < sections.length; i++) {
-    sections[i].offset = sections[i - 1].offset + sections[i - 1].rows.length
-  }
-  const rows = sections.flatMap((section) => section.rows)
+  const contextTitle = contextSection?.title
+  const { sections, rows } = useMemo(() => {
+    const matches = (row: PaletteRow) => matchesQuery(q, row.label)
+    const sections = (
+      picking
+        ? [
+            {
+              title: m.palette_section_move(),
+              rows: folderPickerRows,
+              offset: 0,
+            },
+          ]
+        : [
+            ...(contextTitle !== undefined
+              ? [{ title: contextTitle, rows: contextRows, offset: 0 }]
+              : []),
+            {
+              title: m.palette_section_drawings(),
+              rows: drawingRows,
+              offset: 0,
+            },
+            {
+              title: m.palette_section_goto(),
+              rows: [...goToRows().filter(matches), ...folderRows],
+              offset: 0,
+            },
+            {
+              title: m.palette_section_actions(),
+              rows: actionRows().filter(matches),
+              offset: 0,
+            },
+          ]
+    ).filter((section) => section.rows.length > 0)
+    for (let i = 1; i < sections.length; i++) {
+      sections[i].offset = sections[i - 1].offset + sections[i - 1].rows.length
+    }
+    return { sections, rows: sections.flatMap((section) => section.rows) }
+  }, [
+    picking,
+    folderPickerRows,
+    contextTitle,
+    contextRows,
+    drawingRows,
+    folderRows,
+    q,
+  ])
 
   const select = async (row: PaletteRow) => {
     if (row.kind === "context" && row.pickFolder) {
@@ -344,6 +403,17 @@ export function CommandPalette({
       window.location.href = "/login"
     }
   }
+
+  // Rows are memoized, so they get one click handler that reads the latest
+  // `select`.
+  const latestSelect = useRef(select)
+  useEffect(() => {
+    latestSelect.current = select
+  })
+  const onRowSelect = useCallback(
+    (row: PaletteRow) => void latestSelect.current(row),
+    [],
+  )
 
   // Keyboard moves must keep the active row visible in the scrollable list.
   // Only keyboard: scrolling on hover would yank the list under the cursor.
@@ -378,141 +448,155 @@ export function CommandPalette({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        // The bang beats data-open:animate-in's class+attribute specificity,
-        // which a bare motion-reduce:animate-none loses to (spec §4.3)
-        className="top-[30%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-md motion-reduce:animate-none!"
+    <>
+      <DialogTitle className="sr-only">{m.palette_title()}</DialogTitle>
+      {/* The sunken input well — the palette's place-to-type. */}
+      <div className="flex items-center gap-2.5 rounded-md bg-well px-3 py-2.5 shadow-well m-2 mb-0">
+        <Search
+          className="h-4 w-4 shrink-0 text-muted-foreground/50"
+          strokeWidth={2.5}
+        />
+        <input
+          // The whole palette exists to type into — focus it on open
+          autoFocus
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            resetList()
+          }}
+          onKeyDown={onInputKeyDown}
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="command-palette-list"
+          aria-activedescendant={
+            rows[activeIndex]
+              ? `command-palette-row-${rows[activeIndex].id}`
+              : undefined
+          }
+          placeholder={
+            folderPicker ? m.palette_search_folders() : m.palette_search()
+          }
+          className="flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/60"
+        />
+      </div>
+      <div
+        id="command-palette-list"
+        role="listbox"
+        aria-label={m.palette_results()}
+        className="scrollbar-subtle max-h-80 overflow-y-auto p-1.5"
       >
-        <DialogTitle className="sr-only">{m.palette_title()}</DialogTitle>
-        {/* The sunken input well — the palette's place-to-type. */}
-        <div className="flex items-center gap-2.5 rounded-md bg-well px-3 py-2.5 shadow-well m-2 mb-0">
-          <Search
-            className="h-4 w-4 shrink-0 text-muted-foreground/50"
-            strokeWidth={2.5}
+        {rows.length > 0 ? (
+          sections.map((section) => (
+            <Fragment key={section.title}>
+              <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
+                {section.title}
+              </div>
+              {section.rows.map((row, i) => (
+                <PaletteRowButton
+                  key={row.id}
+                  row={row}
+                  index={section.offset + i}
+                  isActive={section.offset + i === activeIndex}
+                  onHover={setActiveIndex}
+                  onSelect={onRowSelect}
+                />
+              ))}
+            </Fragment>
+          ))
+        ) : (
+          <p className="px-2.5 py-6 text-center text-[13px] text-muted-foreground/60">
+            {m.palette_no_results()}
+          </p>
+        )}
+      </div>
+      <div className="flex items-center gap-3 border-t border-hairline bg-muted/40 px-4 py-2 text-xs text-muted-foreground/60">
+        <span className="flex items-center gap-1">
+          <ParaglideMessage
+            message={m.palette_hint_navigate}
+            markup={{ key: HintKey }}
           />
-          <input
-            // The whole palette exists to type into — focus it on open
-            autoFocus
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value)
-              resetList()
-            }}
-            onKeyDown={onInputKeyDown}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="command-palette-list"
-            aria-activedescendant={
-              rows[activeIndex]
-                ? `command-palette-row-${rows[activeIndex].id}`
-                : undefined
-            }
-            placeholder={
-              folderPicker ? m.palette_search_folders() : m.palette_search()
-            }
-            className="flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/60"
+        </span>
+        <span className="flex items-center gap-1">
+          <ParaglideMessage
+            message={m.palette_hint_open}
+            markup={{ key: HintKey }}
           />
-        </div>
-        <div
-          id="command-palette-list"
-          role="listbox"
-          aria-label={m.palette_results()}
-          className="scrollbar-subtle max-h-80 overflow-y-auto p-1.5"
-        >
-          {rows.length > 0 ? (
-            sections.map((section) => (
-              <Fragment key={section.title}>
-                <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
-                  {section.title}
-                </div>
-                {section.rows.map((row, i) => {
-                  const index = section.offset + i
-                  const isActive = index === activeIndex
-                  const destructive = row.kind === "context" && row.destructive
-                  return (
-                    <button
-                      key={row.id}
-                      id={`command-palette-row-${row.id}`}
-                      type="button"
-                      role="option"
-                      aria-selected={isActive}
-                      onMouseEnter={() => setActiveIndex(index)}
-                      onClick={() => select(row)}
-                      className={cn(
-                        // scroll-my keeps keyboard scrollIntoView from
-                        // flushing the row against the scrollport edge
-                        "flex w-full scroll-my-1.5 items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px]",
-                        destructive ? "text-destructive" : "text-foreground",
-                        isActive && "bg-iris-muted",
-                      )}
-                    >
-                      <row.icon
-                        className={cn(
-                          "h-3.5 w-3.5 shrink-0 transition-colors",
-                          destructive
-                            ? "text-destructive"
-                            : isActive
-                              ? "text-iris"
-                              : "text-muted-foreground/40",
-                        )}
-                      />
-                      <span className="truncate">{row.label}</span>
-                      {row.kind === "goto" && row.detail && (
-                        <span className="min-w-0 flex-1 truncate text-muted-foreground/70">
-                          {row.detail}
-                        </span>
-                      )}
-                      {row.kind === "goto" && row.space && (
-                        <SpaceLabel
-                          space={row.space}
-                          className="ml-auto pl-2 text-[11px] text-muted-foreground/60"
-                        />
-                      )}
-                    </button>
-                  )
-                })}
-              </Fragment>
-            ))
-          ) : (
-            <p className="px-2.5 py-6 text-center text-[13px] text-muted-foreground/60">
-              {m.palette_no_results()}
-            </p>
-          )}
-        </div>
-        <div className="flex items-center gap-3 border-t border-hairline bg-muted/40 px-4 py-2 text-xs text-muted-foreground/60">
+        </span>
+        {folderPicker && (
           <span className="flex items-center gap-1">
             <ParaglideMessage
-              message={m.palette_hint_navigate}
+              message={m.palette_hint_back}
               markup={{ key: HintKey }}
             />
           </span>
-          <span className="flex items-center gap-1">
-            <ParaglideMessage
-              message={m.palette_hint_open}
-              markup={{ key: HintKey }}
-            />
-          </span>
-          {folderPicker && (
-            <span className="flex items-center gap-1">
-              <ParaglideMessage
-                message={m.palette_hint_back}
-                markup={{ key: HintKey }}
-              />
-            </span>
-          )}
-          <span className="flex items-center gap-1">
-            <ParaglideMessage
-              message={m.palette_hint_close}
-              markup={{ key: HintKey }}
-            />
-          </span>
-        </div>
-      </DialogContent>
-    </Dialog>
+        )}
+        <span className="flex items-center gap-1">
+          <ParaglideMessage
+            message={m.palette_hint_close}
+            markup={{ key: HintKey }}
+          />
+        </span>
+      </div>
+    </>
   )
 }
+
+/** One row. Memoized, so moving the selection re-renders two rows, not all. */
+const PaletteRowButton = memo(function PaletteRowButton({
+  row,
+  index,
+  isActive,
+  onHover,
+  onSelect,
+}: {
+  row: PaletteRow
+  index: number
+  isActive: boolean
+  onHover: (index: number) => void
+  onSelect: (row: PaletteRow) => void
+}) {
+  const destructive = row.kind === "context" && row.destructive
+  return (
+    <button
+      id={`command-palette-row-${row.id}`}
+      type="button"
+      role="option"
+      aria-selected={isActive}
+      onMouseEnter={() => onHover(index)}
+      onClick={() => onSelect(row)}
+      className={cn(
+        // scroll-my keeps keyboard scrollIntoView from
+        // flushing the row against the scrollport edge
+        "flex w-full scroll-my-1.5 items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px]",
+        destructive ? "text-destructive" : "text-foreground",
+        isActive && "bg-iris-muted",
+      )}
+    >
+      <row.icon
+        className={cn(
+          "h-3.5 w-3.5 shrink-0 transition-colors",
+          destructive
+            ? "text-destructive"
+            : isActive
+              ? "text-iris"
+              : "text-muted-foreground/40",
+        )}
+      />
+      <span className="truncate">{row.label}</span>
+      {row.kind === "goto" && row.detail && (
+        <span className="min-w-0 flex-1 truncate text-muted-foreground/70">
+          {row.detail}
+        </span>
+      )}
+      {row.kind === "goto" && row.space && (
+        <SpaceLabel
+          space={row.space}
+          className="ml-auto pl-2 text-[11px] text-muted-foreground/60"
+        />
+      )}
+    </button>
+  )
+})
 
 type CommandPaletteContextValue = {
   openCommandPalette: () => void

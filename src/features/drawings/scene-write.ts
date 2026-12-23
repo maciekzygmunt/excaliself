@@ -25,6 +25,8 @@ export type SceneWriteResult =
       missingFileIds: string[]
       /** Not stored: over `MAX_DRAWING_IMAGE_BYTES`. The client flags them `error`. */
       overCapFileIds: string[]
+      /** The drawing's new edit time. */
+      updatedAt: Date
     }
   /**
    * Refused: the drawing is shared or in Team, so its Room owns the data. Not
@@ -182,7 +184,12 @@ export async function writeDrawingScene(
     const missingFileIds = [...(referenced ?? [])].filter(
       (fileId) => !stored.has(fileId) && !overCap.has(fileId),
     )
-    return { status: "saved" as const, missingFileIds, overCapFileIds }
+    return {
+      status: "saved" as const,
+      missingFileIds,
+      overCapFileIds,
+      updatedAt: now,
+    }
   })
 }
 

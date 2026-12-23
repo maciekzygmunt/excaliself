@@ -95,7 +95,7 @@ function Providers({ children }: { children: ReactNode }) {
       <SidebarProvider>
         <CreateDialogProvider>
           <MoveToSpaceProvider>
-            <SidebarDnDProvider drawings={[]} foldersById={new Map()}>
+            <SidebarDnDProvider foldersById={new Map()}>
               {children}
             </SidebarDnDProvider>
           </MoveToSpaceProvider>
@@ -106,13 +106,19 @@ function Providers({ children }: { children: ReactNode }) {
 }
 
 function renderFolder(folder: Folder, childNodes: TreeNode[]) {
-  const view = render(<FolderItem folder={folder} childNodes={childNodes} />, {
-    wrapper: Providers,
-  })
+  const item = (nodes: TreeNode[]) => (
+    <FolderItem
+      folder={folder}
+      childNodes={nodes}
+      active={null}
+      live={new Map()}
+    />
+  )
+  const view = render(item(childNodes), { wrapper: Providers })
   return {
     ...view,
     rerenderFolder: (nextChildren: TreeNode[]) =>
-      view.rerender(<FolderItem folder={folder} childNodes={nextChildren} />),
+      view.rerender(item(nextChildren)),
   }
 }
 

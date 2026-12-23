@@ -275,7 +275,7 @@ export function useSaveScenePayload(
       // Shared or moved to Team elsewhere: refetching the share and the
       // drawing flips this canvas to a Room, and joining it reconciles the
       // local scene.
-      if (result.status === "shared") {
+      if (result.status !== "saved") {
         await Promise.all([
           queryClient.invalidateQueries({
             queryKey: drawingShareQueryOptions(id).queryKey,
@@ -290,8 +290,9 @@ export function useSaveScenePayload(
       if (overCap.size > 0) onOverCap([...overCap])
       // Mirror the committed payload into the caches instead of invalidating:
       // refetching the detail query would re-download every base64 blob the
-      // client just uploaded.
-      const updatedAt = new Date()
+      // client just uploaded. The edit time is the server's: it names the
+      // drawing's preview, so any other would fetch that twice.
+      const { updatedAt } = result
       queryClient.setQueryData(drawingQueryOptions(id).queryKey, (prev) => {
         if (!prev) return prev
         return {

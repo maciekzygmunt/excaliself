@@ -60,12 +60,17 @@ export function folderPaths(
   folders: (FolderRef & { name: string })[],
 ): Map<string, string> {
   const byId = new Map(folders.map((folder) => [folder.id, folder]))
-  const path = (id: string): string => {
-    const folder = byId.get(id)
-    if (!folder) return ""
-    return folder.parentId && byId.has(folder.parentId)
-      ? `${path(folder.parentId)} / ${folder.name}`
-      : folder.name
+  const paths = new Map<string, string>()
+  const path = (folder: FolderRef & { name: string }): string => {
+    const known = paths.get(folder.id)
+    if (known !== undefined) return known
+    // Until its parent's path is known, so a cycle ends here.
+    paths.set(folder.id, folder.name)
+    const parent = folder.parentId ? byId.get(folder.parentId) : undefined
+    const full = parent ? `${path(parent)} / ${folder.name}` : folder.name
+    paths.set(folder.id, full)
+    return full
   }
-  return new Map(folders.map((folder) => [folder.id, path(folder.id)]))
+  for (const folder of folders) path(folder)
+  return paths
 }

@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, render, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { expect, test, vi } from "vitest"
-import { drawingQueryOptions } from "./queries"
+import { drawingQueryOptions, drawingsQueryOptions } from "./queries"
 import {
   type ScenePayload,
   useReloadSceneAfterRoom,
@@ -42,6 +42,8 @@ const DRAWING = {
   files: [],
 }
 
+const savedAt = new Date("2026-07-02")
+
 function renderSaver(
   drawing: object = DRAWING,
   onOverCap: (fileIds: string[]) => void = () => {},
@@ -70,8 +72,11 @@ test("a committed save is mirrored into the drawing cache", async () => {
     status: "saved",
     missingFileIds: [],
     overCapFileIds: [],
+    updatedAt: savedAt,
   })
   const { queryClient, saveRef } = renderSaver()
+  const listed = { id: "d1", searchText: "", updatedAt: DRAWING.updatedAt }
+  queryClient.setQueryData(drawingsQueryOptions().queryKey, [listed as never])
 
   await act(async () => {
     await saveRef.current?.({ ...PAYLOAD, data: '{"elements":["new"]}' })
@@ -80,6 +85,10 @@ test("a committed save is mirrored into the drawing cache", async () => {
   expect(
     queryClient.getQueryData(drawingQueryOptions("d1").queryKey)?.data,
   ).toBe('{"elements":["new"]}')
+  // The server's edit time, so Home asks for the preview it will keep.
+  expect(
+    queryClient.getQueryData(drawingsQueryOptions().queryKey)?.[0].updatedAt,
+  ).toEqual(savedAt)
 })
 
 // A tab that was still saving solo when the drawing got shared or moved to
@@ -122,6 +131,7 @@ test("image bytes go up once: stored images are not sent again", async () => {
     status: "saved",
     missingFileIds: [],
     overCapFileIds: [],
+    updatedAt: savedAt,
   })
   const { saveRef } = renderSaver({ ...DRAWING, files: [file("old")] })
 
@@ -140,11 +150,13 @@ test("images the server reports missing are sent again", async () => {
       status: "saved",
       missingFileIds: ["old"],
       overCapFileIds: [],
+      updatedAt: savedAt,
     })
     .mockResolvedValueOnce({
       status: "saved",
       missingFileIds: [],
       overCapFileIds: [],
+      updatedAt: savedAt,
     })
   const { saveRef } = renderSaver({ ...DRAWING, files: [file("old")] })
 
@@ -226,6 +238,7 @@ test("images refused at the image cap are reported and kept out of the cache", a
       status: "saved",
       missingFileIds: [],
       overCapFileIds: ["big"],
+      updatedAt: savedAt,
     })
   const onOverCap = vi.fn()
   const { queryClient, saveRef } = renderSaver(DRAWING, onOverCap)

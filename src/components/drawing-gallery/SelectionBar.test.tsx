@@ -20,7 +20,6 @@ vi.mock("@/features/collab/server", () => ({
   getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
 }))
 vi.mock("@/features/drawings/server", () => ({
-  getDrawingScene: vi.fn(async () => "{}"),
   setDrawingStarred: vi.fn(),
   duplicateDrawing: vi.fn(),
   updateDrawing: vi.fn(),
@@ -40,7 +39,6 @@ vi.mock("@/features/folders/server", () => ({
   getFolders: vi.fn(async () => []),
   updateFolder: vi.fn(),
 }))
-vi.mock("./preview", () => ({ renderPreviewSvg: vi.fn(async () => null) }))
 vi.mock("@tanstack/react-router", () => ({
   // The card menu's Duplicate toast opens the copy
   useNavigate: () => vi.fn(),

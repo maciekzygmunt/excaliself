@@ -9,7 +9,6 @@ import {
   within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { renderPreviewSvg } from "@/components/drawing-gallery/preview"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import { getCurrentUser } from "@/features/account/server"
 import { getDrawings, restoreDrawing } from "@/features/drawings/server"
@@ -78,11 +77,6 @@ vi.mock("@/lib/auth-client", () => ({
   authClient: { signOut: vi.fn() },
 }))
 
-// jsdom cannot rasterize Excalidraw scenes — assert cards, not pixels.
-vi.mock("@/components/drawing-gallery/preview", () => ({
-  renderPreviewSvg: vi.fn(),
-}))
-
 // The query/mutation modules import the server functions, which import the
 // db — stub the server-function edge.
 vi.mock("@/features/trash/server", () => ({
@@ -92,7 +86,6 @@ vi.mock("@/features/trash/server", () => ({
 }))
 
 vi.mock("@/features/drawings/server", () => ({
-  getDrawingScene: vi.fn(async () => "{}"),
   getDrawings: vi.fn(),
   getDrawingWithFiles: vi.fn(),
   restoreDrawing: vi.fn(),
@@ -108,7 +101,6 @@ vi.mock("@/features/folders/server", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(renderPreviewSvg).mockResolvedValue(null)
   // The palette inside the provider queries these on mount
   vi.mocked(getDrawings).mockResolvedValue([])
   vi.mocked(getFolders).mockResolvedValue([])

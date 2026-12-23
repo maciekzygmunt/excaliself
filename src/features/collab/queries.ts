@@ -1,7 +1,7 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 import { pushed } from "@/lib/polling"
-import type { LiveDrawing } from "./live"
+import type { LiveDrawing, LiveSnapshot } from "./live"
 import type { Participant } from "./protocol"
 import { getLiveDrawings } from "./server"
 
@@ -13,14 +13,22 @@ export const liveDrawingsQueryOptions = () =>
     ...pushed,
   })
 
-/** Who else is in this drawing. Selects per row, so only that card re-renders. */
-export function useLiveDrawing(drawingId: string): LiveDrawing | null {
+const NOBODY: ReadonlyMap<string, LiveDrawing> = new Map()
+
+// Defined once, so it runs again only for a new result.
+const byDrawingId = (live: LiveSnapshot): ReadonlyMap<string, LiveDrawing> =>
+  new Map(live.drawings.map((entry) => [entry.drawingId, entry]))
+
+/**
+ * Who else is in which drawing, by drawing id. Entries keep their identity
+ * while unchanged, so a memoized card or row re-renders only for its own.
+ */
+export function useLiveDrawings(): ReadonlyMap<string, LiveDrawing> {
   const { data } = useQuery({
     ...liveDrawingsQueryOptions(),
-    select: (live) =>
-      live.drawings.find((entry) => entry.drawingId === drawingId) ?? null,
+    select: byDrawingId,
   })
-  return data ?? null
+  return data ?? NOBODY
 }
 
 /**

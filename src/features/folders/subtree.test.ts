@@ -88,3 +88,11 @@ test("folderPaths joins names from the root; a hidden parent starts a path", () 
   expect(paths.get("b")).toBe("Work / Q3")
   expect(paths.get("c")).toBe("Notes")
 })
+
+test("folderPaths ends a cycle instead of looping", () => {
+  const paths = folderPaths([
+    { id: "a", name: "A", parentId: "b" },
+    { id: "b", name: "B", parentId: "a" },
+  ])
+  expect(paths.get("b")).toBe("A / B")
+})

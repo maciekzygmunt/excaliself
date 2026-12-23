@@ -1,19 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { renderPreviewSvg } from "@/components/drawing-gallery/preview"
 import type { Space } from "@/db/schema"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import type { Drawing } from "@/features/drawings/queries"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
-import { getDrawingScene, getDrawings } from "@/features/drawings/server"
+import { getDrawings } from "@/features/drawings/server"
 import type { Folder } from "@/features/folders/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { Home } from "./Home"
@@ -91,7 +83,6 @@ vi.mock("@/components/drawing-gallery/preview", () => ({
 // The query modules import the server functions, which import the db — stub
 // the server-function edge (the caches are seeded, so they are never called).
 vi.mock("@/features/drawings/server", () => ({
-  getDrawingScene: vi.fn(async () => "{}"),
   getDrawings: vi.fn(),
   getDrawingWithFiles: vi.fn(),
   // The gallery card menu (trash, star, rename, duplicate) binds these
@@ -109,7 +100,6 @@ vi.mock("@/features/folders/server", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(renderPreviewSvg).mockResolvedValue(null)
 })
 
 // Auto-cleanup needs vitest globals, which this repo leaves off.
@@ -171,11 +161,12 @@ function renderHome({
       : [],
     inTeam: teamEnabled,
   })
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <Home isAdmin={isAdmin} />
     </QueryClientProvider>,
   )
+  return client
 }
 
 test("shows at most the 8 most recently edited drawings, newest first", () => {
@@ -288,75 +279,43 @@ test("cards link to their drawing's canvas", () => {
   expect(card.getAttribute("href")).toBe("/draw/d1")
 })
 
-test("the preview renderer is invoked with each drawing's scene", async () => {
-  const scene = JSON.stringify({ elements: [{ type: "rectangle" }] })
-  vi.mocked(getDrawingScene).mockResolvedValue(scene)
-  renderHome({ drawings: [makeDrawing({ id: "d1" })] })
+test("a preview is the drawing's image, versioned by its edit time", () => {
+  const updatedAt = new Date("2026-03-01T10:00:00.123Z")
+  renderHome({ drawings: [makeDrawing({ id: "d1", updatedAt })] })
 
-  await waitFor(() =>
-    expect(getDrawingScene).toHaveBeenCalledWith({ data: "d1" }),
+  const preview = screen.getByRole("img", { name: /preview of/i })
+  expect(preview.getAttribute("src")).toBe(
+    `/api/drawings/d1/preview?v=${updatedAt.getTime()}`,
   )
-
-  // The renderer module is dynamically imported, so the call lands a tick
-  // after mount
-  await waitFor(() => expect(renderPreviewSvg).toHaveBeenCalledWith(scene))
-
-  // The resolved SVG lands inside the card
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
-  vi.mocked(renderPreviewSvg).mockResolvedValue(svg)
-  cleanup()
-  renderHome({ drawings: [makeDrawing({ id: "d1" })] })
-  await screen.findByLabelText(/preview of/i)
+  expect(preview.getAttribute("loading")).toBe("lazy")
 })
 
-test("a preview fades in when its render resolves, without flashing the placeholder", async () => {
-  let resolveRender!: (svg: SVGSVGElement | null) => void
-  vi.mocked(renderPreviewSvg).mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        resolveRender = resolve
-      }),
-  )
+test("a preview fades in once loaded, without flashing the placeholder", () => {
   renderHome({ drawings: [makeDrawing({ id: "d1" })] })
 
-  // Mid-load: the container is transparent and set up to fade, and the
-  // "no preview" pencil is not showing
-  const container = screen.getByRole("img")
-  expect(container.className).toContain("opacity-0")
-  expect(container.className).toContain("transition-opacity")
-  expect(container.className).toContain("duration-200")
-  expect(container.className).toContain("ease-out")
+  const preview = screen.getByRole("img", { name: /preview of/i })
+  expect(preview.className).toContain("opacity-0")
   expect(screen.queryByLabelText(/no preview/i)).toBeNull()
 
-  // The dynamically imported renderer starts a tick after mount
-  await waitFor(() => expect(renderPreviewSvg).toHaveBeenCalled())
-  resolveRender(document.createElementNS("http://www.w3.org/2000/svg", "svg"))
-
-  // Resolved: the same container transitions to full opacity
-  const ready = await screen.findByLabelText(/preview of/i)
-  expect(ready.className).toContain("opacity-100")
-  expect(ready.className).not.toContain("opacity-0")
+  fireEvent.load(preview)
+  expect(preview.className).toContain("opacity-100")
 })
 
-test("a drawing whose scene cannot be rendered gets a placeholder card", async () => {
-  vi.mocked(renderPreviewSvg).mockResolvedValue(null)
-  renderHome({
-    drawings: [makeDrawing({ id: "d1", name: "Corrupt one" })],
+test("a drawing with no preview gets a placeholder, until its next edit", async () => {
+  const client = renderHome({
+    drawings: [makeDrawing({ id: "d1", name: "Empty one" })],
   })
+  fireEvent.error(screen.getByRole("img", { name: /preview of/i }))
 
-  expect(await screen.findByLabelText(/no preview/i)).toBeTruthy()
-  // The card itself still renders
-  expect(screen.getByText("Corrupt one")).toBeTruthy()
-})
+  expect(screen.getByLabelText(/no preview/i)).toBeTruthy()
+  expect(screen.getByText("Empty one")).toBeTruthy()
 
-test("a rejected preview render is contained to a placeholder, not a crash", async () => {
-  vi.mocked(renderPreviewSvg).mockRejectedValue(new Error("boom"))
-  renderHome({
-    drawings: [makeDrawing({ id: "d1", name: "Still here" })],
+  act(() => {
+    client.setQueryData(drawingsQueryOptions().queryKey, [
+      makeDrawing({ id: "d1", updatedAt: new Date() }),
+    ])
   })
-
-  expect(await screen.findByLabelText(/no preview/i)).toBeTruthy()
-  expect(screen.getByText("Still here")).toBeTruthy()
+  expect(await screen.findByRole("img", { name: /preview of/i })).toBeTruthy()
 })
 
 test("View all leads to the browse page once there are drawings", () => {

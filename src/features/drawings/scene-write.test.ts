@@ -109,6 +109,7 @@ test("a solo save writes the scene, its search text, and bumps updatedAt", async
     status: "saved",
     missingFileIds: [],
     overCapFileIds: [],
+    updatedAt: expect.any(Date),
   })
   const update = calls.find((call) => call.kind === "update")
   expect(update?.set.data).toBe(scene)
@@ -244,6 +245,7 @@ test("a used image with no stored bytes is reported missing", async () => {
     status: "saved",
     missingFileIds: ["lost", "bad"],
     overCapFileIds: [],
+    updatedAt: expect.any(Date),
   })
   expect(calls.some((call) => call.kind === "insert")).toBe(false)
 })
@@ -289,6 +291,7 @@ test("images past the drawing's image cap are not stored, and reported", async (
     status: "saved",
     missingFileIds: [],
     overCapFileIds: ["over"],
+    updatedAt: expect.any(Date),
   })
   const inserted = calls.find((call) => call.kind === "insert")
   expect(inserted?.values.map((row) => row.fileId)).toEqual(["fits"])
