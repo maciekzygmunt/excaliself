@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { Search } from "lucide-react"
-import { type FormEvent, useState } from "react"
+import { type FormEvent, type KeyboardEvent, useRef, useState } from "react"
 import { toast } from "sonner"
 import { SPACE_ICON_COMPONENTS, spaceIconKey } from "@/components/space-icon"
 import { sharedSpaceName } from "@/components/space-label"
@@ -96,6 +96,8 @@ function SpaceForm({
       ]),
   )
   const [members, setMembers] = useState(initial)
+  // What each unticked member had, so ticking them again gives it back.
+  const unticked = useRef(new Map<string, SpacePermission>())
   const [query, setQuery] = useState("")
 
   const save = useMutation({
@@ -138,6 +140,12 @@ function SpaceForm({
       else next.delete(userId)
       return next
     })
+
+  /** Enter in the search or on a checkbox would submit the form. */
+  const keepEnterFromSaving = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && e.target instanceof HTMLInputElement)
+      e.preventDefault()
+  }
 
   const needle = query.trim().toLowerCase()
   const shown = needle
@@ -201,7 +209,7 @@ function SpaceForm({
         </div>
       </fieldset>
 
-      <fieldset className="grid gap-2">
+      <fieldset className="grid gap-2" onKeyDown={keepEnterFromSaving}>
         <legend className="mb-2 flex w-full items-baseline justify-between text-xs font-medium text-muted-foreground">
           <span>
             {m.settings_spaces_members()}
@@ -249,9 +257,17 @@ function SpaceForm({
                     className="size-3.5 accent-iris"
                     checked={permission !== undefined}
                     disabled={admin}
-                    onChange={(e) =>
-                      setMember(user.id, e.target.checked ? "edit" : null)
-                    }
+                    onChange={() => {
+                      if (permission) {
+                        unticked.current.set(user.id, permission)
+                        setMember(user.id, null)
+                      } else {
+                        setMember(
+                          user.id,
+                          unticked.current.get(user.id) ?? "edit",
+                        )
+                      }
+                    }}
                   />
                   <UserAvatar
                     initials={userInitials(user)}
