@@ -249,6 +249,15 @@ export const auth = betterAuth({
       }
     }),
   },
+  // Per IP and path. An office shares one IP, and Better Auth's default of 3
+  // per 10 s refused most of it. Each allowed request restarts the window, so
+  // a refusal lasts at most a minute. Starting SSO checks no secret.
+  rateLimit: {
+    customRules: {
+      "/sign-in/email": { window: 60, max: 60 },
+      "/sign-in/social": { window: 60, max: 120 },
+    },
+  },
   // No cookie cache: every request reads the session row, so a deleted or
   // signed-out member loses access at once.
   user: {

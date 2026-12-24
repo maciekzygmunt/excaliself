@@ -1110,7 +1110,7 @@
   "auth_error_no_password": "Ce compte n'a pas encore de mot de passe. Demandez à un administrateur un lien de réinitialisation pour en définir un.",
   "auth_error_session_expired": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
   "auth_error_invalid_token": "Ce lien n'est pas valide ou a expiré.",
-  "auth_error_rate_limited": "Trop de tentatives. Réessayez dans une minute.",
+  "auth_error_rate_limited": "Trop de tentatives. Patientez jusqu'à une minute, puis réessayez.",
   "auth_invite_error_invalid_link": "Lien d'invitation non valide ou expiré",
   "auth_reset_error_invalid_link": "Lien de réinitialisation non valide ou expiré",
   "oauth_page_title": "Connecter une application",
