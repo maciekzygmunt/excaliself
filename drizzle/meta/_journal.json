@@ -169,6 +169,13 @@
       "when": 1798024930099,
       "tag": "0023_performance_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798115786283,
+      "tag": "0024_invite_label",
+      "breakpoints": true
     }
   ]
 }

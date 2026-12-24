@@ -9,14 +9,18 @@ vi.mock("@tanstack/react-start", () => {
     middleware: () => Chain
     validator: (schema: { parse(data: unknown): unknown }) => Chain
     handler: (
-      fn: (opts: { data: unknown }) => unknown,
+      fn: (opts: { data: unknown; context: unknown }) => unknown,
     ) => (opts: { data: unknown }) => unknown
   }
   const chain = (schema?: { parse(data: unknown): unknown }): Chain => ({
     middleware: () => chain(schema),
     validator: (next) => chain(next),
     handler: (fn) => async (opts) =>
-      fn({ data: schema ? schema.parse(opts.data) : opts.data }),
+      fn({
+        data: schema ? schema.parse(opts?.data) : opts?.data,
+        // What adminMiddleware adds.
+        context: { session: { user: { id: "demo-admin" } } },
+      }),
   })
   return { createServerFn: () => chain() }
 })
@@ -55,7 +59,13 @@ vi.mock("@/db", async () => {
 const { db } = await import("@/db")
 const { demoAdmin } = await import("@/db/demo-content")
 const { auth } = await import("@/lib/auth")
-const { registerWithInvite } = await import("./server")
+const {
+  createInvites,
+  deleteInvite,
+  getPendingInvites,
+  registerWithInvite,
+  validateInvite,
+} = await import("./server")
 
 async function issueInvite(
   token: string,
@@ -142,4 +152,53 @@ test("an invite joins Team, or only the spaces it names that still exist", async
   expect(await spacesOf("client@spaces.test")).toEqual(["acme: edit"])
   expect(await spacesOf("team-view@spaces.test")).toEqual(["team: view"])
   expect(await spacesOf("client-view@spaces.test")).toEqual(["acme: view"])
+})
+
+const create = (people: string, spaceIds: string[] | null = null) =>
+  createInvites({ data: { people, spaceIds, permission: "view" } })
+
+test("a pasted list makes one named link per person, in the pasted order", async () => {
+  await db.delete(invites)
+  await db.insert(spaces).values({ id: "client", name: "Client" })
+  await create("")
+  const names = Array.from({ length: 40 }, (_, i) => `Person ${40 - i}`)
+  const made = await create(` ${names.join(" \n\n")}\nPERSON 7\n`, ["client"])
+  expect(made).toHaveLength(40)
+
+  const pending = await getPendingInvites()
+  expect(pending.map((invite) => invite.label)).toEqual([...names, null])
+  expect(pending.slice(0, 40)).toEqual(
+    names.map((label) =>
+      expect.objectContaining({
+        label,
+        spaceIds: ["client"],
+        permission: "view",
+      }),
+    ),
+  )
+
+  await deleteInvite({ data: pending[0].id })
+  expect(await getPendingInvites()).toHaveLength(40)
+})
+
+test("too many people, a name that is too long or an unknown space make no links", async () => {
+  await db.delete(invites)
+  const people = (count: number) =>
+    Array.from({ length: count }, (_, i) => `Person ${i}`).join("\n")
+
+  await expect(create(people(201))).rejects.toThrow()
+  await expect(create(`Ann\n${"x".repeat(121)}`)).rejects.toThrow()
+  await expect(create("Ann\nBen", ["no-such-space"])).rejects.toThrow()
+  expect(await getPendingInvites()).toEqual([])
+
+  await create(people(200))
+  await create("x".repeat(120))
+  expect(await getPendingInvites()).toHaveLength(201)
+})
+
+test("the public check says who invites, never who the link is for", async () => {
+  const [{ token }] = await create("secret@client.test")
+  expect(await validateInvite({ data: token })).toEqual({
+    inviterName: expect.any(String),
+  })
 })

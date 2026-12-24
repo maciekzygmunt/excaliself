@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from "node:crypto"
 import { createServerFn } from "@tanstack/react-start"
 import { getRequestHeaders } from "@tanstack/react-start/server"
-import { and, eq, gt, inArray, isNull } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm"
 import z from "zod"
 import { db } from "@/db"
 import { invites, spaces, users } from "@/db/schema"
@@ -15,6 +15,7 @@ import { adminMiddleware } from "@/middleware/admin"
 import { m } from "@/paraglide/messages"
 import { claimInvite, usableInvite } from "./claim"
 import { inviteSpaces } from "./invite-spaces"
+import { MAX_INVITE_LABEL, MAX_INVITES, parseInviteLabels } from "./labels"
 
 /**
  * Public (pre-auth) check of an invite token. Returns only what the invite
@@ -87,17 +88,24 @@ export const registerWithInvite = createServerFn({ method: "POST" })
       .where(eq(invites.id, invite.id))
   })
 
-/** `spaceIds` null: the invitee joins Team, like any new member. */
-export const createInvite = createServerFn({ method: "POST" })
+/**
+ * One link per line of `people`, all or none. No lines: one link without a
+ * name. `spaceIds` null: the invitees join Team, like any new member.
+ */
+export const createInvites = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(
     z.object({
+      people: z
+        .string()
+        .transform(parseInviteLabels)
+        .pipe(z.array(z.string().max(MAX_INVITE_LABEL)).max(MAX_INVITES)),
       spaceIds: z.array(z.string()).min(1).nullable(),
       permission: z.enum(["edit", "view"]),
     }),
   )
   .handler(async ({ data, context }) => {
-    const { spaceIds, permission } = data
+    const { people, spaceIds, permission } = data
     if (spaceIds) {
       const found = await db
         .select({ id: spaces.id })
@@ -106,30 +114,38 @@ export const createInvite = createServerFn({ method: "POST" })
       if (found.length !== new Set(spaceIds).size)
         throw new Error("Space not found")
     }
-    const id = randomUUID()
-    const token = randomBytes(32).toString("hex")
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
+    const createdAt = new Date()
+    const expiresAt = new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000) // 7 days
+    const labels = people.length > 0 ? people : [null]
+    // Sorted ids keep the pasted order: links made together share a createdAt.
+    const ids = labels.map(() => randomUUID()).sort()
 
-    await db.insert(invites).values({
-      id,
-      token,
-      invitedBy: context.session.user.id,
-      expiresAt,
-      spaceIds,
-      permission,
-      createdAt: new Date(),
-    })
-
-    return { id, token }
+    return db
+      .insert(invites)
+      .values(
+        labels.map((label, index) => ({
+          id: ids[index],
+          token: randomBytes(32).toString("hex"),
+          invitedBy: context.session.user.id,
+          expiresAt,
+          spaceIds,
+          permission,
+          label,
+          createdAt,
+        })),
+      )
+      .returning({ token: invites.token })
   })
 
+/** Newest first. Links made together stay together, in the pasted order. */
 export const getPendingInvites = createServerFn({ method: "GET" })
   .middleware([adminMiddleware])
   .handler(async () =>
     db
       .select()
       .from(invites)
-      .where(and(isNull(invites.usedAt), gt(invites.expiresAt, new Date()))),
+      .where(and(isNull(invites.usedAt), gt(invites.expiresAt, new Date())))
+      .orderBy(desc(invites.createdAt), asc(invites.id)),
   )
 
 export const deleteInvite = createServerFn({ method: "POST" })

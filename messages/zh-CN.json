@@ -329,6 +329,31 @@
   "settings_invites_expires": "{date} 过期",
   "settings_invites_empty": "没有待使用的邀请链接",
   "settings_invites_revoke_failed": "无法撤销邀请链接",
+  "settings_invites_people": "姓名或邮箱，每行一个（可选）",
+  "settings_invites_people_hint": "每行生成一个独立链接，重复的行会被跳过。",
+  "settings_invites_generate_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=*": "生成 {count} 个链接"
+      }
+    }
+  ],
+  "settings_invites_too_many": "人数过多：{count}。上限为 {max}。",
+  "settings_invites_too_long": "此行超过 {max} 个字符：{name}",
+  "settings_invites_failed": "无法生成链接，请重试。",
+  "settings_invites_unnamed": "未命名链接",
+  "settings_invites_list_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=*": "同一列表中的 {count} 个待使用链接"
+      }
+    }
+  ],
+  "settings_invites_copy_all": "全部复制",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

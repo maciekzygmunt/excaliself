@@ -355,6 +355,35 @@
   "settings_invites_expires": "Caduca el {date}",
   "settings_invites_empty": "No hay enlaces de invitación pendientes",
   "settings_invites_revoke_failed": "No se ha podido revocar el enlace de invitación",
+  "settings_invites_people": "Nombres o correos, uno por línea (opcional)",
+  "settings_invites_people_hint": "Cada línea recibe su propio enlace. Las líneas repetidas se omiten.",
+  "settings_invites_generate_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Generar {count} enlace",
+        "countPlural=many": "Generar {count} enlaces",
+        "countPlural=*": "Generar {count} enlaces"
+      }
+    }
+  ],
+  "settings_invites_too_many": "Demasiadas personas: {count}. El límite es {max}.",
+  "settings_invites_too_long": "Esta línea supera los {max} caracteres: {name}",
+  "settings_invites_failed": "No se pudieron generar los enlaces. Inténtalo de nuevo.",
+  "settings_invites_unnamed": "Enlace sin nombre",
+  "settings_invites_list_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} enlace pendiente de una misma lista",
+        "countPlural=many": "{count} enlaces pendientes de una misma lista",
+        "countPlural=*": "{count} enlaces pendientes de una misma lista"
+      }
+    }
+  ],
+  "settings_invites_copy_all": "Copiar todo",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
