@@ -6,7 +6,9 @@ import type { SceneElement } from "./protocol"
 import { roomPathForToken } from "./room-url"
 import { useRoomFiles } from "./use-room-files"
 
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), info: vi.fn(), warning: vi.fn() },
+}))
 
 vi.mock("@excalidraw/excalidraw", () => ({
   CaptureUpdateAction: { NEVER: "never" },
@@ -17,6 +19,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
 }))
 
 beforeEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.clearAllMocks()
 })
@@ -27,32 +30,45 @@ const files = {
   f1: { id: "f1", mimeType: "image/png", dataURL: "data:,", created: 1 },
 } as never
 
-/** Uploads `f1` `times` times; returns the image's last status and toasts. */
-async function upload(times: number) {
+/** A live canvas holding the pending image `f1`. */
+function openRoom() {
   const scene: unknown[] = [image]
   const api = {
     getSceneElementsIncludingDeleted: () => scene,
-    getFiles: () => ({}),
+    getFiles: () => files,
     updateScene: ({ elements }: { elements: unknown[] }) =>
       scene.splice(0, scene.length, ...elements),
   }
-  const { result } = renderHook(() =>
-    useRoomFiles({
-      room: roomPathForToken("tok-1"),
-      source: roomPathForToken("tok-1"),
-      excalidrawAPI: api as never,
-      storedFileIds: [],
-    }),
+  const room = roomPathForToken("tok-1")
+  const storedFileIds: string[] = []
+  const { result, rerender } = renderHook(
+    ({ reconnecting }) =>
+      useRoomFiles({
+        room,
+        source: room,
+        excalidrawAPI: api as never,
+        storedFileIds,
+        reconnecting,
+      }),
+    { initialProps: { reconnecting: false } },
   )
-  for (let i = 0; i < times; i++) {
-    result.current.uploadPending(elements, files)
-    await result.current.flushUploads()
-  }
   return {
-    status: (scene[0] as { status: string }).status,
-    toasts: vi.mocked(toast.error).mock.calls.map(([, options]) => options?.id),
+    /** The image is added, or added again. */
+    add: async () => {
+      result.current.uploadPending([...elements], files)
+      await result.current.flushUploads()
+    },
+    setReconnecting: async (reconnecting: boolean) => {
+      rerender({ reconnecting })
+      // Not after a drop: an upload may hang until the reconnect.
+      if (!reconnecting) await result.current.flushUploads()
+    },
+    status: () => (scene[0] as { status: string }).status,
   }
 }
+
+const errorToasts = () =>
+  vi.mocked(toast.error).mock.calls.map(([, options]) => options?.id)
 
 test.each([
   ["too-large", "image-too-large"],
@@ -63,7 +79,15 @@ test.each([
   "a %s refusal marks the image broken and says why",
   async (outcome, id) => {
     vi.spyOn(fileTransport, "uploadRoomFile").mockResolvedValue(outcome)
-    expect(await upload(1)).toEqual({ status: "error", toasts: [id] })
+    const canvas = openRoom()
+    await canvas.add()
+    expect(canvas.status()).toBe("error")
+    expect(errorToasts()).toEqual([id])
+
+    // Final: a reconnect doesn't ask again.
+    await canvas.setReconnecting(true)
+    await canvas.setReconnecting(false)
+    expect(fileTransport.uploadRoomFile).toHaveBeenCalledOnce()
   },
 )
 
@@ -71,19 +95,74 @@ test("re-adding a rate-limited image uploads it again", async () => {
   vi.spyOn(fileTransport, "uploadRoomFile")
     .mockResolvedValueOnce("rate-limited")
     .mockResolvedValueOnce("stored")
-  expect(await upload(2)).toEqual({
-    status: "saved",
-    toasts: ["image-rate-limited"],
-  })
+  const canvas = openRoom()
+  await canvas.add()
+  await canvas.add()
+  expect(canvas.status()).toBe("saved")
+  expect(errorToasts()).toEqual(["image-rate-limited"])
 })
 
-test("a failed upload retries quietly, then says so on the last attempt", async () => {
-  vi.spyOn(fileTransport, "uploadRoomFile").mockResolvedValue("failed")
-  expect(await upload(2)).toEqual({ status: "pending", toasts: [] })
-  expect(await upload(3)).toEqual({
-    status: "error",
-    toasts: ["image-upload-failed"],
-  })
+test("an image added while disconnected uploads once the room is back", async () => {
+  const post = vi
+    .spyOn(fileTransport, "uploadRoomFile")
+    .mockResolvedValue("failed")
+  const canvas = openRoom()
+  await canvas.setReconnecting(true)
+  await canvas.add()
+  await canvas.add()
+  // The connection flaps: one try each time, and no second toast.
+  await canvas.setReconnecting(false)
+  await canvas.setReconnecting(true)
+  expect(post).toHaveBeenCalledTimes(2)
+  expect(canvas.status()).toBe("pending")
+
+  post.mockResolvedValue("stored")
+  await canvas.setReconnecting(false)
+  expect(post).toHaveBeenCalledTimes(3)
+  expect(canvas.status()).toBe("saved")
+  expect(toast.warning).toHaveBeenCalledTimes(1)
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+test("a reconnect restarts an upload that hangs on the dead connection", async () => {
+  const post = vi
+    .spyOn(fileTransport, "uploadRoomFile")
+    .mockImplementationOnce(
+      (_room, _file, signal) =>
+        new Promise((resolve) =>
+          signal?.addEventListener("abort", () => resolve("failed")),
+        ),
+    )
+    .mockResolvedValueOnce("stored")
+  const canvas = openRoom()
+  void canvas.add()
+  await canvas.setReconnecting(true)
+  await canvas.setReconnecting(false)
+  expect(post).toHaveBeenCalledTimes(2)
+  expect(canvas.status()).toBe("saved")
+})
+
+test("with the room up, a failing upload retries for a while, then says so", async () => {
+  vi.useFakeTimers()
+  const post = vi
+    .spyOn(fileTransport, "uploadRoomFile")
+    .mockResolvedValue("failed")
+  const canvas = openRoom()
+  await canvas.add()
+  expect(toast.warning).not.toHaveBeenCalled()
+
+  // A dead connection shows within 95 s; until then it must not be given up.
+  await vi.advanceTimersByTimeAsync(95_000)
+  expect(canvas.status()).toBe("pending")
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(post).toHaveBeenCalledTimes(6)
+  expect(canvas.status()).toBe("error")
+  expect(errorToasts()).toEqual(["image-upload-failed"])
+
+  // Added again by hand.
+  post.mockResolvedValue("stored")
+  await canvas.add()
+  expect(canvas.status()).toBe("saved")
 })
 
 /** A canvas with the stored image `f1` selected and its bytes to be fetched. */
@@ -105,6 +184,7 @@ function openStored() {
       source: roomPathForToken("tok-1"),
       excalidrawAPI: api as never,
       storedFileIds,
+      reconnecting: false,
     }),
   )
   return { result, unmount, addFiles }

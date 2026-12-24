@@ -953,6 +953,8 @@
   "collab_image_invalid_description": "Su tipo de archivo o sus datos no son compatibles.",
   "collab_image_upload_failed_title": "No se pudo guardar esta imagen",
   "collab_image_upload_failed_description": "Comprueba tu conexión y vuelve a añadir la imagen.",
+  "collab_image_upload_waiting_title": "Esta imagen aún no está guardada",
+  "collab_image_upload_waiting_description": "Se subirá cuando la conexión vuelva a funcionar. Mantén este dibujo abierto hasta entonces.",
   "collab_images_loading_title": "Las imágenes aún se están cargando",
   "collab_images_loading_description": "Vuelve a copiar cuando aparezcan.",
   "collab_images_missing_title": "Algunas imágenes no se han cargado",

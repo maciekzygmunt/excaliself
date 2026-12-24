@@ -987,6 +987,8 @@
   "collab_image_invalid_description": "Jego typ pliku lub dane nie są obsługiwane.",
   "collab_image_upload_failed_title": "Nie udało się zapisać tego obrazu",
   "collab_image_upload_failed_description": "Sprawdź połączenie, a potem dodaj obraz ponownie.",
+  "collab_image_upload_waiting_title": "Ten obraz nie jest jeszcze zapisany",
+  "collab_image_upload_waiting_description": "Prześle się, gdy połączenie znów zacznie działać. Do tego czasu nie zamykaj tego rysunku.",
   "collab_images_loading_title": "Obrazy wciąż się ładują",
   "collab_images_loading_description": "Skopiuj ponownie, gdy się pojawią.",
   "collab_images_missing_title": "Nie udało się załadować niektórych obrazów",

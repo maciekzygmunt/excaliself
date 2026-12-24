@@ -832,44 +832,32 @@ test("a missed fetch retries itself, in a room that has gone quiet", async () =>
   expect(calls).toHaveLength(3)
 })
 
-test("a blip leaves the image pending, and the next change retries it", async () => {
-  // An unanswered request says nothing about the image, so it must not
-  // condemn it — unlike the 413 and 429 the placeholder is meant for.
-  const calls = stubFetch({ ok: true, offline: true })
-  const api = fakeExcalidraw()
-  const { socket, change } = renderRoom(api)
-  act(() => socket.receive({ type: "SCENE_INIT", payload: { elements: [] } }))
+test("an image added while disconnected uploads after the rejoin", async () => {
+  stubFetch({ ok: true, offline: true })
   const files = { "file-1": { id: "file-1", dataURL: PNG } }
-
-  change([image("img", 1, "file-1")], files)
+  const api = fakeExcalidraw([], files)
+  const { socket, change, latest } = renderRoom(api)
+  act(() => socket.close(1006))
+  change([image("img", 1, "file-1")])
   await settle()
   expect(api.scene().map((e) => e.status)).toEqual(["pending"])
 
-  change([image("img", 2, "file-1")], files)
+  const calls = stubFetch({ ok: true })
+  await act(() => vi.advanceTimersByTimeAsync(RECONNECT_MAX_DELAY_MS))
+  expect(calls).toEqual([])
+
+  act(() => {
+    latest().open()
+    latest().receive({
+      type: "ROOM_JOINED",
+      payload: { connectionId: "me", participants: [], canEdit: true },
+    })
+    latest().receive({ type: "SCENE_INIT", payload: { elements: [] } })
+  })
   await settle()
-
-  expect(calls).toHaveLength(2)
-})
-
-test("an image that never gets an answer eventually gives up", async () => {
-  const calls = stubFetch({ ok: true, offline: true })
-  const api = fakeExcalidraw()
-  const { socket, change } = renderRoom(api)
-  act(() => socket.receive({ type: "SCENE_INIT", payload: { elements: [] } }))
-  const files = { "file-1": { id: "file-1", dataURL: PNG } }
-
-  for (let i = 0; i < 3; i++) {
-    change([image("img", i + 1, "file-1")], files)
-    await settle()
-  }
-  expect(calls).toHaveLength(3)
-  expect(api.scene().map((e) => e.status)).toEqual(["error"])
-
-  // And it stays given up on: further changes carry the errored element, so
-  // nothing offers it again.
-  change(api.scene(), files)
-  await settle()
-  expect(calls).toHaveLength(3)
+  expect(calls.map((call) => call.method)).toEqual(["POST"])
+  const broadcast = latest().scenesSent.at(-1) ?? []
+  expect(broadcast.map((e) => [e.id, e.status])).toEqual([["img", "saved"]])
 })
 
 test.each([
