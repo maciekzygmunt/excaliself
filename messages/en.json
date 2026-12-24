@@ -813,6 +813,8 @@
   "drawing_saving": "Saving...",
   "drawing_saved": "Saved",
   "drawing_not_saved": "Not saved",
+  "drawing_view_only": "View only",
+  "drawing_view_only_hint": "You can only view this space, but an admin can change that.",
   "drawing_leave_title": "Leave without saving?",
   "drawing_leave_description": "Your latest changes to this drawing haven't been saved. If you leave now, you may lose them.",
   "drawing_leave_stay": "Stay",

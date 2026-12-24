@@ -784,6 +784,8 @@
   "drawing_saving": "正在保存…",
   "drawing_saved": "已保存",
   "drawing_not_saved": "未保存",
+  "drawing_view_only": "仅可查看",
+  "drawing_view_only_hint": "你只能查看此空间，但管理员可以更改此权限。",
   "drawing_leave_title": "不保存就离开？",
   "drawing_leave_description": "你对此绘图的最新更改尚未保存。如果现在离开，可能会丢失这些更改。",
   "drawing_leave_stay": "留下",
