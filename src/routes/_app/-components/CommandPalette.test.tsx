@@ -600,6 +600,7 @@ function makePickerSection(): PaletteContextSection {
         label: "Move to folder…",
         icon: FolderInput,
         pickFolder: onPickFolder,
+        folderSpace: "private",
       },
     ],
   }
@@ -608,6 +609,7 @@ function makePickerSection(): PaletteContextSection {
 const pickerFolders = [
   makeFolder({ id: "f1", name: "Sprint plans" }),
   makeFolder({ id: "f2", name: "Archive" }),
+  makeFolder({ id: "f3", name: "Payments", space: "team" }),
 ]
 
 function enterPicker() {
@@ -623,7 +625,8 @@ test("a pickFolder row swaps the palette to the folder list instead of closing",
   enterPicker()
   expect(onOpenChange).not.toHaveBeenCalled()
   expect(onPickFolder).not.toHaveBeenCalled()
-  // Root leads as "No folder", then the folders; every other section is gone
+  // Root leads as "No folder", then the folders of the drawing's space; every
+  // other section is gone
   expect(optionLabels()).toEqual(["No folder", "Sprint plans", "Archive"])
   expect(screen.getByText("Move to folder")).toBeDefined()
   expect(screen.queryByText("Go to")).toBeNull()
@@ -640,6 +643,18 @@ test("entering the picker clears the query that found the row", () => {
   // "move" matches neither folder — a leaked query would empty the picker
   expect(optionLabels()).toEqual(["No folder", "Sprint plans", "Archive"])
   expect((input as HTMLInputElement).value).toBe("")
+})
+
+test("clicking into the picker puts focus back in the search input", () => {
+  const input = renderOpenPalette({
+    contextSection: makePickerSection(),
+    folders: pickerFolders,
+  })
+  const row = screen.getByRole("option", { name: "Move to folder…" })
+  // A real click focuses the row's button first
+  row.focus()
+  fireEvent.click(row)
+  expect(document.activeElement).toBe(input)
 })
 
 test("the picker filters folders by query, including the No folder row", () => {

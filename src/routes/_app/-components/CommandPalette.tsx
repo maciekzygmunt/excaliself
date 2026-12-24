@@ -46,8 +46,8 @@ import { useCreateDialog } from "./CreateDialog"
 // the palette first, then runs — the palette is list-only, so text entry and
 // confirmations happen in the standard dialogs it closes into. A pickFolder
 // row is the one nested flow (spec §4.1): it swaps the palette to a filterable
-// folder list instead, and onPick fires with the chosen destination (null for
-// the root) once the palette has closed.
+// list of folderSpace's folders instead, and pickFolder fires with the chosen
+// destination (null for the root) once the palette has closed.
 export type PaletteContextRow = {
   id: string
   label: string
@@ -55,7 +55,11 @@ export type PaletteContextRow = {
   destructive?: boolean
 } & (
   | { onSelect: () => void; pickFolder?: undefined }
-  | { onSelect?: undefined; pickFolder: (folderId: string | null) => void }
+  | {
+      onSelect?: undefined
+      pickFolder: (folderId: string | null) => void
+      folderSpace: Space
+    }
 )
 
 // The palette's Context section (spec §4.1): rendered above Drawings and Go
@@ -192,10 +196,12 @@ function PaletteBody({
   const { openCreateDrawingDialog, openCreateFolderDialog } = useCreateDialog()
   const [query, setQuery] = useState("")
   const [activeIndex, setActiveIndex] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
   // Non-null while the nested folder picker is showing (spec §4.1) — holds
-  // the onPick of the context row that opened it
+  // the onPick and the space of the context row that opened it
   const [folderPicker, setFolderPicker] = useState<{
     onPick: (folderId: string | null) => void
+    space: Space
   } | null>(null)
 
   // Reopening during the exit animation keeps this mounted — reset on every
@@ -298,6 +304,7 @@ function PaletteBody({
   // root first as "No folder" (spec §4.1) — ranked like any other row so
   // typing a folder name doesn't pin a barely-matched root above the matches
   const picking = folderPicker !== null
+  const pickerSpace = folderPicker?.space
   const folderPickerRows = useMemo<PaletteRow[]>(
     () =>
       picking
@@ -311,18 +318,20 @@ function PaletteBody({
                 icon: FolderX,
                 folderId: null,
               },
-              ...(folders ?? []).map((f) => ({
-                kind: "pick-folder" as const,
-                id: `move-folder-${f.id}`,
-                label: f.name,
-                icon: Folder,
-                folderId: f.id,
-              })),
+              ...(folders ?? [])
+                .filter((f) => f.space === pickerSpace)
+                .map((f) => ({
+                  kind: "pick-folder" as const,
+                  id: `move-folder-${f.id}`,
+                  label: f.name,
+                  icon: Folder,
+                  folderId: f.id,
+                })),
             ],
             (row) => row.label,
           )
         : [],
-    [picking, folders, q],
+    [picking, pickerSpace, folders, q],
   )
 
   // Empty sections collapse; activeIndex runs across the remaining sections
@@ -379,9 +388,12 @@ function PaletteBody({
       // The one row that doesn't close the palette: swap to the picker with a
       // fresh query — the text that matched "Move to folder…" would otherwise
       // filter the folder list it just opened
-      setFolderPicker({ onPick: row.pickFolder })
+      setFolderPicker({ onPick: row.pickFolder, space: row.folderSpace })
       setQuery("")
       resetList()
+      // The clicked row unmounts and would drop focus out of the input, where
+      // the next key is a page shortcut
+      inputRef.current?.focus()
       return
     }
     onOpenChange(false)
@@ -457,6 +469,7 @@ function PaletteBody({
           strokeWidth={2.5}
         />
         <input
+          ref={inputRef}
           // The whole palette exists to type into — focus it on open
           autoFocus
           value={query}

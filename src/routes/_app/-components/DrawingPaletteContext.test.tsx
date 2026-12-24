@@ -274,6 +274,22 @@ test("Move to folder… opens the picker and picking a folder moves optimistical
   expect(screen.queryByRole("combobox")).toBeNull()
 })
 
+test("Move to folder… lists only folders in the drawing's own space", async () => {
+  setup(
+    [makeDrawing({ space: "team" })],
+    [
+      makeFolder({ id: "f1", name: "Sketches" }),
+      makeFolder({ id: "f2", name: "Payments", space: "team" }),
+    ],
+  )
+  openPalette()
+
+  fireEvent.click(screen.getByRole("option", { name: "Move to folder…" }))
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent),
+  ).toEqual(["No folder", "Payments"])
+})
+
 test("picking No folder moves the drawing to the root", async () => {
   vi.mocked(updateDrawing).mockReturnValue(new Promise(() => {}))
   const { queryClient } = setup(
