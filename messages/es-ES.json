@@ -842,6 +842,8 @@
   "drawing_saving": "Guardando…",
   "drawing_saved": "Guardado",
   "drawing_not_saved": "Sin guardar",
+  "drawing_view_only": "Solo lectura",
+  "drawing_view_only_hint": "Solo puedes ver este espacio, pero un administrador puede cambiarlo.",
   "drawing_leave_title": "¿Salir sin guardar?",
   "drawing_leave_description": "Tus últimos cambios en este dibujo no se han guardado. Si sales ahora, podrías perderlos.",
   "drawing_leave_stay": "Quedarse",

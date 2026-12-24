@@ -871,6 +871,8 @@
   "drawing_saving": "Zapisywanie…",
   "drawing_saved": "Zapisano",
   "drawing_not_saved": "Nie zapisano",
+  "drawing_view_only": "Tylko podgląd",
+  "drawing_view_only_hint": "Możesz tylko przeglądać tę przestrzeń, ale administrator może to zmienić.",
   "drawing_leave_title": "Wyjść bez zapisywania?",
   "drawing_leave_description": "Ostatnie zmiany w tym rysunku nie zostały zapisane. Jeśli teraz wyjdziesz, możesz je stracić.",
   "drawing_leave_stay": "Zostań",

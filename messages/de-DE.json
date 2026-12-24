@@ -813,6 +813,8 @@
   "drawing_saving": "Speichern…",
   "drawing_saved": "Gespeichert",
   "drawing_not_saved": "Nicht gespeichert",
+  "drawing_view_only": "Nur ansehen",
+  "drawing_view_only_hint": "Du kannst diesen Bereich nur ansehen, aber ein Admin kann das ändern.",
   "drawing_leave_title": "Ohne Speichern verlassen?",
   "drawing_leave_description": "Deine letzten Änderungen an dieser Zeichnung wurden nicht gespeichert. Wenn du sie jetzt verlässt, gehen sie möglicherweise verloren.",
   "drawing_leave_stay": "Bleiben",

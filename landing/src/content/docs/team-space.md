@@ -64,6 +64,8 @@ An admin picks what each member can do in each shared space:
   The member sees every drawing and folder in the space, live. They can
   comment, star, export, and follow others. They cannot change anything else,
   and they do not see the space's trash or its guest links.
+  An open drawing shows a **View only** label. Hover over it or tap it to see
+  why.
 
 The setting is for the whole space, not for one folder or drawing. A member can
 edit in one space and only view in another. Admins can always edit.

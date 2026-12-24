@@ -78,6 +78,7 @@ import { AutoSaveStatusPill } from "./SaveStatusPill"
 import { ShareDialog } from "./ShareDialog"
 import { TopLeftControls } from "./TopLeftControls"
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog"
+import { ViewOnlyLabel } from "./ViewOnlyLabel"
 
 import "@excalidraw/excalidraw/index.css"
 
@@ -266,6 +267,8 @@ export function DrawingCanvas({
   // following still work. The Room's answer wins, as it enforces it.
   const canEditSpace = useCanEditSpace()
   const canEdit = !readOnly && (room.canEdit ?? canEditSpace(space))
+  // Only the space's permission: a trashed drawing has its own banner.
+  const viewOnly = !readOnly && inSharedSpace && !canEdit
   useRefreshLiveOnRoster(room.others)
   const followStatusFrame = useFollowStatusFrame(room)
   // Autosave stays live until the share query answers; the server refuses the
@@ -555,11 +558,16 @@ export function DrawingCanvas({
     [name, canEdit, toggleSidebar, rename, drawingId],
   )
   const renderTopRightUI = useCallback(
-    // On a phone these are in the menu, and null keeps Excalidraw's own
+    // On a phone the buttons are in the menu, and null keeps Excalidraw's own
     // Library button there.
     (isMobile: boolean) =>
-      isMobile ? null : (
+      isMobile ? (
+        viewOnly ? (
+          <ViewOnlyLabel />
+        ) : null
+      ) : (
         <>
+          {viewOnly && <ViewOnlyLabel />}
           <PresenceAvatars room={room} className={PRESENCE_CLASS} />
           <CommentsButton
             drawingId={drawingId}
@@ -582,7 +590,15 @@ export function DrawingCanvas({
           )}
         </>
       ),
-    [room, drawingId, commentsOpen, toggleComments, canEdit, isShared],
+    [
+      room,
+      drawingId,
+      commentsOpen,
+      toggleComments,
+      canEdit,
+      viewOnly,
+      isShared,
+    ],
   )
   const canvasChildren = useMemo(
     () => (

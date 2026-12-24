@@ -842,6 +842,8 @@
   "drawing_saving": "Enregistrement…",
   "drawing_saved": "Enregistré",
   "drawing_not_saved": "Non enregistré",
+  "drawing_view_only": "Lecture seule",
+  "drawing_view_only_hint": "Vous pouvez seulement voir cet espace, mais un administrateur peut changer cela.",
   "drawing_leave_title": "Quitter sans enregistrer ?",
   "drawing_leave_description": "Vos dernières modifications de ce dessin n'ont pas été enregistrées. Si vous quittez maintenant, vous risquez de les perdre.",
   "drawing_leave_stay": "Rester",
