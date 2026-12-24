@@ -1,6 +1,6 @@
 ---
 title: Organize and find
-description: Folders, stars, copies, offline drawings, selecting many drawings, search, the command palette, export, and the trash.
+description: Folders, stars, copies, failed saves, offline drawings, selecting many drawings, search, the command palette, export, and the trash.
 ---
 
 ## Folders and stars
@@ -25,6 +25,13 @@ has no stars and no share link.
 When you reopen a drawing, Excaliself restores your last canvas position and
 zoom, even if you only panned or zoomed. Each browser remembers its own view,
 also on shared drawings and share links.
+
+## If a save fails
+
+Your edits save as you draw. If a save of a Private drawing fails, the drawing
+shows **Not saved**, and Excaliself tries again every 10 seconds while the
+drawing stays open. If you leave the drawing, reload the page or close the tab
+before a save gets through, you are asked to confirm first.
 
 ## Offline drawings
 

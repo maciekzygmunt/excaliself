@@ -39,3 +39,9 @@ test("swaps Saving/Saved content in place without remounting", () => {
   rerender(<SaveStatusPill saving={false} saved={true} />)
   expect(screen.getByText("Saved").parentElement).toBe(pill)
 })
+
+test("keeps saying Not saved while a retry runs", () => {
+  render(<SaveStatusPill saving={true} saved={false} notSaved />)
+  expect(screen.getByText("Not saved")).toBeTruthy()
+  expect(screen.queryByText("Saving...")).toBeNull()
+})
