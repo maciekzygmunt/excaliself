@@ -14,8 +14,9 @@ import { createDrawing } from "@/features/drawings/server"
 import { createFolder } from "@/features/folders/server"
 import { CreateDialog } from "./CreateDialog"
 
-const { navigate, routerSearch } = vi.hoisted(() => ({
+const { navigate, routerSearch, toastMock } = vi.hoisted(() => ({
   navigate: vi.fn(),
+  toastMock: Object.assign(vi.fn(), { error: vi.fn() }),
   routerSearch: { current: {} as { space?: Space } },
 }))
 
@@ -23,6 +24,8 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
   useSearch: () => routerSearch.current,
 }))
+
+vi.mock("sonner", () => ({ toast: toastMock }))
 
 vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 
@@ -270,5 +273,49 @@ test("while browsing Team, the dialog says so and creates in Team", async () => 
   await waitFor(() => expect(createDrawing).toHaveBeenCalledTimes(1))
   expect(vi.mocked(createDrawing).mock.calls[0]?.[0]).toEqual({
     data: { name: "Team retro", folderId: null, space: "team" },
+  })
+})
+
+test("a reply after the dialog was closed and reopened offers the drawing and leaves the new dialog alone", async () => {
+  let reply = (_id: string) => {}
+  vi.mocked(createDrawing).mockReturnValueOnce(
+    new Promise((resolve) => {
+      reply = resolve
+    }),
+  )
+  const onOpenChange = vi.fn()
+  const dialog = (open: boolean) => (
+    <CreateDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      target={{ kind: "drawing" }}
+    />
+  )
+  const { rerender } = render(dialog(true), { wrapper })
+  const input = screen.getByPlaceholderText(/drawing name/i)
+  fireEvent.change(input, { target: { value: "Slow one" } })
+  fireEvent.keyDown(input, { key: "Enter" })
+  await waitFor(() => expect(createDrawing).toHaveBeenCalledTimes(1))
+
+  rerender(dialog(false))
+  rerender(dialog(true))
+  const reopened =
+    screen.getByPlaceholderText<HTMLInputElement>(/drawing name/i)
+  // Not held up by the first request
+  expect(reopened.disabled).toBe(false)
+  fireEvent.change(reopened, { target: { value: "Second" } })
+
+  reply(NEW_DRAWING_ID)
+  await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1))
+  expect(navigate).not.toHaveBeenCalled()
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(reopened.value).toBe("Second")
+
+  const [message, { action }] = toastMock.mock.calls[0]
+  expect(message).toBe('Created "Slow one"')
+  action.onClick()
+  expect(navigate).toHaveBeenCalledWith({
+    to: "/draw/$id",
+    params: { id: NEW_DRAWING_ID },
   })
 })

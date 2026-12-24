@@ -1,5 +1,6 @@
 import { PanelLeftIcon } from "lucide-react"
 import { useState } from "react"
+import { flushSync } from "react-dom"
 import { m } from "@/paraglide/messages"
 
 // The title hides on narrow canvases (sidebar open, or a small window), where
@@ -66,11 +67,18 @@ function RenameField({
           onChange={(e) => setValue(e.target.value)}
           onBlur={(e) => {
             const trimmed = e.target.value.trim()
-            if (!trimmed || trimmed === initialName) {
+            if (!trimmed || trimmed === initialName.trim()) {
               setValue(initialName)
               return
             }
             onSubmit(trimmed)
+          }}
+          // Leaving the field saves. Escape restores the name first, so there
+          // is nothing to save. Keys that belong to an IME are left alone.
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === "Escape") flushSync(() => setValue(initialName))
+            if (e.key === "Escape" || e.key === "Enter") e.currentTarget.blur()
           }}
           className="absolute inset-0 h-full w-full truncate bg-transparent p-0 text-[0.95rem] font-semibold text-(--text-primary-color) shadow-none outline-none focus:cursor-text focus:ring-0 hover:text-(--color-primary)"
           placeholder={m.drawings_untitled()}

@@ -113,6 +113,7 @@ export function DrawingPaletteContext({
           id: "drawing:move-folder",
           label: m.palette_drawing_move_folder(),
           icon: FolderInput,
+          folderSpace: drawing.space,
           // Reversible mutation, so no confirm: the move lands optimistically
           // and rolls back with an error toast on failure (spec §4.3)
           pickFolder: (folderId) => {
