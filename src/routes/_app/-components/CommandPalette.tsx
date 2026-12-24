@@ -177,9 +177,10 @@ export function CommandPalette(props: CommandPaletteProps) {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        // The bang beats data-open:animate-in's class+attribute specificity,
-        // which a bare motion-reduce:animate-none loses to (spec §4.3)
-        className="top-[30%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-md motion-reduce:animate-none!"
+        // Opened by keyboard many times a day, so it never animates. The bang
+        // beats data-open:animate-in, which a bare animate-none loses to.
+        className="top-[30%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-md animate-none!"
+        overlayClassName="transition-none data-starting-style:opacity-100 data-ending-style:opacity-100"
       >
         <PaletteBody {...props} />
       </DialogContent>
@@ -187,11 +188,7 @@ export function CommandPalette(props: CommandPaletteProps) {
   )
 }
 
-function PaletteBody({
-  open,
-  onOpenChange,
-  contextSection,
-}: CommandPaletteProps) {
+function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
   const navigate = useNavigate()
   const { openCreateDrawingDialog, openCreateFolderDialog } = useCreateDialog()
   const [query, setQuery] = useState("")
@@ -203,16 +200,6 @@ function PaletteBody({
     onPick: (folderId: string | null) => void
     space: Space
   } | null>(null)
-
-  // Reopening during the exit animation keeps this mounted — reset on every
-  // open so the previous session's query or picker can't leak into the next
-  useEffect(() => {
-    if (open) {
-      setQuery("")
-      setActiveIndex(0)
-      setFolderPicker(null)
-    }
-  }, [open])
 
   // Swapping lists (typing, entering or leaving the picker) restarts the
   // selection at the top of a freshly scrolled list
