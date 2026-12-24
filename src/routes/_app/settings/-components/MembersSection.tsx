@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { Check, ChevronDown, type LucideIcon, UserPlus, X } from "lucide-react"
+import { Check, ChevronDown, type LucideIcon, UserPlus } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
+import { FILTER_TRIGGER_CLASS, FilterChip } from "@/components/filter-chip"
 import { spaceIcon } from "@/components/space-icon"
 import { sharedSpaceName } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
@@ -288,22 +289,10 @@ function FilterMenu<T extends string>({
 }) {
   const active = options.find((option) => option.value === value)
   return (
-    <span
-      className={cn(
-        "inline-flex h-8 items-center rounded-md border text-[13px] transition-colors duration-150",
-        active
-          ? "border-transparent bg-iris-muted font-medium text-iris-strong shadow-row-active"
-          : "border-border text-muted-foreground hover:text-foreground",
-      )}
-    >
+    <FilterChip label={label} active={!!active} onClear={() => onChange(null)}>
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={
-            <button
-              type="button"
-              className="flex h-full items-center gap-1.5 rounded-md px-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          }
+          render={<button type="button" className={FILTER_TRIGGER_CLASS} />}
         >
           {active?.icon && <active.icon aria-hidden className="size-3.5" />}
           {active ? active.label : label}
@@ -325,17 +314,7 @@ function FilterMenu<T extends string>({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      {active && (
-        <button
-          type="button"
-          aria-label={m.settings_members_filter_clear({ filter: label })}
-          onClick={() => onChange(null)}
-          className="flex h-full items-center rounded-r-md pr-2 opacity-70 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <X className="size-3.5" />
-        </button>
-      )}
-    </span>
+    </FilterChip>
   )
 }
 

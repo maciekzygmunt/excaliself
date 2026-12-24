@@ -541,6 +541,7 @@
   "gallery_search_placeholder": "Rechercher des dessins…",
   "gallery_search_label": "Rechercher des dessins",
   "gallery_filter_label": "Filtrer par dossier",
+  "gallery_filter_folder": "Dossier",
   "gallery_filter_all": "Tous",
   "gallery_filter_unfiled": "Sans dossier",
   "gallery_no_matches": "Aucun dessin ne correspond à « {query} »",

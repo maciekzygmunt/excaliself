@@ -14,14 +14,11 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
-import type { Folder } from "@/features/folders/queries"
 import { BrowseToolbar } from "./BrowseToolbar"
-import { validateBrowseSearch } from "./browse"
+import { scopedFolderId, validateBrowseSearch } from "./browse"
 import { useBrowseSearch } from "./use-browse-search"
 
 afterEach(cleanup)
-
-const folders = [{ id: "f1", name: "Projects" } as Folder]
 
 function Toolbar() {
   const { query, setQuery, scope, setScope, sort, setSort } = useBrowseSearch()
@@ -29,7 +26,11 @@ function Toolbar() {
     <BrowseToolbar
       query={query}
       onQueryChange={setQuery}
-      chips={{ folders, scope, onScopeChange: setScope }}
+      folderFilter={
+        <button type="button" onClick={() => setScope({ folderId: "f1" })}>
+          Folder: {scopedFolderId(scope) ?? "none"}
+        </button>
+      }
       sort={sort}
       onSortChange={setSort}
     />
@@ -64,25 +65,22 @@ async function renderBrowse(initialEntry: string) {
 
 const toolbar = () => ({
   query: screen.getByRole<HTMLInputElement>("searchbox").value,
-  chip: screen
-    .getAllByRole("button")
-    .find((button) => button.getAttribute("aria-pressed") === "true")
-    ?.textContent,
+  folder: screen.getByRole("button", { name: /folder/i }).textContent,
   sort: screen.getByRole("button", { name: /sort/i }).textContent,
 })
-const CLEAN = { query: "", chip: "All", sort: "Last edited" }
+const CLEAN = { query: "", folder: "Folder: none", sort: "Last edited" }
 
 test("search, folder and sort survive Back in one history entry; a fresh visit is clean", async () => {
   const router = await renderBrowse("/drawings")
 
   for (const value of ["r", "re", "ret"])
     fireEvent.change(screen.getByRole("searchbox"), { target: { value } })
-  fireEvent.click(screen.getByRole("button", { name: "Projects" }))
+  fireEvent.click(screen.getByRole("button", { name: /folder/i }))
   const trigger = screen.getByRole("button", { name: /sort/i })
   fireEvent.pointerDown(trigger)
   fireEvent.click(trigger)
   fireEvent.click(screen.getByRole("menuitemradio", { name: "Name" }))
-  const filtered = { query: "ret", chip: "Projects", sort: "Name" }
+  const filtered = { query: "ret", folder: "Folder: f1", sort: "Name" }
   await waitFor(() => expect(toolbar()).toEqual(filtered))
   expect(router.history.length).toBe(1)
 

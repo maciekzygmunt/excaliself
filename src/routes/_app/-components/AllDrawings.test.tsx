@@ -212,6 +212,19 @@ function cardHrefs() {
     .filter((href) => href?.startsWith("/draw/"))
 }
 
+const folderFilter = () =>
+  screen.getByRole("combobox", { name: "Filter by folder" })
+
+function openFolderFilter() {
+  fireEvent.click(folderFilter())
+  return screen.findByRole("listbox")
+}
+
+async function pickFolder(path: string) {
+  await openFolderFilter()
+  fireEvent.click(screen.getByRole("option", { name: path }))
+}
+
 test("cards carry folder attribution linking to the folder page in the All view", () => {
   renderAllDrawings({
     drawings: [makeDrawing({ id: "d1", name: "Retro board", folderId: "f1" })],
@@ -292,50 +305,40 @@ test("typing in search filters the grid in place", () => {
   expect(screen.getByRole("heading", { name: /all drawings/i })).toBeTruthy()
 })
 
-test("folder chips scope the grid: All / per-folder / Unfiled", () => {
+test("the folder filter scopes the grid, names the folder, and clears in one click", async () => {
   renderAllDrawings(toolbarFixture)
+  expect(folderFilter().textContent).toBe("Folder")
 
-  fireEvent.click(screen.getByRole("button", { name: "Projects" }))
+  await pickFolder("Projects")
   expect(cardHrefs()).toEqual(["/draw/d1"])
+  expect(folderFilter().textContent).toBe("Projects")
 
-  fireEvent.click(screen.getByRole("button", { name: "Unfiled" }))
+  await pickFolder("Unfiled")
   expect(cardHrefs()).toEqual(["/draw/d3"])
 
-  fireEvent.click(screen.getByRole("button", { name: "All" }))
+  await pickFolder("All")
   expect(cardHrefs()).toEqual(["/draw/d2", "/draw/d3", "/draw/d1"])
+
+  await pickFolder("Projects")
+  fireEvent.click(screen.getByRole("button", { name: "Clear filter: Folder" }))
+  expect(cardHrefs()).toEqual(["/draw/d2", "/draw/d3", "/draw/d1"])
+  expect(folderFilter().textContent).toBe("Folder")
+  expect(document.activeElement).toBe(folderFilter())
 })
 
-test("the selected chip is marked pressed", () => {
+test("folder attribution shows only in the All view", async () => {
   renderAllDrawings(toolbarFixture)
 
-  expect(
-    screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed"),
-  ).toBe("true")
-
-  fireEvent.click(screen.getByRole("button", { name: "Projects" }))
-  expect(
-    screen
-      .getByRole("button", { name: "Projects" })
-      .getAttribute("aria-pressed"),
-  ).toBe("true")
-  expect(
-    screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed"),
-  ).toBe("false")
-})
-
-test("folder attribution shows only in the All view", () => {
-  renderAllDrawings(toolbarFixture)
-
-  fireEvent.click(screen.getByRole("button", { name: "Projects" }))
+  await pickFolder("Projects")
 
   expect(screen.getByRole("link", { name: /retro board/i })).toBeTruthy()
   expect(screen.queryByRole("link", { name: "Projects" })).toBeNull()
 })
 
-test("search composes with the chip scope", () => {
+test("search composes with the folder filter", async () => {
   renderAllDrawings(toolbarFixture)
 
-  fireEvent.click(screen.getByRole("button", { name: "Projects" }))
+  await pickFolder("Projects")
   fireEvent.change(screen.getByRole("searchbox", { name: /search/i }), {
     target: { value: "retro" },
   })
@@ -379,13 +382,13 @@ test("empty search results show the quiet tier-2 line, not the illustration", ()
   ).toBeNull()
 })
 
-test("an empty chip scope shows a quiet line, never the illustration", () => {
+test("an empty folder shows a quiet line, never the illustration", async () => {
   renderAllDrawings({
     drawings: [makeDrawing({ id: "d1", folderId: "f1" })],
     folders: [makeFolder("f1", "Projects"), makeFolder("f2", "Empty one")],
   })
 
-  fireEvent.click(screen.getByRole("button", { name: "Empty one" }))
+  await pickFolder("Empty one")
   expect(screen.getByText("This folder is empty")).toBeTruthy()
 
   // Spec §5.10 pairs the folder line with its contextual action
@@ -395,7 +398,7 @@ test("an empty chip scope shows a quiet line, never the illustration", () => {
     name: "Empty one",
   })
 
-  fireEvent.click(screen.getByRole("button", { name: "Unfiled" }))
+  await pickFolder("Unfiled")
   expect(screen.getByText("No unfiled drawings")).toBeTruthy()
   expect(
     screen.queryByRole("button", { name: /create your first drawing/i }),
@@ -434,7 +437,7 @@ test("Move to trash removes the card in place and keeps the active search", asyn
 test("a scope whose folder was deleted falls back to the All view", async () => {
   const { client } = renderAllDrawings(toolbarFixture)
 
-  fireEvent.click(screen.getByRole("button", { name: "Projects" }))
+  await pickFolder("Projects")
   expect(cardHrefs()).toEqual(["/draw/d1"])
 
   // The folder is deleted from the sidebar: the mutation prunes it and its
@@ -450,16 +453,14 @@ test("a scope whose folder was deleted falls back to the All view", async () => 
   })
 
   await waitFor(() => expect(cardHrefs()).toEqual(["/draw/d2", "/draw/d3"]))
-  expect(
-    screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed"),
-  ).toBe("true")
+  expect(folderFilter().textContent).toBe("Folder")
 })
 
 test("with zero drawings the toolbar stays hidden and tier-1 owns the page", () => {
   renderAllDrawings({ drawings: [], folders: [makeFolder("f1", "Projects")] })
 
   expect(screen.queryByRole("searchbox")).toBeNull()
-  expect(screen.queryByRole("button", { name: "Projects" })).toBeNull()
+  expect(screen.queryByRole("combobox")).toBeNull()
   expect(
     screen.getByRole("button", { name: /create your first drawing/i }),
   ).toBeTruthy()
@@ -470,7 +471,7 @@ test("trashing the last drawing while filtered brings back the first-run state",
     drawings: [makeDrawing({ id: "d1" })],
     folders: [makeFolder("f1", "Projects")],
   })
-  fireEvent.click(screen.getByRole("button", { name: "Unfiled" }))
+  await pickFolder("Unfiled")
 
   act(() => {
     client.setQueryData(drawingsQueryOptions().queryKey, [])
@@ -481,11 +482,10 @@ test("trashing the last drawing while filtered brings back the first-run state",
   ).toBeTruthy()
 })
 
-test("without folders there is no chip row, but search and sort remain", () => {
+test("without folders there is no folder filter, but search and sort remain", () => {
   renderAllDrawings({ drawings: [makeDrawing({ id: "d1" })] })
 
-  expect(screen.queryByRole("button", { name: "Unfiled" })).toBeNull()
-  expect(screen.queryByRole("button", { name: "All" })).toBeNull()
+  expect(screen.queryByRole("combobox")).toBeNull()
   expect(screen.getByRole("searchbox", { name: /search/i })).toBeTruthy()
   expect(screen.getByRole("button", { name: /sort/i })).toBeTruthy()
 })
@@ -517,7 +517,7 @@ test("loading holds the grid with the delayed skeleton, not a spinner", () => {
   ).toBeNull()
 })
 
-test("while Team is hidden the space param is ignored", () => {
+test("while Team is hidden the space param is ignored", async () => {
   renderAllDrawings({
     drawings: [makeDrawing({ id: "d1" })],
     folders: [makeFolder("f1", "Projects")],
@@ -526,10 +526,11 @@ test("while Team is hidden the space param is ignored", () => {
   })
 
   expect(cardHrefs()).toEqual(["/draw/d1"])
-  expect(screen.getByRole("button", { name: "Projects" })).toBeTruthy()
+  await openFolderFilter()
+  expect(screen.getByRole("option", { name: "Projects" })).toBeTruthy()
 })
 
-test("with Team on, the grid and folder chips scope to the browsed space", () => {
+test("with Team on, the grid and folder filter scope to the browsed space", async () => {
   const drawings = [
     makeDrawing({ id: "mine", folderId: "f1" }),
     makeDrawing({ id: "ours", space: "team", folderId: "f2" }),
@@ -541,14 +542,16 @@ test("with Team on, the grid and folder chips scope to the browsed space", () =>
 
   renderAllDrawings({ drawings, folders, teamEnabled: true })
   expect(cardHrefs()).toEqual(["/draw/mine"])
-  expect(screen.getByRole("button", { name: "Sketches" })).toBeTruthy()
-  expect(screen.queryByRole("button", { name: "Roadmap" })).toBeNull()
+  await openFolderFilter()
+  expect(screen.getByRole("option", { name: "Sketches" })).toBeTruthy()
+  expect(screen.queryByRole("option", { name: "Roadmap" })).toBeNull()
   cleanup()
 
   renderAllDrawings({ drawings, folders, teamEnabled: true, space: "team" })
   expect(cardHrefs()).toEqual(["/draw/ours"])
-  expect(screen.getByRole("button", { name: "Roadmap" })).toBeTruthy()
-  expect(screen.queryByRole("button", { name: "Sketches" })).toBeNull()
+  await openFolderFilter()
+  expect(screen.getByRole("option", { name: "Roadmap" })).toBeTruthy()
+  expect(screen.queryByRole("option", { name: "Sketches" })).toBeNull()
 })
 
 // The card around a drawing's stretched link
@@ -606,7 +609,7 @@ function switchSpace(view: ReturnType<typeof renderAllDrawings>, space: Space) {
   )
 }
 
-test("search stays usable after switching to an empty space, even from a filtered one", () => {
+test("search stays usable after switching to an empty space, even from a filtered one", async () => {
   const view = renderAllDrawings({
     drawings: [
       makeDrawing({ id: "mine", name: "Road trip", folderId: "f1" }),
@@ -615,13 +618,13 @@ test("search stays usable after switching to an empty space, even from a filtere
     folders: [makeFolder("f1", "Sketches")],
     teamEnabled: true,
   })
-  fireEvent.click(screen.getByRole("button", { name: "Unfiled" }))
+  await pickFolder("Unfiled")
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "road" } })
 
   switchSpace(view, "team")
   const search = screen.getByRole<HTMLInputElement>("searchbox")
   expect(search.value).toBe("road")
-  // Team has no folder chips, so Unfiled can't keep narrowing the results
+  // Team has no folders, so Unfiled can't keep narrowing the results
   expect(cardHrefs()).toEqual(["/draw/mine"])
 
   fireEvent.change(search, { target: { value: "zzz" } })

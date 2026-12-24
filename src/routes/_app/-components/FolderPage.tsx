@@ -32,7 +32,7 @@ import { useCreateDialog } from "./CreateDialog"
 import { useMoveToSpaceDialog } from "./MoveToSpaceDialog"
 
 // The folder page (spec §5.3): the folder's path, its subfolders as tiles, and
-// the same grid and toolbar as /drawings, with the chip row hidden and no
+// the same grid and toolbar as /drawings, without the folder filter or
 // folder attribution on cards (the scope is the page itself).
 export function FolderPage({ folderId }: { folderId: string }) {
   const { data: drawings = [], isPending } = useQuery(drawingsQueryOptions())

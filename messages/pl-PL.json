@@ -563,6 +563,7 @@
   "gallery_search_placeholder": "Szukaj rysunków…",
   "gallery_search_label": "Szukaj rysunków",
   "gallery_filter_label": "Filtruj według folderu",
+  "gallery_filter_folder": "Folder",
   "gallery_filter_all": "Wszystkie",
   "gallery_filter_unfiled": "Bez folderu",
   "gallery_no_matches": "Brak rysunków pasujących do „{query}”",

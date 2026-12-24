@@ -519,6 +519,7 @@
   "gallery_search_placeholder": "Search drawings…",
   "gallery_search_label": "Search drawings",
   "gallery_filter_label": "Filter by folder",
+  "gallery_filter_folder": "Folder",
   "gallery_filter_all": "All",
   "gallery_filter_unfiled": "Unfiled",
   "gallery_no_matches": "No drawings match “{query}”",
