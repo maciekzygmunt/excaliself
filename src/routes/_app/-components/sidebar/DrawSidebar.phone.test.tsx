@@ -25,7 +25,7 @@ import { foldersQueryOptions } from "@/features/folders/queries"
 import { ActiveSpaceProvider } from "../ActiveSpace"
 import { CreateDialogProvider } from "../CreateDialog"
 import { MoveToSpaceProvider } from "../MoveToSpaceDialog"
-import { SidebarReopenButton } from "../SidebarReopenButton"
+import { PhoneHeader } from "../PhoneHeader"
 import { DrawSidebar } from "./DrawSidebar"
 
 // The phone sheet with a real router: which taps close it, and where focus goes.
@@ -144,7 +144,7 @@ async function openSidebar(path: string) {
             <CreateDialogProvider>
               <MoveToSpaceProvider>
                 <DrawSidebar user={{ ...user, isAdmin: false }} />
-                <SidebarReopenButton />
+                <PhoneHeader />
                 <Outlet />
               </MoveToSpaceProvider>
             </CreateDialogProvider>
@@ -154,7 +154,7 @@ async function openSidebar(path: string) {
     ),
   })
   const paths = [
-    "/draw",
+    "/draw/",
     "/drawings",
     "/trash",
     "/settings",

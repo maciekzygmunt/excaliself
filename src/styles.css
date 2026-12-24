@@ -28,6 +28,8 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* viewport-fit=cover: keeps pages clear of the notch of a sideways phone. */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 
 code {
@@ -275,6 +277,15 @@ code {
   }
 }
 
+/* On phones, toasts sit above the floating buttons or the selection bar.
+   Unlayered, as Sonner's own sheet is. */
+@media (width < 48rem) {
+  :root:has([data-phone-actions])
+    [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(env(safe-area-inset-bottom) + 76px);
+  }
+}
+
 @layer components {
   /* The <canvas> gets its pixel size from Excalidraw state (ResizeObserver →
      setState), so it trails the sidebar's animated width by a frame or two.
@@ -288,6 +299,12 @@ code {
   .excalidraw.excalidraw-container {
     background-color: var(--default-bg-color);
   }
+}
+
+/* The body already clears the sides of a sideways phone. */
+.excalidraw.excalidraw-container {
+  --sal: 0px;
+  --sar: 0px;
 }
 
 /* Excalidraw's collaborator list, in the top row and the mobile menu: our

@@ -16,6 +16,7 @@ import { CommandPaletteProvider } from "./-components/CommandPalette"
 import { CreateDialogProvider } from "./-components/CreateDialog"
 import { FirstVisitTour } from "./-components/FirstVisitTour"
 import { MoveToSpaceProvider } from "./-components/MoveToSpaceDialog"
+import { PhoneHeader } from "./-components/PhoneHeader"
 import { SidebarReopenButton } from "./-components/SidebarReopenButton"
 import { DrawSidebar } from "./-components/sidebar"
 
@@ -70,6 +71,7 @@ function AppShellLayout() {
               {/* The Etched panel look lives in the SidebarInset primitive. */}
               <SidebarInset className="overflow-clip">
                 <SidebarReopenButton />
+                <PhoneHeader />
                 <Outlet />
               </SidebarInset>
               <FirstVisitTour userId={user.id} />

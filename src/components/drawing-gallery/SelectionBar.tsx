@@ -114,11 +114,14 @@ export function SelectionBar({
 
   return (
     <>
-      {/* Room to scroll the last row above the bar */}
-      <div aria-hidden className="h-16 shrink-0" />
+      {/* Room to scroll the last row above the bar. Phones always have it. */}
+      <div aria-hidden className="h-16 shrink-0 max-md:hidden" />
       {/* Fixed, as the page scrolls the document. Centered over the panel:
           past the sidebar unless it is collapsed. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-6 z-20 flex justify-center px-4 md:pl-[calc(var(--sidebar-width)+1rem)] md:group-has-[[data-collapsible=offcanvas]]/sidebar-wrapper:pl-4">
+      <div
+        data-selection-bar
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] z-20 flex justify-center px-4 md:pl-[calc(var(--sidebar-width)+1rem)] md:group-has-[[data-collapsible=offcanvas]]/sidebar-wrapper:pl-4"
+      >
         <div
           role="region"
           aria-label={m.gallery_selection_label()}

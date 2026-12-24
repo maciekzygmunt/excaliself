@@ -344,7 +344,7 @@ test("the path links to each folder above, and New folder creates here", () => {
   renderFolderPage({ folderId: "low", folders: nested, drawings: [] })
 
   const path = screen.getByRole("navigation", { name: "Folder path" })
-  expect(path.textContent).toBe("All drawingsPlatformServicesAuth")
+  expect(path.textContent).toBe("All drawingsPlatformServices")
   expect(
     screen.getByRole("link", { name: "Platform" }).getAttribute("href"),
   ).toBe("/folder/top")
