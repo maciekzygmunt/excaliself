@@ -30,8 +30,10 @@ function DialogOverlay({
       // Transition, not animate-in/out: a finished exit keyframe reverts to
       // full opacity while Base UI holds the backdrop mounted until the
       // popup's own exit ends, which reads as a blink
+      // `starting:`, not data-starting-style, which begins two frames after the
+      // panel's keyframe
       className={cn(
-        "transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0 fixed inset-0 z-50 bg-black/20",
+        "transition-opacity duration-200 ease-enter starting:opacity-0 data-ending-style:opacity-0 fixed inset-0 z-50 bg-black/20",
         className,
       )}
       {...props}
@@ -55,7 +57,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "bg-panel data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border border-border p-6 shadow-panel duration-200 sm:max-w-md",
+          "bg-panel data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border border-border p-6 shadow-panel duration-200 ease-enter sm:max-w-md",
           className,
         )}
         {...props}

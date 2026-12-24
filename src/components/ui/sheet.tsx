@@ -27,9 +27,9 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
       data-slot="sheet-overlay"
       // Transition, not animate-in/out: a finished exit keyframe reverts to
       // full opacity while Base UI holds the backdrop mounted until the
-      // popup's 300/500ms slide ends, which reads as a blink
+      // popup's 200/300ms slide ends, which reads as a blink
       className={cn(
-        "transition-opacity data-open:duration-500 data-closed:duration-300 data-starting-style:opacity-0 data-ending-style:opacity-0 fixed inset-0 z-50 bg-black/20",
+        "transition-opacity duration-300 ease-drawer data-closed:duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0 fixed inset-0 z-50 bg-black/20",
         className,
       )}
       {...props}
@@ -51,15 +51,17 @@ function SheetContent({
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         className={cn(
-          "bg-background data-open:animate-in data-closed:animate-out fixed z-50 flex flex-col gap-4 shadow-sm transition ease-in-out data-closed:duration-300 data-open:duration-500",
+          // Transition, so closing mid-open continues from where the panel is.
+          // With reduced motion it fades instead of sliding.
+          "bg-background fixed z-50 flex flex-col gap-4 shadow-sm transition-[translate,opacity] duration-300 ease-drawer data-closed:duration-200 motion-reduce:data-starting-style:opacity-0 motion-reduce:data-ending-style:opacity-0",
           side === "right" &&
-            "data-closed:slide-out-to-right data-open:slide-in-from-right inset-y-0 right-0 h-full w-3/4 border-l border-border/60 sm:max-w-sm",
+            "motion-safe:data-starting-style:translate-x-full motion-safe:data-ending-style:translate-x-full inset-y-0 right-0 h-full w-3/4 border-l border-border/60 sm:max-w-sm",
           side === "left" &&
-            "data-closed:slide-out-to-left data-open:slide-in-from-left inset-y-0 left-0 h-full w-3/4 border-r border-border/60 sm:max-w-sm",
+            "motion-safe:data-starting-style:-translate-x-full motion-safe:data-ending-style:-translate-x-full inset-y-0 left-0 h-full w-3/4 border-r border-border/60 sm:max-w-sm",
           side === "top" &&
-            "data-closed:slide-out-to-top data-open:slide-in-from-top inset-x-0 top-0 h-auto border-b border-border/60",
+            "motion-safe:data-starting-style:-translate-y-full motion-safe:data-ending-style:-translate-y-full inset-x-0 top-0 h-auto border-b border-border/60",
           side === "bottom" &&
-            "data-closed:slide-out-to-bottom data-open:slide-in-from-bottom inset-x-0 bottom-0 h-auto border-t border-border/60",
+            "motion-safe:data-starting-style:translate-y-full motion-safe:data-ending-style:translate-y-full inset-x-0 bottom-0 h-auto border-t border-border/60",
           className,
         )}
         {...props}

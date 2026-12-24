@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import type { Drawing } from "@/features/drawings/queries"
 import {
@@ -63,7 +64,9 @@ const render = (
     inTeam: true,
   })
   const wrap = (node: React.ReactElement) => (
-    <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <TooltipProvider>{node}</TooltipProvider>
+    </QueryClientProvider>
   )
   const result = renderBare(wrap(ui))
   return {
