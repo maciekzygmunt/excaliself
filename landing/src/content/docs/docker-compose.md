@@ -48,10 +48,13 @@ public `https://` URL. Auth rejects sign-ins from any other origin, unless you
 list it in [`TRUSTED_ORIGINS`](/docs/environment/#more-than-one-address). Set
 `EXCALISELF_PORT=127.0.0.1:3000` to keep the app port local to the proxy.
 
-Rate limits, sign-in included, count per client IP address. The app trusts
-`X-Forwarded-For` only from a proxy on a private address (such as `127.0.0.1`
-or a Docker network). If your proxy connects from a public address, all its
-clients count as one.
+Rate limits, sign-in included, count per client IP address. One address, such
+as an office, gets 60 password attempts and 120 single sign-on starts. Each
+count resets one minute after the last allowed attempt of that kind.
+
+The app trusts `X-Forwarded-For` only from a proxy on a private address (such as
+`127.0.0.1` or a Docker network). If your proxy connects from a public address,
+all its clients count as one.
 
 Live collaboration and all Team drawings use WebSockets on the app port, under
 `/ws/`, so the proxy must pass them through. Caddy and Traefik do this by default:

@@ -1109,7 +1109,7 @@
   "auth_error_no_password": "Esta cuenta aún no tiene contraseña. Pide a un administrador un enlace de restablecimiento para crear una.",
   "auth_error_session_expired": "Tu sesión ha caducado. Vuelve a iniciar sesión e inténtalo de nuevo.",
   "auth_error_invalid_token": "Este enlace no es válido o ha caducado.",
-  "auth_error_rate_limited": "Demasiados intentos. Inténtalo de nuevo dentro de un minuto.",
+  "auth_error_rate_limited": "Demasiados intentos. Espera hasta un minuto e inténtalo de nuevo.",
   "auth_invite_error_invalid_link": "Enlace de invitación no válido o caducado",
   "auth_reset_error_invalid_link": "Enlace de restablecimiento no válido o caducado",
   "oauth_page_title": "Conectar una aplicación",

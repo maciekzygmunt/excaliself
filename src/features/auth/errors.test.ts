@@ -34,5 +34,5 @@ test("the rate limiter's 429 has no code but still gets our message", () => {
       { message: "Too many requests. Please try again later.", status: 429 },
       "x",
     ),
-  ).toBe("Too many attempts. Try again in a minute.")
+  ).toBe("Too many attempts. Wait up to a minute, then try again.")
 })

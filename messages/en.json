@@ -1071,7 +1071,7 @@
   "auth_error_no_password": "This account has no password yet. Ask an admin for a password reset link to set one.",
   "auth_error_session_expired": "Your session has expired. Sign in again, then try again.",
   "auth_error_invalid_token": "This link is invalid or has expired.",
-  "auth_error_rate_limited": "Too many attempts. Try again in a minute.",
+  "auth_error_rate_limited": "Too many attempts. Wait up to a minute, then try again.",
   "auth_invite_error_invalid_link": "Invalid or expired invite link",
   "auth_reset_error_invalid_link": "Invalid or expired reset link",
   "oauth_page_title": "Connect an app",

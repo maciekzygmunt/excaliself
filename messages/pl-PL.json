@@ -1147,7 +1147,7 @@
   "auth_error_no_password": "To konto nie ma jeszcze hasła. Poproś administratora o link do resetu hasła, aby je ustawić.",
   "auth_error_session_expired": "Twoja sesja wygasła. Zaloguj się ponownie i spróbuj jeszcze raz.",
   "auth_error_invalid_token": "Ten link jest nieprawidłowy lub wygasł.",
-  "auth_error_rate_limited": "Za dużo prób. Spróbuj ponownie za minutę.",
+  "auth_error_rate_limited": "Za dużo prób. Odczekaj do minuty i spróbuj ponownie.",
   "auth_invite_error_invalid_link": "Link z zaproszeniem jest nieprawidłowy lub wygasł",
   "auth_reset_error_invalid_link": "Link do resetu hasła jest nieprawidłowy lub wygasł",
   "oauth_page_title": "Połącz aplikację",
