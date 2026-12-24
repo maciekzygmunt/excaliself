@@ -237,7 +237,7 @@ export const CommentsLayer = memo(function CommentsLayer({
   // canvas closes what is open.
   useEffect(() => {
     if (!excalidrawAPI) return
-    return excalidrawAPI.onPointerDown((tool, pointerDownState) => {
+    return excalidrawAPI.onPointerDown((tool, pointerDownState, event) => {
       if (
         tool.type !== "custom" ||
         tool.customType !== COMMENT_TOOL.customType
@@ -246,6 +246,9 @@ export const CommentsLayer = memo(function CommentsLayer({
         setDraft(null)
         return
       }
+      // Else this press's mousedown moves focus from the draft's box to the
+      // canvas.
+      event.preventDefault()
       const { zoom } = excalidrawAPI.getAppState()
       setDraft(
         anchorAt(
@@ -430,7 +433,13 @@ export const CommentsLayer = memo(function CommentsLayer({
             submitLabel={m.comments_submit()}
             autoFocus
             pending={start.isPending}
-            onCancel={() => setDraft(null)}
+            onCancel={() => {
+              setDraft(null)
+              // Excalidraw's letter keys need focus on the canvas.
+              document
+                .querySelector<HTMLElement>(".excalidraw-container")
+                ?.focus()
+            }}
             onSubmit={(body) =>
               start.mutate(
                 { drawingId, anchor: draft, body },
