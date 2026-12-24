@@ -19,12 +19,15 @@ import { toast } from "sonner"
 import { FooterRightPortal } from "@/components/excalidraw-portal"
 import { useFollowStatusFrame } from "@/components/follow-status-frame"
 import { MenuParticipants } from "@/components/menu-participants"
-import { MenuReconnecting } from "@/components/menu-reconnecting"
 import { PresenceAvatars } from "@/components/presence-avatars"
-import { ReconnectingIndicator } from "@/components/reconnecting-indicator"
+import {
+  PhoneReconnecting,
+  ReconnectingIndicator,
+} from "@/components/reconnecting-indicator"
 import { useCanEditSpace, useMoveLabel } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
 import { useSidebar } from "@/components/ui/sidebar"
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import { IMAGE_OPTIONS } from "@/features/collab/browser-image-cap"
 import { useRefreshLiveOnRoster } from "@/features/collab/queries"
@@ -77,7 +80,6 @@ import { useMoveToSpaceDialog } from "./MoveToSpaceDialog"
 import { AutoSaveStatusPill } from "./SaveStatusPill"
 import { ShareDialog } from "./ShareDialog"
 import { TopLeftControls } from "./TopLeftControls"
-import { UnsavedChangesDialog } from "./UnsavedChangesDialog"
 import { ViewOnlyLabel } from "./ViewOnlyLabel"
 
 import "@excalidraw/excalidraw/index.css"
@@ -456,16 +458,20 @@ export function DrawingCanvas({
 
   // Edits neither the server nor this device holds.
   const deviceHolds = device.holdsLatest
+  const isUnsavedInRoom = room.isUnsaved
   const isAtRisk = useCallback(
-    () => isUnsaved() && !deviceHolds(),
-    [isUnsaved, deviceHolds],
+    () =>
+      isLive ? canEdit && isUnsavedInRoom() : isUnsaved() && !deviceHolds(),
+    [isLive, canEdit, isUnsavedInRoom, isUnsaved, deviceHolds],
   )
+  const flushRoomScene = room.flushScene
   const saveBeforeLeaving = useCallback(async () => {
+    if (isLive) return flushRoomScene()
     if (await flushDevice()) return
     // Offline, the save would only wait for the network.
     if (!online) throw new Error("Offline")
     await flushAutoSave()
-  }, [flushDevice, online, flushAutoSave])
+  }, [isLive, flushRoomScene, flushDevice, online, flushAutoSave])
 
   // Rejects while edits only sit on the device, so a share or a move to
   // Team never starts from a stale stored scene.
@@ -533,6 +539,7 @@ export function DrawingCanvas({
   const embeds = useEmbeds(excalidrawAPI, !canEdit)
   const embedsMenu = embeds.menu
   const connectionStatus = room.connectionStatus
+  const unsaved = canEdit && room.unsaved
   const isShared = share != null
   const name = drawingName ?? ""
   const rename = renameMutation.mutate
@@ -604,10 +611,6 @@ export function DrawingCanvas({
     () => (
       <>
         <MainMenu>
-          <MenuReconnecting
-            status={connectionStatus}
-            className={PRESENCE_MENU_ROW_CLASS}
-          />
           <MenuParticipants room={room} className={PRESENCE_MENU_ROW_CLASS} />
           <MainMenu.Item
             icon={<PanelLeftIcon className="h-4 w-4" />}
@@ -664,11 +667,13 @@ export function DrawingCanvas({
           <MainMenu.Separator />
           <MainMenu.DefaultItems.ChangeCanvasBackground />
         </MainMenu>
+        <PhoneReconnecting status={connectionStatus} unsaved={unsaved} />
         {/* No autosave in read-only mode, so no save status to report. */}
         {!readOnly && (
           <FooterRightPortal>
             <ReconnectingIndicator
               status={connectionStatus}
+              unsaved={unsaved}
               className="order-first mr-2 h-auto self-stretch"
             />
             {canEdit && (
@@ -681,6 +686,7 @@ export function DrawingCanvas({
     [
       room,
       connectionStatus,
+      unsaved,
       toggleSidebar,
       canEdit,
       isShared,

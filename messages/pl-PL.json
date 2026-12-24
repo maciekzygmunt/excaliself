@@ -977,6 +977,7 @@
   "collab_stop_following": "Przestań obserwować: {name}",
   "collab_following": "Obserwujesz: {name} — kliknij, aby przestać",
   "collab_reconnecting": "Ponowne łączenie…",
+  "collab_reconnecting_unsaved": "Ponowne łączenie… · Jeszcze nie zapisano",
   "collab_image_cap_title": "Ten rysunek nie pomieści więcej obrazów",
   "collab_image_cap_description": "Rysunek zapisuje do {size} MB obrazów. Usuń część, aby dodać kolejne. Podczas udostępniania zwolnienie miejsca po usuniętych obrazach może potrwać do jednego dnia.",
   "collab_image_too_large_title": "Ten obraz jest za duży, aby go zapisać",

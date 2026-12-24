@@ -875,6 +875,7 @@
   "collab_stop_following": "停止跟随 {name}",
   "collab_following": "正在跟随 {name} — 点击停止",
   "collab_reconnecting": "正在重新连接…",
+  "collab_reconnecting_unsaved": "正在重新连接… · 尚未保存",
   "collab_image_cap_title": "此绘图无法再容纳更多图片",
   "collab_image_cap_description": "一个绘图最多可保存 {size} MB 的图片。请删除一些图片后再添加。共享期间，已删除图片的空间可能需要最多一天才会释放。",
   "collab_image_too_large_title": "此图片太大，无法保存",

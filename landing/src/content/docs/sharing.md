@@ -42,6 +42,21 @@ A guest link set to **Can edit** lets them edit that drawing.
 Stopping or regenerating a guest link sends only the guests away. Members stay
 in the drawing.
 
+## If the connection drops
+
+You can keep drawing in a live drawing while you are disconnected. It shows
+**Reconnecting…**, and **Not saved yet** when you have edits that did not reach
+the server. Leave the tab open: Excaliself reconnects by itself, and then sends
+your edits and gets those of the others.
+
+These edits are only in the open tab. If you leave the drawing, reload the page
+or close the tab before they are sent, you are asked to confirm first. If you
+leave anyway, they are lost.
+
+**Not saved** without **Reconnecting…** means that the server does not answer or
+does not accept an edit, for example because the drawing is over a
+[limit](#limits).
+
 ## Manage a link
 
 - **Stop sharing** deletes the link.
@@ -65,7 +80,8 @@ never contains the name or the content of the drawing.
   [`IMAGE_UPLOADS_PER_MINUTE`](/docs/environment/#limits).
 - A live drawing holds up to 50,000 elements (deleted ones count) and 20 MB of
   drawing data, not counting images. Past that, new content does not sync or
-  save. Changes that do not make the drawing larger still sync.
+  save, and the drawing shows **Not saved**. Changes that do not make the drawing
+  larger still sync.
 - A connection that stops reading is closed when its unread data passes the
   size of the drawing plus 8 MB. The app reconnects by itself and loads the
   drawing again.

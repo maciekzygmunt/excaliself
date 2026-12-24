@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createReconnectBackoff } from "@/lib/socket/backoff"
 import { createHeartbeat, type Heartbeat } from "@/lib/socket/heartbeat"
 import { toCollaborators } from "./collaborators"
+import { createDelivery } from "./delivery"
 import type {
   ClientMessage,
   Participant,
@@ -45,6 +46,9 @@ import { useRoomFiles } from "./use-room-files"
 
 /** Drop (not queue) cursor/viewport frames past this; they supersede themselves. */
 const BACKPRESSURE_BYTES = 8 * 1024
+
+/** How often `unsaved` is worked out. */
+const UNSAVED_CHECK_MS = 1_000
 
 /** Messages that act on the canvas, so they wait until it has its own scene. */
 type CanvasMessage = Extract<
@@ -108,10 +112,15 @@ export function useRoom(options: {
     useState<ConnectionStatus>("connecting")
   // From the last join; kept across reconnects so the canvas doesn't flicker.
   const [canEdit, setCanEdit] = useState<boolean | null>(null)
+  const [unsaved, setUnsaved] = useState(false)
 
   const socketRef = useRef<WebSocket | null>(null)
   const broadcasterRef = useRef(createSceneBroadcaster())
   const sceneInitializedRef = useRef(false)
+  const deliveryRef = useRef(createDelivery())
+  const nextSeqRef = useRef(0)
+  /** Waiting in `flushScene`. */
+  const flushedRef = useRef<(() => void)[]>([])
   const fullSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pointersRef = useRef(new Map<string, PointerUpdate>())
   const participantsRef = useRef<Participant[]>([])
@@ -199,12 +208,33 @@ export function useRoom(options: {
   const sendScene = useCallback(
     (elements: SceneElement[]) => {
       let sent = false
-      for (const frame of splitSceneFrames(elements))
-        sent = sendFrame(frame) || sent
+      for (const frame of splitSceneFrames(elements, nextSeqRef.current)) {
+        nextSeqRef.current = frame.seq + 1
+        if (!sendFrame(frame.json)) continue
+        deliveryRef.current.sent(frame.seq, frame.elements)
+        sent = true
+      }
       return sent
     },
     [sendFrame],
   )
+
+  /** Whether this tab has an edit the Room may not have. */
+  const isUnsaved = useCallback(() => deliveryRef.current.isUnsaved(), [])
+
+  const settleFlushes = useCallback(() => {
+    if (isUnsaved()) return
+    for (const resolve of flushedRef.current.splice(0)) resolve()
+  }, [isUnsaved])
+
+  /** Resolves once the Room has every edit. Rejects at once with no Room. */
+  const flushScene = useCallback(async () => {
+    if (socketRef.current === null) throw new Error("Not connected")
+    await new Promise<void>((resolve) => {
+      flushedRef.current.push(resolve)
+      settleFlushes()
+    })
+  }, [settleFlushes])
 
   /** Re-sends the full scene once after a broadcast; an idle room stays quiet. */
   const queueFullSync = useCallback(() => {
@@ -225,6 +255,7 @@ export function useRoom(options: {
       files: BinaryFiles,
     ) => {
       uploadPending(elements, files)
+      if (canvasReadyRef.current) deliveryRef.current.changed(elements)
       if (!sceneInitializedRef.current) return
       const delta = broadcasterRef.current.delta(elements)
       if (delta && sendScene(delta)) queueFullSync()
@@ -234,16 +265,20 @@ export function useRoom(options: {
 
   /** Restores and reconciles a remote frame, kept out of the undo stack. */
   const applyRemoteScene = useCallback(
-    (remote: SceneElement[]) => {
+    (remote: SceneElement[], isWhole: boolean) => {
       const api = apiRef.current
       if (!api) return null
       // Casts: wire elements are unproven until `restoreElements` validates them.
       const restored = restoreElements(remote as never, null)
+      const local = api.getSceneElementsIncludingDeleted()
+      // Before the merge, which changes elements in place.
+      deliveryRef.current[isWhole ? "joined" : "received"](restored, local)
       const reconciled = reconcileElements(
-        api.getSceneElementsIncludingDeleted(),
+        local,
         restored as never,
         api.getAppState(),
       )
+      deliveryRef.current.merged(reconciled)
       // Before updateScene: it fires onChange synchronously and would echo this merge.
       const behind = broadcasterRef.current.received(remote, reconciled)
       api.updateScene({
@@ -267,7 +302,7 @@ export function useRoom(options: {
           return
 
         case "SCENE_INIT": {
-          const merged = applyRemoteScene(message.payload.elements)
+          const merged = applyRemoteScene(message.payload.elements, true)
           if (!merged) return
           sceneInitializedRef.current = true
           if (sendScene(broadcasterRef.current.catchUp(merged))) queueFullSync()
@@ -275,7 +310,7 @@ export function useRoom(options: {
         }
 
         case "SCENE_UPDATE":
-          applyRemoteScene(message.payload.elements)
+          applyRemoteScene(message.payload.elements, false)
           return
 
         default:
@@ -289,6 +324,7 @@ export function useRoom(options: {
     if (!excalidrawAPI) return
     const unsubscribe = excalidrawAPI.onEvent("editor:initialize", () => {
       canvasReadyRef.current = true
+      deliveryRef.current.open(excalidrawAPI.getSceneElementsIncludingDeleted())
       pushCollaborators()
       for (const message of heldRef.current.splice(0)) applyToCanvas(message)
     })
@@ -311,11 +347,18 @@ export function useRoom(options: {
       fullSyncTimerRef.current = null
     }
     broadcasterRef.current = createSceneBroadcaster()
+    deliveryRef.current.disconnected()
     sceneInitializedRef.current = false
   }, [setRoster])
 
   useEffect(() => {
     if (!room) return
+
+    // Until now autosave stored the edits, if the canvas is already open.
+    if (canvasReadyRef.current && apiRef.current)
+      deliveryRef.current.open(
+        apiRef.current.getSceneElementsIncludingDeleted(),
+      )
 
     // Shared across dials so the wait grows over a whole outage.
     const backoff = createReconnectBackoff()
@@ -329,12 +372,31 @@ export function useRoom(options: {
       socketRef.current = socket
       beat = createHeartbeat({
         ping: () => send({ type: "PING", payload: {} }),
-        // A silent OPEN socket died without a FIN; closing it triggers the retry.
-        onSilent: () => socket.close(),
+        // Died without a FIN. The browser waits up to a minute for the other
+        // side before it fires `close`, so don't.
+        onSilent: () => {
+          disconnected()
+          redial(0)
+          socket.close()
+        },
       })
       const ownBeat = beat
+      // From the dial on: on a dead network that hangs too.
+      ownBeat.start()
+
+      const disconnected = () => {
+        ownBeat.stop()
+        socketRef.current = null
+        forgetConnection()
+      }
+      const redial = (delay: number) => {
+        setConnectionStatus("reconnecting")
+        retryTimer = setTimeout(connect, delay)
+      }
 
       socket.addEventListener("open", () => {
+        // A slow dial doesn't count against the open socket.
+        ownBeat.stop()
         ownBeat.start()
         const name = nameRef.current
         if (name !== null) send({ type: "JOIN", payload: { name } })
@@ -350,12 +412,18 @@ export function useRoom(options: {
             ownBeat.acknowledge()
             return
 
+          case "SCENE_ACK":
+            deliveryRef.current.acknowledged(message.payload.seq)
+            settleFlushes()
+            return
+
           case "ROOM_JOINED":
             // Not on `open`: a server that accepts and then drops the socket
             // must not reset the backoff.
             backoff.reset()
             everJoined = true
             setConnectionStatus("connected")
+            setUnsaved(false)
             selfConnectionIdRef.current = message.payload.connectionId
             setSelfConnectionId(message.payload.connectionId)
             setRoster(message.payload.participants)
@@ -374,17 +442,18 @@ export function useRoom(options: {
           }
 
           default:
-            if (canvasReadyRef.current) applyToCanvas(message)
-            else heldRef.current.push(message)
+            if (!canvasReadyRef.current) heldRef.current.push(message)
+            else {
+              applyToCanvas(message)
+              settleFlushes()
+            }
         }
       })
 
       socket.addEventListener("close", (event: CloseEvent) => {
-        ownBeat.stop()
         // Closes are async: an old socket's close can land after a new one joined.
         if (disposed || socketRef.current !== socket) return
-        socketRef.current = null
-        forgetConnection()
+        disconnected()
 
         // Terminal only before the first join; a rejoining tab may beat the
         // server's release of its old seat and must keep its canvas.
@@ -405,8 +474,7 @@ export function useRoom(options: {
           return
         }
 
-        setConnectionStatus("reconnecting")
-        retryTimer = setTimeout(connect, backoff.next())
+        redial(backoff.next())
       })
       // A close always follows; this only silences the console.
       socket.addEventListener("error", () => {})
@@ -432,7 +500,21 @@ export function useRoom(options: {
     queueCollaborators,
     applyToCanvas,
     forgetConnection,
+    settleFlushes,
   ])
+
+  // Polled, as edits and answers come too often for React state.
+  useEffect(() => {
+    if (!room) return
+    const timer = setInterval(
+      () => setUnsaved(deliveryRef.current.isLate()),
+      UNSAVED_CHECK_MS,
+    )
+    return () => {
+      clearInterval(timer)
+      setUnsaved(false)
+    }
+  }, [room])
 
   // Re-announces a guest rename while the socket is open.
   useEffect(() => {
@@ -495,6 +577,10 @@ export function useRoom(options: {
       connectionStatus,
       /** Null until the first join. */
       canEdit,
+      /** For the status: `isUnsaved`, once the Room's answer is late. */
+      unsaved,
+      isUnsaved,
+      flushScene,
       onChange,
       onPointerUpdate,
       followedParticipant,
@@ -510,6 +596,9 @@ export function useRoom(options: {
       others,
       connectionStatus,
       canEdit,
+      unsaved,
+      isUnsaved,
+      flushScene,
       onChange,
       onPointerUpdate,
       followedParticipant,

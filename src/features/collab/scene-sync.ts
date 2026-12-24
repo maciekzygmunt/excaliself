@@ -24,33 +24,51 @@ export function isSyncableElement(element: SceneElement, now: number): boolean {
     : true
 }
 
-const FRAME_START = '{"type":"SCENE_UPDATE","payload":{"elements":['
-const FRAME_END = "]}}"
+/** A `SCENE_UPDATE` ready to send, and what it carries. */
+export type SceneFrame = {
+  seq: number
+  elements: readonly SceneElement[]
+  json: string
+}
+
+const frameJson = (seq: number, parts: readonly string[]) =>
+  `{"type":"SCENE_UPDATE","payload":{"seq":${seq},"elements":[${parts.join(",")}]}}`
 /** Room enough for the frame around the elements, and then some. */
 const FRAME_ENVELOPE_BYTES = 128
 
 /**
- * `SCENE_UPDATE` frames for the elements, serialized and under the server cap.
+ * `SCENE_UPDATE` frames for the elements, serialized and under the server cap,
+ * numbered from `firstSeq`.
  * An oversized frame closes the socket (1009), and resending it on reconnect
  * would loop forever.
  */
 export function splitSceneFrames(
   elements: readonly SceneElement[],
+  firstSeq: number,
   maxBytes: number = MAX_FRAME_BYTES,
-): string[] {
+): SceneFrame[] {
   if (elements.length === 0) return []
   const budget = maxBytes - FRAME_ENVELOPE_BYTES
 
   // Fast path for ordinary deltas, using the server's own size check.
   const parts = elements.map((element) => JSON.stringify(element))
-  const joined = parts.join(",")
-  if (!exceedsFrameCap(joined, budget))
-    return [FRAME_START + joined + FRAME_END]
+  if (!exceedsFrameCap(parts.join(","), budget))
+    return [{ seq: firstSeq, elements, json: frameJson(firstSeq, parts) }]
 
-  const frames: string[] = []
-  let frame: string[] = []
+  const frames: SceneFrame[] = []
+  let frame: number[] = []
   let frameBytes = 0
-  const push = () => frames.push(FRAME_START + frame.join(",") + FRAME_END)
+  const push = () => {
+    const seq = firstSeq + frames.length
+    frames.push({
+      seq,
+      elements: frame.map((i) => elements[i]),
+      json: frameJson(
+        seq,
+        frame.map((i) => parts[i]),
+      ),
+    })
+  }
   for (const [i, part] of parts.entries()) {
     const bytes = utf8ByteLength(part) + 1 // the comma
     // One element over the cap can't be split; drop it rather than kill the session.
@@ -65,7 +83,7 @@ export function splitSceneFrames(
       frame = []
       frameBytes = 0
     }
-    frame.push(part)
+    frame.push(i)
     frameBytes += bytes
   }
   if (frame.length > 0) push()

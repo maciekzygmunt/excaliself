@@ -943,6 +943,7 @@
   "collab_stop_following": "Dejar de seguir a {name}",
   "collab_following": "Siguiendo a {name}: haz clic para dejar de seguir",
   "collab_reconnecting": "Reconectando…",
+  "collab_reconnecting_unsaved": "Reconectando… · Aún sin guardar",
   "collab_image_cap_title": "Este dibujo no admite más imágenes",
   "collab_image_cap_description": "Un dibujo guarda hasta {size} MB de imágenes. Elimina algunas para añadir más. Mientras se comparte, las imágenes eliminadas pueden tardar hasta un día en liberar su espacio.",
   "collab_image_too_large_title": "Esta imagen es demasiado grande para guardarla",

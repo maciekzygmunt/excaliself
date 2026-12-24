@@ -747,6 +747,45 @@ test("an accepted edit needs no correction back to its sender", async () => {
   expect(framesOf(ada, "SCENE_UPDATE")).toHaveLength(0)
 })
 
+const acksOf = (peer: ReturnType<typeof fakePeer>) =>
+  framesOf(peer, "SCENE_ACK").map((message) => message.payload)
+
+const numbered = (seq: number, elements: SceneElement[]) =>
+  JSON.stringify({ type: "SCENE_UPDATE", payload: { seq, elements } })
+
+test("a sender hears which of its frames the Room took in", async () => {
+  const registry = emptyRegistry()
+  const ada = fakePeer("peer-ada")
+  await joinRoom(registry, ROOM, ada, member("Ada"))
+
+  await receiveFromPeer(registry, ROOM, ada, numbered(7, [element("a", 2)]))
+  // Already there, or beaten by what is: either way the Room has an answer.
+  await receiveFromPeer(registry, ROOM, ada, numbered(8, [element("a", 1)]))
+  // A tab from before the update has no number to hear back.
+  await receiveFromPeer(registry, ROOM, ada, sceneUpdate([element("b", 1)]))
+
+  expect(acksOf(ada)).toEqual([{ seq: 7 }, { seq: 8 }])
+})
+
+test("an edit the Room refuses is never acknowledged", async () => {
+  const { registry, ada } = await roomOf(
+    Array.from({ length: MAX_ROOM_ELEMENTS }, (_, i) => element(`el-${i}`, 1)),
+  )
+  const viewer = fakePeer("peer-viewer")
+  await joinRoom(registry, ROOM, viewer, { ...guest, canEdit: false })
+
+  await receiveFromPeer(registry, ROOM, ada, numbered(1, [element("more", 1)]))
+  await receiveFromPeer(
+    registry,
+    ROOM,
+    viewer,
+    numbered(1, [element("el-0", 2)]),
+  )
+
+  expect(acksOf(ada)).toEqual([])
+  expect(acksOf(viewer)).toEqual([])
+})
+
 /** A Room whose stored scene is `elements`. */
 async function roomOf(elements: SceneElement[]) {
   const registry = registryFrom(async () => ({

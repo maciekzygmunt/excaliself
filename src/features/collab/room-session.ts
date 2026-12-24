@@ -632,14 +632,14 @@ const isSameEdit = (a: SceneElement, b: SceneElement) =>
  * Costs the delta's size, unless it adds or moves an element: only then is
  * the whole scene put in order. Stale tombstones go only to a sender who can
  * open the drawing: others never got them, and a guest must not read older
- * deletions. Returns whether the scene changed.
+ * deletions. Returns whether the scene changed, or null if it was refused.
  */
 function applySceneUpdate(
   room: Room,
   peer: RoomPeer,
   delta: SceneElement[],
   now: number,
-): boolean {
+): boolean | null {
   const scene = room.elementsById
   const changes: SceneElement[] = []
   const corrections: SceneElement[] = []
@@ -671,7 +671,7 @@ function applySceneUpdate(
 
   const count = scene.size + added
   const grows = added > 0 || bytes > room.bytes
-  if (grows && exceedsLimits(count, bytes)) return false
+  if (grows && exceedsLimits(count, bytes)) return null
 
   // Replacing a value keeps its place in the Map.
   for (const element of changes) {
@@ -782,17 +782,19 @@ export async function receiveFromPeer(
       return "ok"
     }
 
-    case "SCENE_UPDATE":
+    case "SCENE_UPDATE": {
       // Wait for the stored scene, or the merge would drop it.
       await room.loaded
       if (!room.seats.has(peer.id)) return "evicted"
       // A view-only seat watches; its edits never reach the scene.
       if (!room.seats.get(peer.id)?.canEdit) return "ok"
-      if (
-        applySceneUpdate(room, peer, message.payload.elements, registry.now())
-      )
-        markDirty(registry, room)
+      const { elements, seq } = message.payload
+      const changed = applySceneUpdate(room, peer, elements, registry.now())
+      if (changed) markDirty(registry, room)
+      if (changed !== null && seq !== undefined)
+        peer.send(frameOf({ type: "SCENE_ACK", payload: { seq } }))
       return "ok"
+    }
 
     case "MOUSE_LOCATION":
       publish(

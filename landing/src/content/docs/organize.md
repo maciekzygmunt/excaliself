@@ -49,8 +49,15 @@ also on shared drawings and share links.
 
 Your edits save as you draw. If a save of a Private drawing fails, the drawing
 shows **Not saved**, and Excaliself tries again every 10 seconds while the
-drawing stays open. If you leave the drawing, reload the page or close the tab
-before a save gets through, you are asked to confirm first.
+drawing stays open.
+
+A drawing in Team or another shared space, or with a share link, sends each edit
+to the server at once. While it can't, it shows **Not saved yet**, and sends the
+edits when the
+[connection is back](/docs/sharing/#if-the-connection-drops).
+
+In both cases, if you leave the drawing, reload the page or close the tab before
+your edits are saved, you are asked to confirm first.
 
 ## Offline drawings
 
