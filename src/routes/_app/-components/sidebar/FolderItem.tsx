@@ -8,6 +8,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import type { LiveDrawing } from "@/features/collab/live"
 import { useRenameFolder, useTrashFolder } from "@/features/folders/mutations"
@@ -58,6 +59,7 @@ export const FolderItem = memo(function FolderItem({
 
   const trashFolder = useTrashFolder()
   const { openCreateDrawingDialog } = useCreateDialog()
+  const { setOpenMobile } = useSidebar()
   const { requestMoveToSpace } = useMoveToSpaceDialog()
   const moveLabel = useMoveLabel(folder.space)
   const canEdit = useCanEditSpace()(folder.space)
@@ -177,9 +179,10 @@ export const FolderItem = memo(function FolderItem({
         <TreeRowActions
           isRenaming={rename.isRenaming}
           onStartRename={() => rename.start(folder.name)}
-          onCreateDrawing={() =>
+          onCreateDrawing={() => {
+            setOpenMobile(false)
             openCreateDrawingDialog({ id: folder.id, name: folder.name })
-          }
+          }}
           menuFinalFocus={rename.menuFinalFocus}
           onTrash={handleTrash}
           moveToSpace={

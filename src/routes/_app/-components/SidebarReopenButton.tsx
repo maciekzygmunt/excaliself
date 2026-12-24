@@ -12,20 +12,19 @@ import { m } from "@/paraglide/messages"
 // portals its own toggle into Excalidraw's top-left menu (TopLeftControls),
 // so this button bows out there to avoid doubling up.
 export function SidebarReopenButton() {
-  const { state, isMobile, openMobile, toggleSidebar } = useSidebar()
+  const { state, isMobile, toggleSidebar } = useSidebar()
   const matchRoute = useMatchRoute()
 
   if (matchRoute({ to: "/draw/$id" })) return null
 
-  // On mobile the sidebar is an offcanvas sheet and `state` keeps tracking
-  // the desktop sidebar — gate on the sheet being closed instead.
-  const collapsed = isMobile ? !openMobile : state === "collapsed"
-  if (!collapsed) return null
+  // On mobile the sidebar is a sheet over the page, and `state` keeps tracking
+  // the desktop sidebar. The button stays under it, so focus can return here.
+  if (!isMobile && state !== "collapsed") return null
 
   // Geometry constraint: pages start their content at px-6 py-8 (24px/32px),
-  // and on narrow viewports (or mobile, where this shows whenever the sheet is
-  // closed) the heading hugs that edge. The 28px button must end above y=32 so
-  // it never paints over the heading — 6px offsets keep it clear.
+  // and on narrow viewports (or mobile, where this always shows) the heading
+  // hugs that edge. The 28px button must end above y=32 so it never paints
+  // over the heading — 6px offsets keep it clear.
   return (
     <button
       type="button"
