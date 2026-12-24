@@ -207,24 +207,34 @@ test("a failed request keeps the pasted list", async () => {
   expect(people().value).toBe("Ann\nBen")
 })
 
-test("Copy all copies only the last list, as name, tab, link", async () => {
-  const [single, older] = invites
-  const link = (label: string, createdAt: Date) => ({
-    ...older,
+test("each pasted list has its own Copy all, as name, tab, link", async () => {
+  const link = (label: string, list: number) => ({
+    ...invites[1],
     id: label,
     token: `token-${label}`,
     label,
-    createdAt,
+    createdAt: new Date(2026, 0, 9 - list),
   })
-  const listed = new Date(2026, 0, 1, 12)
-  renderSection([single, link("Zoe", listed), link("Ann", listed), older])
+  // Of the newest list only Ida is left: it must not pass for the next one.
+  renderSection([
+    link("Ida", 1),
+    link("Zoe", 2),
+    link("Ann", 2),
+    link("Ben", 3),
+    link("Max", 3),
+  ])
+  const copyAll = screen.getAllByRole("button", { name: "Copy all" })
+  expect(copyAll).toHaveLength(2)
 
-  expect(screen.getByText("2 pending links from the last list")).toBeDefined()
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Copy all" }))
+    fireEvent.click(copyAll[0])
   })
   const url = `${window.location.origin}/invite?token=token-`
   expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
     `Zoe\t${url}Zoe\nAnn\t${url}Ann`,
   )
+  expect(copyAll.map((button) => button.textContent)).toEqual([
+    "Copied",
+    "Copy all",
+  ])
 })

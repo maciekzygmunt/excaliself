@@ -58,25 +58,23 @@ export function InvitesSection() {
         ? m.settings_invites_too_long({ max: MAX_INVITE_LABEL, name: tooLong })
         : null
 
-  // The newest links made together, which share a createdAt.
-  const last = invites.find(
-    (invite, index) =>
-      invite.createdAt.getTime() === invites[index + 1]?.createdAt.getTime(),
-  )
-  const lastList = invites.filter(
-    (invite) => invite.createdAt.getTime() === last?.createdAt.getTime(),
-  )
+  // Links made from one pasted list share a createdAt.
+  const lists = new Map<number, typeof invites>()
+  for (const invite of invites) {
+    const madeAt = invite.createdAt.getTime()
+    lists.set(madeAt, [...(lists.get(madeAt) ?? []), invite])
+  }
 
   const { copied, copy } = useCopy()
   // Keyed by token: rows render on the server too, where there is no window.
   const copyInviteLink = (token: string) => copy(inviteUrl(token), token)
   // Tabs, so a spreadsheet gets two columns.
-  const copyLastList = () =>
+  const copyList = (list: typeof invites, key: string) =>
     copy(
-      lastList
+      list
         .map(({ label, token }) => `${label}\t${inviteUrl(token)}`)
         .join("\n"),
-      "all",
+      key,
     )
   const create = useMutation({
     mutationFn: () =>
@@ -198,94 +196,104 @@ export function InvitesSection() {
         </div>
       </form>
 
-      {lastList.length > 1 && (
-        <div className="flex items-center justify-between gap-3 border-b border-border pb-2">
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {m.settings_invites_last_list({ count: lastList.length })}
-          </p>
-          <Button size="sm" onClick={copyLastList} className="h-7 text-xs">
-            {copied === "all" ? (
-              <>
-                <Check className="size-3.5 animate-in text-iris duration-150 ease-out zoom-in-50 fade-in-0 motion-reduce:animate-none" />
-                {m.settings_copied()}
-              </>
-            ) : (
-              <>
-                <Copy className="size-3.5" />
-                {m.settings_invites_copy_all()}
-              </>
-            )}
-          </Button>
-        </div>
-      )}
-
       {/* Pending invites */}
-      <ul>
-        {invites.map((invite) => (
-          <li
-            key={invite.id}
-            className="flex items-center justify-between gap-3 border-b border-hairline py-2.5"
-          >
-            <div className="min-w-0">
-              <p
-                id={`invite-${invite.id}`}
-                className={cn(
-                  "text-[13px] wrap-anywhere",
-                  invite.label
-                    ? "font-medium text-foreground"
-                    : "text-muted-foreground",
-                )}
-              >
-                {invite.label ?? m.settings_invites_unnamed()}
+      {[...lists].map(([madeAt, list]) => (
+        <ul
+          key={madeAt}
+          className={cn(
+            list.length > 1 && "not-first-of-type:mt-6 not-last-of-type:mb-6",
+          )}
+        >
+          {list.length > 1 && (
+            <li className="flex items-center justify-between gap-3 border-b border-border pb-2">
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {m.settings_invites_list_count({ count: list.length })}
               </p>
-              <p className="text-xs text-muted-foreground">
-                {m.settings_invites_expires({
-                  date: new Date(invite.expiresAt).toLocaleDateString(
-                    getLocale(),
-                  ),
-                })}
-                {invite.spaceIds &&
-                  ` · ${m.settings_invites_joins_space({
-                    space: invite.spaceIds
-                      .map((id) => spaceLabels[id])
-                      .filter(Boolean)
-                      .join(", "),
-                  })}`}
-                {invite.permission === "view" &&
-                  ` · ${m.spaces_permission_view()}`}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                aria-describedby={`invite-${invite.id}`}
-                onClick={() => copyInviteLink(invite.token)}
-                className="flex items-center gap-1 rounded px-1.5 py-1 text-xs text-muted-foreground transition-all hover:bg-muted hover:text-foreground"
+              <Button
+                size="sm"
+                onClick={() => copyList(list, String(madeAt))}
+                className="h-7 text-xs"
               >
-                {copied === invite.token ? (
+                {copied === String(madeAt) ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-iris animate-in zoom-in-50 fade-in-0 duration-150 ease-out motion-reduce:animate-none" />
+                    <Check className="size-3.5 animate-in text-iris duration-150 ease-out zoom-in-50 fade-in-0 motion-reduce:animate-none" />
                     {m.settings_copied()}
                   </>
                 ) : (
                   <>
-                    <Copy className="h-3.5 w-3.5" />
-                    {m.settings_copy()}
+                    <Copy className="size-3.5" />
+                    {m.settings_invites_copy_all()}
                   </>
                 )}
-              </button>
-              <button
-                type="button"
-                aria-describedby={`invite-${invite.id}`}
-                onClick={() => revokeInviteMutation({ data: invite.id })}
-                className="rounded px-1.5 py-1 text-xs text-muted-foreground transition-all hover:bg-muted hover:text-destructive"
-              >
-                {m.settings_revoke()}
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+              </Button>
+            </li>
+          )}
+          {list.map((invite) => (
+            <li
+              key={invite.id}
+              className="flex items-center justify-between gap-3 border-b border-hairline py-2.5"
+            >
+              <div className="min-w-0">
+                <p
+                  id={`invite-${invite.id}`}
+                  className={cn(
+                    "text-[13px] wrap-anywhere",
+                    invite.label
+                      ? "font-medium text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {invite.label ?? m.settings_invites_unnamed()}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {m.settings_invites_expires({
+                    date: new Date(invite.expiresAt).toLocaleDateString(
+                      getLocale(),
+                    ),
+                  })}
+                  {invite.spaceIds &&
+                    ` · ${m.settings_invites_joins_space({
+                      space: invite.spaceIds
+                        .map((id) => spaceLabels[id])
+                        .filter(Boolean)
+                        .join(", "),
+                    })}`}
+                  {invite.permission === "view" &&
+                    ` · ${m.spaces_permission_view()}`}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  aria-describedby={`invite-${invite.id}`}
+                  onClick={() => copyInviteLink(invite.token)}
+                  className="flex items-center gap-1 rounded px-1.5 py-1 text-xs text-muted-foreground transition-all hover:bg-muted hover:text-foreground"
+                >
+                  {copied === invite.token ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-iris animate-in zoom-in-50 fade-in-0 duration-150 ease-out motion-reduce:animate-none" />
+                      {m.settings_copied()}
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      {m.settings_copy()}
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-describedby={`invite-${invite.id}`}
+                  onClick={() => revokeInviteMutation({ data: invite.id })}
+                  className="rounded px-1.5 py-1 text-xs text-muted-foreground transition-all hover:bg-muted hover:text-destructive"
+                >
+                  {m.settings_revoke()}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ))}
       {invites.length === 0 && (
         <p className="py-6 text-center text-sm text-muted-foreground/60">
           {m.settings_invites_empty()}

@@ -344,12 +344,12 @@
   "settings_invites_too_long": "此行超过 {max} 个字符：{name}",
   "settings_invites_failed": "无法生成链接，请重试。",
   "settings_invites_unnamed": "未命名链接",
-  "settings_invites_last_list": [
+  "settings_invites_list_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=*": "上次列表中的 {count} 个待使用链接"
+        "countPlural=*": "同一列表中的 {count} 个待使用链接"
       }
     }
   ],

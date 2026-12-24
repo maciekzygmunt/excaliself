@@ -372,14 +372,14 @@
   "settings_invites_too_long": "Esta línea supera los {max} caracteres: {name}",
   "settings_invites_failed": "No se pudieron generar los enlaces. Inténtalo de nuevo.",
   "settings_invites_unnamed": "Enlace sin nombre",
-  "settings_invites_last_list": [
+  "settings_invites_list_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{count} enlace pendiente de la última lista",
-        "countPlural=many": "{count} enlaces pendientes de la última lista",
-        "countPlural=*": "{count} enlaces pendientes de la última lista"
+        "countPlural=one": "{count} enlace pendiente de una misma lista",
+        "countPlural=many": "{count} enlaces pendientes de una misma lista",
+        "countPlural=*": "{count} enlaces pendientes de una misma lista"
       }
     }
   ],

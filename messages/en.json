@@ -358,13 +358,13 @@
   "settings_invites_too_long": "This line is over {max} characters: {name}",
   "settings_invites_failed": "Couldn't generate the links. Try again.",
   "settings_invites_unnamed": "Unnamed link",
-  "settings_invites_last_list": [
+  "settings_invites_list_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{count} pending link from the last list",
-        "countPlural=*": "{count} pending links from the last list"
+        "countPlural=one": "{count} pending link from one list",
+        "countPlural=*": "{count} pending links from one list"
       }
     }
   ],

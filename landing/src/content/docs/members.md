@@ -21,8 +21,8 @@ uses the link, and it does not send an email.
 
 To invite many people, paste a list with one person per line, up to 200 lines of
 up to 120 characters. Each person gets their own link, all for the same space.
-**Copy all** then copies the names and links of the last list, ready to paste
-into a spreadsheet or an email.
+The links from one list stay together: **Copy all** above them copies the names
+and links, ready to paste into a spreadsheet or an email.
 
 A pending link stays in the list until someone uses it or it expires. Click
 **Copy** to send it again, or **Revoke** to stop it from working.

@@ -159,9 +159,10 @@ const create = (people: string, spaceIds: string[] | null = null) =>
 
 test("a pasted list makes one named link per person, in the pasted order", async () => {
   await db.delete(invites)
+  await db.insert(spaces).values({ id: "client", name: "Client" })
   await create("")
   const names = Array.from({ length: 40 }, (_, i) => `Person ${40 - i}`)
-  const made = await create(` ${names.join(" \n\n")}\nPERSON 7\n`, ["acme"])
+  const made = await create(` ${names.join(" \n\n")}\nPERSON 7\n`, ["client"])
   expect(made).toHaveLength(40)
 
   const pending = await getPendingInvites()
@@ -170,7 +171,7 @@ test("a pasted list makes one named link per person, in the pasted order", async
     names.map((label) =>
       expect.objectContaining({
         label,
-        spaceIds: ["acme"],
+        spaceIds: ["client"],
         permission: "view",
       }),
     ),

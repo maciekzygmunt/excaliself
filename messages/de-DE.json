@@ -358,13 +358,13 @@
   "settings_invites_too_long": "Diese Zeile hat mehr als {max} Zeichen: {name}",
   "settings_invites_failed": "Die Links konnten nicht erstellt werden. Versuche es noch einmal.",
   "settings_invites_unnamed": "Link ohne Namen",
-  "settings_invites_last_list": [
+  "settings_invites_list_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{count} offener Link aus der letzten Liste",
-        "countPlural=*": "{count} offene Links aus der letzten Liste"
+        "countPlural=one": "{count} offener Link aus einer Liste",
+        "countPlural=*": "{count} offene Links aus einer Liste"
       }
     }
   ],
