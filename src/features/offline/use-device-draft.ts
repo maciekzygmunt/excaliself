@@ -27,6 +27,7 @@ export function useDeviceDraft(
   /** The scene last seen, and the signature of the one the copy holds. */
   const latest = useRef<SceneData | null>(null)
   const heldSig = useRef<string | null>(null)
+  const queued = useRef(0)
   const writes = useRef(Promise.resolve(true))
   const base = useRef<string | null>(null)
   const writer = useRef("")
@@ -60,6 +61,9 @@ export function useDeviceDraft(
       return
     }
     writtenSig.current = sig
+    // Unknown until the newest write lands: each one replaces the scene.
+    heldSig.current = null
+    const write = ++queued.current
     // The session at queue time: a new one may start before this lands.
     const session = { writer: writer.current, base: base.current }
     writes.current = writes.current
@@ -69,7 +73,7 @@ export function useDeviceDraft(
       .catch(() => false)
       .then((ok) => {
         // A failed write is retried by the next change.
-        if (ok) heldSig.current = sig
+        if (ok && write === queued.current) heldSig.current = sig
         if (!ok && writtenSig.current === sig) writtenSig.current = null
         setState(ok ? "written" : "failed")
         return ok

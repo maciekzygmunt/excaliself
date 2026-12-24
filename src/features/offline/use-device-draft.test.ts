@@ -53,3 +53,33 @@ test("holds the latest edit only once its write has landed", async () => {
   await result.current.flush()
   expect(result.current.holdsLatest()).toBe(true)
 })
+
+test("an undo is not held while a newer write can still replace it", async () => {
+  vi.useFakeTimers()
+  const { result } = renderHook(() => useDeviceDraft("user-1", "d1"))
+  const change = (data: string) =>
+    result.current.onChange({ data, files: [] } as never)
+  const lands: Array<(ok: boolean) => void> = []
+  const deferred = () => new Promise<boolean>((resolve) => lands.push(resolve))
+  vi.mocked(writeDeviceDraft)
+    .mockImplementationOnce(deferred)
+    .mockImplementationOnce(deferred)
+    .mockImplementationOnce(deferred)
+  const land = async (write: number) => {
+    await vi.advanceTimersByTimeAsync(0)
+    lands[write](true)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+
+  change("opened")
+  for (const data of ["a", "b", "a"]) {
+    change(data)
+    void result.current.flush()
+  }
+  await land(0)
+  expect(result.current.holdsLatest()).toBe(false)
+  await land(1)
+  expect(result.current.holdsLatest()).toBe(false)
+  await land(2)
+  expect(result.current.holdsLatest()).toBe(true)
+})

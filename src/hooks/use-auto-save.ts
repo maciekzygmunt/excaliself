@@ -106,7 +106,8 @@ export function useAutoSave<TData, TPayload>({
   const [status] = useState(createSaveStatus)
   const initializedRef = useRef(false)
   const lastSavedSigRef = useRef<string | null>(null)
-  const pendingSigRef = useRef<string | null>(null)
+  /** The newest save, until it settles. */
+  const pendingRef = useRef<SaveVars<TData, TPayload> | null>(null)
   const latestDataRef = useRef<TData | null>(null)
   const performSaveRef = useRef<(data: TData) => void>(() => {})
   const inFlightRef = useRef<Promise<unknown> | null>(null)
@@ -145,8 +146,8 @@ export function useAutoSave<TData, TPayload>({
           status.setFailed(!pausedRef.current)
           handlersRef.current.onError?.(err)
         },
-        onSettled: (_data, _err, { sig }) => {
-          if (pendingSigRef.current === sig) pendingSigRef.current = null
+        onSettled: (_data, _err, vars) => {
+          if (pendingRef.current === vars) pendingRef.current = null
         },
       }),
     [queryClient, scopeId, status],
@@ -160,12 +161,13 @@ export function useAutoSave<TData, TPayload>({
     (data: TData) => {
       const payload = handlersRef.current.toPayload(data)
       const sig = handlersRef.current.getSignature(payload)
-      if (sig === lastSavedSigRef.current || sig === pendingSigRef.current) {
+      if (sig === lastSavedSigRef.current || sig === pendingRef.current?.sig) {
         return
       }
-      pendingSigRef.current = sig
+      const vars = { data, payload, sig }
+      pendingRef.current = vars
       // `flush` awaits the rejection; the catch only silences unawaited saves.
-      const settled = observer.mutate({ data, payload, sig })
+      const settled = observer.mutate(vars)
       settled.catch(() => {})
       inFlightRef.current = settled
     },
@@ -204,7 +206,7 @@ export function useAutoSave<TData, TPayload>({
     if (latest == null || pausedRef.current) return false
     const { toPayload, getSignature } = handlersRef.current
     return (
-      pendingSigRef.current !== null ||
+      pendingRef.current !== null ||
       getSignature(toPayload(latest)) !== lastSavedSigRef.current
     )
   }, [])

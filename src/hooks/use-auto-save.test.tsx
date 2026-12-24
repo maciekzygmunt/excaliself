@@ -25,6 +25,7 @@ function Harness({
   onError,
   paused = false,
   skipInitialChange = false,
+  scopeId,
 }: {
   /** Anything but "skipped" counts as "saved". */
   onSave: (payload: string) => Promise<unknown>
@@ -40,6 +41,7 @@ function Harness({
   onError?: (error: unknown) => void
   paused?: boolean
   skipInitialChange?: boolean
+  scopeId?: string
 }) {
   const { handleChange, flush, isUnsaved, status } = useAutoSave<
     string,
@@ -52,6 +54,7 @@ function Harness({
     onError,
     paused,
     skipInitialChange,
+    scopeId,
   })
   onChangeRef.current = handleChange
   if (flushRef) flushRef.current = flush
@@ -595,4 +598,34 @@ test("a pause clears a failure, also one that comes in later", async () => {
   expect(failedRef.current).toBe(false)
   await act(async () => fail())
   expect(failedRef.current).toBe(false)
+})
+
+test("an undo is unsaved while a save queued before it can still land", async () => {
+  const lands: Array<() => void> = []
+  const onSave = () => new Promise<void>((resolve) => lands.push(resolve))
+  const onChangeRef = { current: null as ((data: string) => void) | null }
+  const flushRef = { current: null as (() => Promise<void>) | null }
+  const isUnsavedRef = { current: null as (() => boolean) | null }
+  render(
+    <Harness
+      onSave={onSave}
+      onChangeRef={onChangeRef}
+      flushRef={flushRef}
+      isUnsavedRef={isUnsavedRef}
+      scopeId="drawing"
+    />,
+    { wrapper },
+  )
+
+  for (const data of ["a", "b", "a"])
+    await act(async () => {
+      onChangeRef.current?.(data)
+      void flushRef.current?.()
+    })
+  await act(async () => lands[0]())
+  expect(isUnsavedRef.current?.()).toBe(true)
+  await act(async () => lands[1]())
+  expect(isUnsavedRef.current?.()).toBe(true)
+  await act(async () => lands[2]())
+  expect(isUnsavedRef.current?.()).toBe(false)
 })
