@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, Copy, Plus } from "lucide-react"
 import { useState } from "react"
+import { toast } from "sonner"
 import { sharedSpaceName } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
 import {
@@ -60,6 +61,13 @@ export function InvitesSection() {
   })
   const { mutate: revokeInviteMutation } = useMutation({
     mutationFn: deleteInvite,
+    onError: (_error, variables) =>
+      toast.error(m.settings_invites_revoke_failed(), {
+        action: {
+          label: m.guest_try_again(),
+          onClick: () => revokeInviteMutation(variables),
+        },
+      }),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: invitesKey })
     },

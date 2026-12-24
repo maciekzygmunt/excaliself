@@ -291,6 +291,7 @@
   "settings_invites_generating": "Wird erstellt...",
   "settings_invites_expires": "Läuft am {date} ab",
   "settings_invites_empty": "Keine offenen Einladungslinks",
+  "settings_invites_revoke_failed": "Einladungslink konnte nicht widerrufen werden",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -591,6 +592,7 @@
   "drawings_untitled": "Unbenannte Zeichnung",
   "drawings_rename_hint": "Klicken, um die Szene umzubenennen",
   "trash_loading": "Papierkorb wird geladen",
+  "trash_load_failed": "Papierkorb konnte nicht geladen werden",
   "trash_empty": "Papierkorb leeren",
   "trash_empty_title": "Papierkorb leeren?",
   "trash_emptying": "Wird geleert…",

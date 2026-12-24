@@ -7,6 +7,7 @@ import {
   screen,
   within,
 } from "@testing-library/react"
+import { Toaster } from "sonner"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { pendingInvitesQueryOptions } from "@/features/invites/queries"
 import { deleteInvite } from "@/features/invites/server"
@@ -61,6 +62,7 @@ function renderSection() {
   render(
     <QueryClientProvider client={queryClient}>
       <InvitesSection />
+      <Toaster />
     </QueryClientProvider>,
   )
 }
@@ -126,6 +128,24 @@ test("the destructive action is labeled Revoke and revokes that invite", async (
     { data: invites[1].id },
     expect.anything(),
   )
+})
+
+test("a failed revoke says so, and Try again revokes the same invite", async () => {
+  vi.mocked(deleteInvite).mockClear().mockRejectedValueOnce(new Error("boom"))
+  renderSection()
+  fireEvent.click(
+    within(row(invites[1].token)).getByRole("button", { name: /revoke/i }),
+  )
+  // Sonner shows its toasts on a timer.
+  await act(() => vi.advanceTimersByTimeAsync(1))
+  expect(screen.getByText("Couldn't revoke invite link")).toBeDefined()
+
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  await act(async () => {})
+  expect(vi.mocked(deleteInvite).mock.calls.map(([call]) => call)).toEqual([
+    { data: invites[1].id },
+    { data: invites[1].id },
+  ])
 })
 
 test("copy is labeled as the resend affordance", () => {

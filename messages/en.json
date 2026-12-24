@@ -291,6 +291,7 @@
   "settings_invites_generating": "Generating...",
   "settings_invites_expires": "Expires {date}",
   "settings_invites_empty": "No pending invite links",
+  "settings_invites_revoke_failed": "Couldn't revoke invite link",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -591,6 +592,7 @@
   "drawings_untitled": "Untitled Drawing",
   "drawings_rename_hint": "Click to rename scene",
   "trash_loading": "Loading trash",
+  "trash_load_failed": "Couldn't load trash",
   "trash_empty": "Empty trash",
   "trash_empty_title": "Empty trash?",
   "trash_emptying": "Emptying…",

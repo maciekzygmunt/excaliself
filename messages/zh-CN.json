@@ -281,6 +281,7 @@
   "settings_invites_generating": "正在生成...",
   "settings_invites_expires": "{date} 过期",
   "settings_invites_empty": "没有待使用的邀请链接",
+  "settings_invites_revoke_failed": "无法撤销邀请链接",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -565,6 +566,7 @@
   "drawings_untitled": "未命名绘图",
   "drawings_rename_hint": "点击以重命名场景",
   "trash_loading": "正在加载回收站",
+  "trash_load_failed": "无法加载回收站",
   "trash_empty": "清空回收站",
   "trash_empty_title": "清空回收站？",
   "trash_emptying": "正在清空…",
