@@ -301,6 +301,7 @@
   "settings_invites_generating": "Generando...",
   "settings_invites_expires": "Caduca el {date}",
   "settings_invites_empty": "No hay enlaces de invitación pendientes",
+  "settings_invites_revoke_failed": "No se ha podido revocar el enlace de invitación",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -617,6 +618,7 @@
   "drawings_untitled": "Dibujo sin título",
   "drawings_rename_hint": "Haz clic para cambiar el nombre de la escena",
   "trash_loading": "Cargando la papelera",
+  "trash_load_failed": "No se pudo cargar la papelera",
   "trash_empty": "Vaciar la papelera",
   "trash_empty_title": "¿Vaciar la papelera?",
   "trash_emptying": "Vaciando…",

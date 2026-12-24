@@ -180,7 +180,7 @@ const EMPTY_TRASH: TrashItems = {
 }
 
 function renderTrashPage(
-  items: TrashItems = fixture,
+  items: TrashItems | null = fixture,
   { teamEnabled = false } = {},
 ) {
   const client = new QueryClient({
@@ -199,9 +199,12 @@ function renderTrashPage(
       : [],
     inTeam: teamEnabled,
   }
-  client.setQueryData(trashQueryOptions().queryKey, items)
+  // Null leaves the cache cold: the test sets what the server answers.
+  if (items) {
+    client.setQueryData(trashQueryOptions().queryKey, items)
+    vi.mocked(getTrashItems).mockResolvedValue(items)
+  }
   client.setQueryData(currentUserQueryOptions().queryKey, user)
-  vi.mocked(getTrashItems).mockResolvedValue(items)
   vi.mocked(getCurrentUser).mockResolvedValue(user)
   const view = render(
     <QueryClientProvider client={client}>
@@ -307,6 +310,39 @@ test("a live original folder restores silently — no root toast", async () => {
 
   expect(toastMock).not.toHaveBeenCalled()
   expect(toastMock.error).not.toHaveBeenCalled()
+})
+
+test("a failed load shows an error, not an empty trash, and Try again refetches", async () => {
+  vi.mocked(getTrashItems).mockRejectedValueOnce(new Error("boom"))
+  renderTrashPage(null, { teamEnabled: true })
+
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Couldn't load trash",
+  )
+  expect(screen.queryByText(/^Nothing in/)).toBeNull()
+
+  vi.mocked(getTrashItems).mockResolvedValue(fixture)
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+
+  expect(await screen.findByText("Old sketch")).toBeTruthy()
+  expect(screen.queryByRole("alert")).toBeNull()
+})
+
+test("a failed background refetch keeps the loaded trash on screen", async () => {
+  const { client } = renderTrashPage()
+  vi.mocked(getTrashItems).mockRejectedValue(new Error("boom"))
+
+  await act(async () => {
+    await client.invalidateQueries(trashQueryOptions())
+    // React Query tells the page on a timer.
+    await new Promise((resolve) => setTimeout(resolve))
+  })
+
+  expect(client.getQueryState(trashQueryOptions().queryKey)?.status).toBe(
+    "error",
+  )
+  expect(screen.getByText("Old sketch")).toBeTruthy()
+  expect(screen.queryByRole("alert")).toBeNull()
 })
 
 test("empty trash shows the quiet retention line only", () => {

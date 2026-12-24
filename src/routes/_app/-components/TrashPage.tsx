@@ -27,7 +27,9 @@ import {
 // the page splits into a Private section and one per shared space; those
 // have no Empty trash, so one click can't wipe everyone's trash.
 export function TrashPage() {
-  const { data, isPending } = useQuery(trashQueryOptions())
+  const { data, isPending, isLoadingError, refetch } = useQuery(
+    trashQueryOptions(),
+  )
   // A view-only member gets nothing from a space's trash.
   const sharedSpaces = useSharedSpaces().filter(
     (space) => space.permission === "edit",
@@ -130,7 +132,17 @@ export function TrashPage() {
           {!spacesEnabled && emptyTrashButton}
         </div>
 
-        {spacesEnabled ? (
+        {isLoadingError ? (
+          // Only with nothing loaded: a failed refetch keeps the cards.
+          <div className="flex flex-col items-center gap-3 py-16">
+            <p role="alert" className="text-sm text-muted-foreground">
+              {m.trash_load_failed()}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>
+              {m.guest_try_again()}
+            </Button>
+          </div>
+        ) : spacesEnabled ? (
           <>
             <TrashSection
               icon={Lock}

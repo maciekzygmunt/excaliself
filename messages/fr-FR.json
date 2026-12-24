@@ -301,6 +301,7 @@
   "settings_invites_generating": "Génération...",
   "settings_invites_expires": "Expire le {date}",
   "settings_invites_empty": "Aucun lien d'invitation en attente",
+  "settings_invites_revoke_failed": "Impossible de révoquer le lien d'invitation",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -617,6 +618,7 @@
   "drawings_untitled": "Dessin sans titre",
   "drawings_rename_hint": "Cliquez pour renommer la scène",
   "trash_loading": "Chargement de la corbeille",
+  "trash_load_failed": "Impossible de charger la corbeille",
   "trash_empty": "Vider la corbeille",
   "trash_empty_title": "Vider la corbeille ?",
   "trash_emptying": "Vidage…",

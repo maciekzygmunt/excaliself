@@ -311,6 +311,7 @@
   "settings_invites_generating": "Generowanie...",
   "settings_invites_expires": "Wygasa {date}",
   "settings_invites_empty": "Brak oczekujących linków z zaproszeniem",
+  "settings_invites_revoke_failed": "Nie udało się unieważnić linku z zaproszeniem",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -643,6 +644,7 @@
   "drawings_untitled": "Rysunek bez nazwy",
   "drawings_rename_hint": "Kliknij, aby zmienić nazwę sceny",
   "trash_loading": "Wczytywanie kosza",
+  "trash_load_failed": "Nie udało się wczytać kosza",
   "trash_empty": "Opróżnij kosz",
   "trash_empty_title": "Opróżnić kosz?",
   "trash_emptying": "Opróżnianie…",
