@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link, useParams } from "@tanstack/react-router"
+import { Link, useLocation, useParams } from "@tanstack/react-router"
 import { File, Folder, PanelLeft, Plus, Search, Trash2 } from "lucide-react"
-import { useEffect, useMemo, useRef } from "react"
+import { type MouseEvent, useEffect, useMemo, useRef } from "react"
 import { Mark } from "@/components/identity"
 import {
   useCanEditSpace,
@@ -56,6 +56,25 @@ import {
 const inSpace = <T extends { space: Space }>(rows: T[], space: Space) =>
   rows.filter((row) => row.space === space)
 
+/**
+ * On phones the sidebar covers the page, so it closes when a page opens.
+ * Returns the click handler for around its links.
+ */
+function useCloseOnNavigation() {
+  const { setOpenMobile } = useSidebar()
+  // Back, and moves without a link. Not the search: a space switch changes it.
+  const { pathname } = useLocation()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname marks a new page
+  useEffect(() => setOpenMobile(false), [pathname, setOpenMobile])
+
+  // Links close it at once, the one to the open page too. The router prevents
+  // the default of those it follows, so a link to a new tab doesn't count.
+  return (e: MouseEvent) => {
+    if (e.defaultPrevented && (e.target as Element).closest("a"))
+      setOpenMobile(false)
+  }
+}
+
 export function DrawSidebar({ user }: { user: SidebarUser }) {
   const { data: drawings = [] } = useQuery(drawingsQueryOptions())
   const { data: folders = [] } = useQuery(foldersQueryOptions())
@@ -66,6 +85,8 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
   const { openCreateDrawingDialog } = useCreateDialog()
   const { openCommandPalette } = useCommandPalette()
   const isApplePlatform = useIsApplePlatform()
+  const { setOpenMobile } = useSidebar()
+  const closeOnNavigation = useCloseOnNavigation()
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -94,7 +115,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
   return (
     <SidebarDnDProvider foldersById={foldersById}>
       <Sidebar collapsible="offcanvas" variant="inset" className="p-0">
-        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1" onClick={closeOnNavigation}>
           {showRail && activeSpace && (
             <SpaceRail activeSpace={activeSpace} spaces={spaces} />
           )}
@@ -124,7 +145,10 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
               <button
                 type="button"
                 data-tour="new-drawing"
-                onClick={() => openCreateDrawingDialog()}
+                onClick={() => {
+                  setOpenMobile(false)
+                  openCreateDrawingDialog()
+                }}
                 className={cn(
                   KEYCAP_CLASS,
                   "flex w-full items-center justify-center gap-1.5 py-2 text-[13px] font-medium",
@@ -142,7 +166,10 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
               <button
                 type="button"
                 data-tour="search"
-                onClick={openCommandPalette}
+                onClick={() => {
+                  setOpenMobile(false)
+                  openCommandPalette()
+                }}
                 className="flex w-full items-center gap-2 rounded-md bg-well px-2.5 py-2 text-[13px] text-muted-foreground/70 shadow-well transition-colors hover:bg-well-hover hover:text-muted-foreground focus-visible:bg-well-hover focus-visible:outline-none"
               >
                 <Search
@@ -352,6 +379,7 @@ function SpaceBody({
   const { dropTarget } = useSidebarDnDState()
   const { onDragOver, onDragLeave, onDrop } = useSidebarDnDHandlers()
   const { openCreateDrawingDialog, openCreateFolderDialog } = useCreateDialog()
+  const { setOpenMobile } = useSidebar()
   const tree = useMemo(() => buildTree(folders, drawings), [folders, drawings])
   // Non-strict: on Home nothing is open and there is no $id param. On a folder
   // page $id is the folder's.
@@ -379,8 +407,14 @@ function SpaceBody({
           </span>
           {canEdit && (
             <CreateMenu
-              onCreateDrawing={() => openCreateDrawingDialog(undefined, space)}
-              onCreateFolder={() => openCreateFolderDialog(undefined, space)}
+              onCreateDrawing={() => {
+                setOpenMobile(false)
+                openCreateDrawingDialog(undefined, space)
+              }}
+              onCreateFolder={() => {
+                setOpenMobile(false)
+                openCreateFolderDialog(undefined, space)
+              }}
             />
           )}
         </div>
