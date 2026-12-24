@@ -519,6 +519,7 @@
   "gallery_search_placeholder": "Zeichnungen durchsuchen…",
   "gallery_search_label": "Zeichnungen durchsuchen",
   "gallery_filter_label": "Nach Ordner filtern",
+  "gallery_filter_folder": "Ordner",
   "gallery_filter_all": "Alle",
   "gallery_filter_unfiled": "Ohne Ordner",
   "gallery_no_matches": "Keine Zeichnungen passen zu „{query}“",

@@ -113,6 +113,11 @@ Search finds drawings by title and by the text inside them. It is in the toolbar
 on **All drawings** and on folder pages, and in the command palette. In a
 drawing with a lot of text, search reads only the first 10,000 characters.
 
+On **All drawings**, **Folder** next to the search shows the drawings of one
+folder, or the **Unfiled** ones, which are in no folder. Type to find a folder.
+Add a parent's name, such as "platform archive", when several folders have the
+same name.
+
 On **All drawings** and folder pages, your search, folder filter and sort order
 are still there when you open a drawing and go back. They are part of the page's
 address, so a bookmark keeps them too. Opening the page from the sidebar starts

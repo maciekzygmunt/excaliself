@@ -25,10 +25,11 @@ import { isSharedSpace, PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { useDocumentTitle } from "@/lib/document-title"
 import { m } from "@/paraglide/messages"
 import { useCreateDialog } from "./CreateDialog"
+import { FolderFilter } from "./FolderFilter"
 import { useMoveToSpaceDialog } from "./MoveToSpaceDialog"
 
 // The browse surface: every drawing of the browsed space, in Home's card
-// language, under the toolbar (on-page search, folder chips, sort — spec §5.2).
+// language, under the toolbar (on-page search, folder filter, sort — spec §5.2).
 // Search reaches past the space into both.
 export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
   const space = useBrowsedSpace()
@@ -52,7 +53,7 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
   const { query, setQuery, scope, setScope, sort, setSort } = useBrowseSearch()
 
   // The scoped folder can be deleted from the sidebar while we hold its id, and
-  // a space without folders has no chips — fall back to the All view instead of
+  // a space without folders has no filter — fall back to the All view instead of
   // filtering on a scope the toolbar can't show.
   const scopedId = scopedFolderId(scope)
   const liveScope: GalleryScope =
@@ -62,7 +63,7 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
       : scope
 
   // A query searches both spaces, whatever the page's space (story 9); the
-  // chips still narrow it. Clearing it returns to the space's grid.
+  // folder filter still narrows it. Clearing it returns to the space's grid.
   const searchesBothSpaces = space !== null && query.trim() !== ""
   const filtered = useMemo(
     () =>
@@ -84,7 +85,7 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8">
+      <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col px-6 pt-14 pb-6 md:pt-6">
         <div className="flex items-center pb-5">
           <h1 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
             {m.sidebar_all_drawings()}
@@ -96,7 +97,15 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
             <BrowseToolbar
               query={query}
               onQueryChange={setQuery}
-              chips={{ folders, scope: liveScope, onScopeChange: setScope }}
+              folderFilter={
+                folders.length > 0 && (
+                  <FolderFilter
+                    folders={folders}
+                    scope={liveScope}
+                    onScopeChange={setScope}
+                  />
+                )
+              }
               sort={sort}
               onSortChange={setSort}
             />

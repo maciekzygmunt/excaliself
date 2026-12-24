@@ -541,6 +541,7 @@
   "gallery_search_placeholder": "Buscar dibujos…",
   "gallery_search_label": "Buscar dibujos",
   "gallery_filter_label": "Filtrar por carpeta",
+  "gallery_filter_folder": "Carpeta",
   "gallery_filter_all": "Todos",
   "gallery_filter_unfiled": "Sin carpeta",
   "gallery_no_matches": "Ningún dibujo coincide con «{query}»",

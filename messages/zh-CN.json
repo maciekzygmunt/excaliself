@@ -497,6 +497,7 @@
   "gallery_search_placeholder": "搜索绘图…",
   "gallery_search_label": "搜索绘图",
   "gallery_filter_label": "按文件夹筛选",
+  "gallery_filter_folder": "文件夹",
   "gallery_filter_all": "全部",
   "gallery_filter_unfiled": "未归档",
   "gallery_no_matches": "没有与“{query}”匹配的绘图",
