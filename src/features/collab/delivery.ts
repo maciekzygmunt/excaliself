@@ -77,7 +77,11 @@ export function createDelivery(now: () => number = () => Date.now()) {
     saving() {
       const latest = edits
       return () => {
-        for (const [id, edit] of unsaved) if (edit <= latest) unsaved.delete(id)
+        for (const [id, edit] of unsaved) {
+          if (edit > latest) continue
+          unsaved.delete(id)
+          inRoom.add(id)
+        }
       }
     },
 

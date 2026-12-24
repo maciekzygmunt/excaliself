@@ -117,6 +117,10 @@ test("a save before there is a Room covers the edits made until it started", () 
   expect(delivery.isUnsaved()).toBe(true)
   delivery.saving()()
   expect(delivery.isUnsaved()).toBe(false)
+
+  // The Room starts from that save, so it has "a".
+  delivery.changed([element("a", 2, { isDeleted: true }), element("b", 1)])
+  expect(delivery.isUnsaved()).toBe(true)
 })
 
 test("a shape the canvas takes back out is nothing to lose", () => {
