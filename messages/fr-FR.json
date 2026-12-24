@@ -355,6 +355,35 @@
   "settings_invites_expires": "Expire le {date}",
   "settings_invites_empty": "Aucun lien d'invitation en attente",
   "settings_invites_revoke_failed": "Impossible de révoquer le lien d'invitation",
+  "settings_invites_people": "Noms ou e-mails, un par ligne (facultatif)",
+  "settings_invites_people_hint": "Chaque ligne reçoit son propre lien. Les lignes en double sont ignorées.",
+  "settings_invites_generate_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Générer {count} lien",
+        "countPlural=many": "Générer {count} liens",
+        "countPlural=*": "Générer {count} liens"
+      }
+    }
+  ],
+  "settings_invites_too_many": "Trop de personnes : {count}. La limite est de {max}.",
+  "settings_invites_too_long": "Cette ligne dépasse {max} caractères : {name}",
+  "settings_invites_failed": "Impossible de générer les liens. Réessayez.",
+  "settings_invites_unnamed": "Lien sans nom",
+  "settings_invites_last_list": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} lien en attente de la dernière liste",
+        "countPlural=many": "{count} liens en attente de la dernière liste",
+        "countPlural=*": "{count} liens en attente de la dernière liste"
+      }
+    }
+  ],
+  "settings_invites_copy_all": "Tout copier",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

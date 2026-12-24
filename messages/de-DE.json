@@ -342,6 +342,33 @@
   "settings_invites_expires": "Läuft am {date} ab",
   "settings_invites_empty": "Keine offenen Einladungslinks",
   "settings_invites_revoke_failed": "Einladungslink konnte nicht widerrufen werden",
+  "settings_invites_people": "Namen oder E-Mails, eine Person pro Zeile (optional)",
+  "settings_invites_people_hint": "Jede Zeile bekommt einen eigenen Link. Doppelte Zeilen werden übersprungen.",
+  "settings_invites_generate_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} Link erstellen",
+        "countPlural=*": "{count} Links erstellen"
+      }
+    }
+  ],
+  "settings_invites_too_many": "Zu viele Personen: {count}. Das Limit ist {max}.",
+  "settings_invites_too_long": "Diese Zeile hat mehr als {max} Zeichen: {name}",
+  "settings_invites_failed": "Die Links konnten nicht erstellt werden. Versuche es noch einmal.",
+  "settings_invites_unnamed": "Link ohne Namen",
+  "settings_invites_last_list": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} offener Link aus der letzten Liste",
+        "countPlural=*": "{count} offene Links aus der letzten Liste"
+      }
+    }
+  ],
+  "settings_invites_copy_all": "Alle kopieren",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

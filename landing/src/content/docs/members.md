@@ -10,13 +10,25 @@ it up. Admins manage the instance under **Settings**, in
 
 ## Invite someone
 
-Open **Settings**, then **Invites**, and click **Generate link**. Each link is
-single-use and expires after 7 days. Send it to the person. They create their
-account from it, with a password or with
+Open **Settings**, then **Invites**, and click **Generate link**. The link is
+copied: send it to the person. Each link is single-use and expires after 7 days.
+They create their account from it, with a password or with
 [single sign-on](/docs/single-sign-on/#invites-and-passwords) if you set it up.
 
+To know later whose link it is, first type a name or an email in the field above
+the button. It is a note that only admins see. Excaliself does not check who
+uses the link, and it does not send an email.
+
+To invite many people, paste a list with one person per line, up to 200 lines of
+up to 120 characters. Each person gets their own link, all for the same space.
+**Copy all** then copies the names and links of the last list, ready to paste
+into a spreadsheet or an email.
+
+A pending link stays in the list until someone uses it or it expires. Click
+**Copy** to send it again, or **Revoke** to stop it from working.
+
 A new member joins [Team](/docs/team-space/). If the instance has other shared
-spaces, pick one next to **Generate link**: the new member then joins only that
+spaces, pick one below the field: the new member then joins only that
 space, and not Team. Use this for a client who must not see Team drawings.
 
 Next to it, pick **Can edit** or **Can view** for that space. **Can view** suits

@@ -368,6 +368,37 @@
   "settings_invites_expires": "Wygasa {date}",
   "settings_invites_empty": "Brak oczekujących linków z zaproszeniem",
   "settings_invites_revoke_failed": "Nie udało się unieważnić linku z zaproszeniem",
+  "settings_invites_people": "Imiona lub e-maile, po jednej osobie w wierszu (opcjonalnie)",
+  "settings_invites_people_hint": "Każdy wiersz dostanie własny link. Powtórzone wiersze są pomijane.",
+  "settings_invites_generate_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Wygeneruj {count} link",
+        "countPlural=few": "Wygeneruj {count} linki",
+        "countPlural=many": "Wygeneruj {count} linków",
+        "countPlural=*": "Wygeneruj {count} linku"
+      }
+    }
+  ],
+  "settings_invites_too_many": "Za dużo osób: {count}. Limit to {max}.",
+  "settings_invites_too_long": "Ten wiersz przekracza limit znaków ({max}): {name}",
+  "settings_invites_failed": "Nie udało się wygenerować linków. Spróbuj ponownie.",
+  "settings_invites_unnamed": "Link bez nazwy",
+  "settings_invites_last_list": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} oczekujący link z ostatniej listy",
+        "countPlural=few": "{count} oczekujące linki z ostatniej listy",
+        "countPlural=many": "{count} oczekujących linków z ostatniej listy",
+        "countPlural=*": "{count} oczekującego linku z ostatniej listy"
+      }
+    }
+  ],
+  "settings_invites_copy_all": "Kopiuj wszystko",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

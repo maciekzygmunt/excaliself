@@ -342,6 +342,33 @@
   "settings_invites_expires": "Expires {date}",
   "settings_invites_empty": "No pending invite links",
   "settings_invites_revoke_failed": "Couldn't revoke invite link",
+  "settings_invites_people": "Names or emails, one per line (optional)",
+  "settings_invites_people_hint": "Each line gets its own link. Repeated lines are skipped.",
+  "settings_invites_generate_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Generate {count} link",
+        "countPlural=*": "Generate {count} links"
+      }
+    }
+  ],
+  "settings_invites_too_many": "Too many people: {count}. The limit is {max}.",
+  "settings_invites_too_long": "This line is over {max} characters: {name}",
+  "settings_invites_failed": "Couldn't generate the links. Try again.",
+  "settings_invites_unnamed": "Unnamed link",
+  "settings_invites_last_list": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} pending link from the last list",
+        "countPlural=*": "{count} pending links from the last list"
+      }
+    }
+  ],
+  "settings_invites_copy_all": "Copy all",
   "settings_members_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

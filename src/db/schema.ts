@@ -117,6 +117,8 @@ export const invites = pgTable(
       .$type<SpacePermission>()
       .notNull()
       .default("edit"),
+    // Who the link is for: a note for admins, never shown before sign-in.
+    label: text("label"),
     createdAt: timestamp("createdAt")
       .notNull()
       .$defaultFn(() => new Date()),
