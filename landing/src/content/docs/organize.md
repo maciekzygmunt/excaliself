@@ -10,6 +10,15 @@ appear in the sidebar. **Home** shows your recent drawings, ordered by when they
 were last edited. **All drawings** shows them all. Drawing and folder names
 can be up to 1,000 characters.
 
+Click a folder in the sidebar to open its page. Point to it and click the arrow
+to show or hide what is in it without leaving the page. On a phone, the arrow is
+always there.
+
+A folder page shows the folders inside it, then its drawings. The number on a
+folder counts the drawings in it and in all folders below it. The path at the
+top leads back up to each parent folder and to the space. **New folder** and
+**New drawing** create inside the open folder.
+
 Each drawing card has a **⋯** menu, like each row in the sidebar. Use it to
 **Star** or **Unstar**, **Rename**, **Duplicate**, **Export .excalidraw**,
 move it to another space, or **Move to trash**. The move item names the space,

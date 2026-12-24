@@ -29,7 +29,7 @@ export type FolderScope = { id: string; name: string }
 // browsed. Inside a folder the server uses the folder's space instead.
 export type CreateTarget =
   | { kind: "drawing"; folder?: FolderScope | null; space?: Space }
-  | { kind: "folder"; space?: Space }
+  | { kind: "folder"; folder?: FolderScope | null; space?: Space }
 
 type CreateDialogProps = {
   open: boolean
@@ -89,7 +89,7 @@ export function CreateDialog({
         }
       } else {
         await createFolderMutation.mutateAsync({
-          data: { name: trimmed, parentId: null, space },
+          data: { name: trimmed, parentId: target.folder?.id ?? null, space },
         })
         if (requestRef.current === request) onOpenChange(false)
       }
@@ -108,7 +108,7 @@ export function CreateDialog({
     }
   }
 
-  const folder = target.kind === "drawing" ? (target.folder ?? null) : null
+  const { folder } = target
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -181,7 +181,7 @@ type CreateDialogContextValue = {
    * the member can only view that one.
    */
   openCreateDrawingDialog: (folder?: FolderScope, space?: Space) => void
-  openCreateFolderDialog: (space?: Space) => void
+  openCreateFolderDialog: (folder?: FolderScope, space?: Space) => void
 }
 
 const CreateDialogContext = createContext<CreateDialogContextValue | null>(null)
@@ -215,8 +215,12 @@ export function CreateDialogProvider({ children }: { children: ReactNode }) {
   )
 
   const openCreateFolderDialog = useCallback(
-    (space?: Space) => {
-      setTarget({ kind: "folder", space: inSpace(space) })
+    (folder?: FolderScope, space?: Space) => {
+      setTarget({
+        kind: "folder",
+        folder: folder ?? null,
+        space: inSpace(space),
+      })
       setOpen(true)
     },
     [inSpace],
