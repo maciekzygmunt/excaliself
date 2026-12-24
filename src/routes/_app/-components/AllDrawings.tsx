@@ -23,10 +23,12 @@ import { foldersQueryOptions } from "@/features/folders/queries"
 import { inBrowsedSpace, useBrowsedSpace } from "@/features/spaces/browse"
 import { isSharedSpace, PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { useDocumentTitle } from "@/lib/document-title"
+import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 import { useCreateDialog } from "./CreateDialog"
 import { FolderFilter } from "./FolderFilter"
 import { useMoveToSpaceDialog } from "./MoveToSpaceDialog"
+import { PageTitle, PHONE_PAGE_CLASS } from "./PageTitle"
 
 // The browse surface: every drawing of the browsed space, in Home's card
 // language, under the toolbar (on-page search, folder filter, sort — spec §5.2).
@@ -85,12 +87,15 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col px-6 py-8 max-md:pt-14">
-        <div className="flex items-center pb-5">
-          <h1 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
-            {m.sidebar_all_drawings()}
-          </h1>
-        </div>
+      <div
+        className={cn(
+          "mx-auto flex min-h-full w-full max-w-6xl flex-col px-6 py-8",
+          PHONE_PAGE_CLASS,
+        )}
+      >
+        <PageTitle space={space} className="pb-4 md:pb-5">
+          {m.sidebar_all_drawings()}
+        </PageTitle>
 
         {showToolbar && (
           <div className="pb-5">

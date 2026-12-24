@@ -23,6 +23,12 @@ folder counts the drawings in it and in all folders below it. The path at the
 top leads back up to each parent folder and to the space. **New folder** and
 **New drawing** create inside the open folder.
 
+On a phone, **New drawing** floats at the bottom right of each page, next to
+**Search** on pages without a search field. On **Trash** and **Settings** it is
+a **+**. Both hide while you scroll down and come back when you scroll up.
+**New folder** is at the top right of a folder page. In a folder or space that
+you can only view, both create buttons are missing.
+
 Each drawing card has a **⋯** menu, like each row in the sidebar. Use it to
 **Star** or **Unstar**, **Rename**, **Duplicate**, **Export .excalidraw**,
 move it to another space, or **Move to trash**. The move item names the space,

@@ -16,11 +16,13 @@ import {
 } from "@/features/trash/mutations"
 import { trashQueryOptions } from "@/features/trash/queries"
 import { useDocumentTitle } from "@/lib/document-title"
+import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 import {
   type PaletteContextSection,
   usePaletteContextSection,
 } from "./CommandPalette"
+import { PageTitle, PHONE_PAGE_CLASS } from "./PageTitle"
 
 // The trash surface (spec §5.11): the gallery grid in trash mode. No
 // toolbar — trash is a holding pen, not a browse surface. With shared spaces
@@ -124,11 +126,14 @@ export function TrashPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8">
-        <div className="flex items-center justify-between pb-5">
-          <h1 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
-            {m.sidebar_trash()}
-          </h1>
+      <div
+        className={cn(
+          "mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8",
+          PHONE_PAGE_CLASS,
+        )}
+      >
+        <div className="flex items-center justify-between pb-4 md:pb-5">
+          <PageTitle>{m.sidebar_trash()}</PageTitle>
           {!spacesEnabled && emptyTrashButton}
         </div>
 

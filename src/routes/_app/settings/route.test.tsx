@@ -19,6 +19,7 @@ import { useIsAdmin } from "@/features/account/use-is-admin"
 import { Route } from "./route"
 
 vi.mock("@/features/account/use-is-admin", () => ({ useIsAdmin: vi.fn() }))
+vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 
 afterEach(cleanup)
 

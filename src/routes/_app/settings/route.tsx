@@ -19,6 +19,7 @@ import {
 import { useIsAdmin } from "@/features/account/use-is-admin"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
+import { PageTitle, PHONE_PAGE_CLASS } from "../-components/PageTitle"
 
 // The Settings area (spec §5.12) renders inside the persistent app shell.
 // Bare /settings lands on the Account page via the index route.
@@ -30,12 +31,13 @@ function SettingsLayout() {
   const isAdmin = useIsAdmin()
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8 max-md:pt-14">
-        <div className="pb-3 md:pb-5">
-          <h1 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
-            {m.settings_title()}
-          </h1>
-        </div>
+      <div
+        className={cn(
+          "mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8",
+          PHONE_PAGE_CLASS,
+        )}
+      >
+        <PageTitle className="pb-4 md:pb-5">{m.settings_title()}</PageTitle>
         <div className="flex flex-1 flex-col gap-6 md:flex-row md:items-start md:gap-10">
           <SettingsSubNav isAdmin={isAdmin} />
           <div className="min-w-0 flex-1">

@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 import { useCreateDialog } from "../CreateDialog"
 import { useMoveToSpaceDialog } from "../MoveToSpaceDialog"
+import { PageTitle, PHONE_PAGE_CLASS } from "../PageTitle"
 
 const RECENT_LIMIT = 8
 
@@ -45,11 +46,19 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
       }
       className="h-full overflow-y-auto"
     >
-      <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8">
+      <div
+        className={cn(
+          "mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8",
+          PHONE_PAGE_CLASS,
+        )}
+      >
+        <PageTitle space={space} className="pb-4 md:sr-only">
+          {m.sidebar_home()}
+        </PageTitle>
         <div className="flex items-center justify-between pb-5">
-          <h1 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
+          <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
             {m.home_recent()}
-          </h1>
+          </h2>
           <div className="flex items-center gap-4">
             {/* Pointless next to the empty state — only offered once there is
                 something to browse */}
@@ -67,7 +76,7 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
               onClick={() => openCreateDrawingDialog()}
               className={cn(
                 KEYCAP_CLASS,
-                "flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium",
+                "flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium max-md:hidden",
               )}
             >
               <Plus className="h-3.5 w-3.5 text-iris" strokeWidth={2.5} />

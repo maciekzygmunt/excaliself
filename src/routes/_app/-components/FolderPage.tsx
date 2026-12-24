@@ -7,7 +7,7 @@ import {
   LayoutGrid,
   Plus,
 } from "lucide-react"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { BrowseToolbar } from "@/components/drawing-gallery/BrowseToolbar"
 import { filterDrawings } from "@/components/drawing-gallery/browse"
 import { DrawingGallery } from "@/components/drawing-gallery/DrawingGallery"
@@ -30,6 +30,7 @@ import { m } from "@/paraglide/messages"
 import { useActiveSpace } from "./ActiveSpace"
 import { useCreateDialog } from "./CreateDialog"
 import { useMoveToSpaceDialog } from "./MoveToSpaceDialog"
+import { PHONE_PAGE_CLASS, PHONE_TITLE_CLASS } from "./PageTitle"
 
 // The folder page (spec §5.3): the folder's path, its subfolders as tiles, and
 // the same grid and toolbar as /drawings, without the folder filter or
@@ -88,11 +89,17 @@ export function FolderPage({ folderId }: { folderId: string }) {
       target={canEdit ? { folderId: folder.id, space: folder.space } : null}
       className="h-full overflow-y-auto"
     >
-      <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col px-6 pt-14 pb-6 md:pt-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-5">
+      <div
+        className={cn(
+          "mx-auto flex min-h-full w-full max-w-6xl flex-col px-6 py-6",
+          PHONE_PAGE_CLASS,
+        )}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-4 md:pb-5">
           <FolderPath folder={folder} path={path} />
           {canEdit && (
-            <div className="flex shrink-0 gap-2">
+            // Phones have both in the PhoneHeader.
+            <div className="flex shrink-0 gap-2 max-md:hidden">
               <Button
                 size="sm"
                 variant="ghost"
@@ -196,8 +203,12 @@ function folderContext(id: string, folders: Folder[], drawings: Drawing[]) {
 }
 
 const CRUMB =
-  "truncate rounded-md px-1.5 py-1 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+  "truncate rounded-md px-1.5 py-1 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:flex max-md:h-11 max-md:max-w-60 max-md:items-center"
 
+/**
+ * The path to the folder, then its name. One row on desktop. On phones the name
+ * is the large page title, under a path that scrolls sideways.
+ */
 function FolderPath({ folder, path }: { folder: Folder; path: Folder[] }) {
   const { activeSpace } = useActiveSpace()
   const space = useSpaceInfo()(folder.space)
@@ -211,35 +222,62 @@ function FolderPath({ folder, path }: { folder: Folder; path: Folder[] }) {
       className="size-3.5 shrink-0 text-muted-foreground/50"
     />
   )
+  // The nearest folders matter most, so a long path starts at its end.
+  const listRef = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    if (listRef.current)
+      listRef.current.scrollLeft = listRef.current.scrollWidth
+  }, [])
   return (
-    <nav aria-label={m.folder_path()} className="-ml-1.5 min-w-0">
-      <ol className="flex min-w-0 items-center text-sm">
-        <li className="flex shrink-0 items-center">
-          <Link
-            to="/drawings"
-            search={activeSpace ? { space: folder.space } : undefined}
-            className={cn(CRUMB, "flex items-center gap-1.5")}
-          >
-            <root.icon aria-hidden className="size-3.5" />
-            {root.label}
-          </Link>
-        </li>
-        {path.map((parent) => (
-          <li key={parent.id} className="flex min-w-0 items-center">
-            {separator}
-            <Link to="/folder/$id" params={{ id: parent.id }} className={CRUMB}>
-              {parent.name}
+    <div className="min-w-0 text-sm max-md:w-full md:-ml-1.5 md:flex md:items-center">
+      <nav aria-label={m.folder_path()} className="max-md:-mx-4 md:contents">
+        <ol
+          ref={listRef}
+          className={cn(
+            "flex items-center max-md:overflow-x-auto max-md:overscroll-x-contain max-md:px-2.5 max-md:text-[13px] max-md:whitespace-nowrap max-md:[scrollbar-width:none] md:contents",
+            path.length > 1 &&
+              "max-md:mask-[linear-gradient(90deg,transparent,#000_32px)]",
+          )}
+        >
+          <li className="flex shrink-0 items-center">
+            <Link
+              to="/drawings"
+              search={activeSpace ? { space: folder.space } : undefined}
+              className={cn(CRUMB, "flex items-center gap-1.5")}
+            >
+              <root.icon aria-hidden className="size-3.5 shrink-0" />
+              {root.label}
             </Link>
           </li>
-        ))}
-        <li className="flex min-w-0 items-center">
-          {separator}
-          <h1 className="truncate px-1.5 font-semibold tracking-[-0.01em] text-foreground">
-            {folder.name}
-          </h1>
-        </li>
-      </ol>
-    </nav>
+          {path.map((parent) => (
+            <li
+              key={parent.id}
+              className="flex min-w-0 items-center max-md:shrink-0"
+            >
+              {separator}
+              <Link
+                to="/folder/$id"
+                params={{ id: parent.id }}
+                className={CRUMB}
+              >
+                {parent.name}
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <div className="flex min-w-0 items-center max-md:-mt-1.5">
+        <span className="max-md:hidden">{separator}</span>
+        <h1
+          className={cn(
+            "font-semibold tracking-[-0.01em] text-foreground md:truncate md:px-1.5",
+            PHONE_TITLE_CLASS,
+          )}
+        >
+          {folder.name}
+        </h1>
+      </div>
+    </div>
   )
 }
 
