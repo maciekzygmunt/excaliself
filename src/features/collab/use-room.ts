@@ -222,6 +222,9 @@ export function useRoom(options: {
   /** Whether this tab has an edit the Room may not have. */
   const isUnsaved = useCallback(() => deliveryRef.current.isUnsaved(), [])
 
+  /** For autosave, while there is no Room; see `createDelivery`. */
+  const saving = useCallback(() => deliveryRef.current.saving(), [])
+
   const settleFlushes = useCallback(() => {
     if (isUnsaved()) return
     for (const resolve of flushedRef.current.splice(0)) resolve()
@@ -246,8 +249,18 @@ export function useRoom(options: {
     }, SYNC_FULL_SCENE_INTERVAL_MS)
   }, [sendScene])
 
-  // Upload runs before the SCENE_INIT gate: it needs only the room. Deltas
-  // wait for SCENE_INIT, or the catch-up would skip edits made while dialing.
+  // Deltas wait for SCENE_INIT, or the catch-up would skip edits made while
+  // dialing.
+  const takeEdits = useCallback(
+    (elements: readonly OrderedExcalidrawElement[]) => {
+      if (canvasReadyRef.current) deliveryRef.current.changed(elements)
+      if (!sceneInitializedRef.current) return
+      const delta = broadcasterRef.current.delta(elements)
+      if (delta && sendScene(delta)) queueFullSync()
+    },
+    [sendScene, queueFullSync],
+  )
+
   const onChange = useCallback(
     (
       elements: readonly OrderedExcalidrawElement[],
@@ -255,12 +268,9 @@ export function useRoom(options: {
       files: BinaryFiles,
     ) => {
       uploadPending(elements, files)
-      if (canvasReadyRef.current) deliveryRef.current.changed(elements)
-      if (!sceneInitializedRef.current) return
-      const delta = broadcasterRef.current.delta(elements)
-      if (delta && sendScene(delta)) queueFullSync()
+      takeEdits(elements)
     },
-    [sendScene, queueFullSync, uploadPending],
+    [uploadPending, takeEdits],
   )
 
   /** Restores and reconciles a remote frame, kept out of the undo stack. */
@@ -271,6 +281,9 @@ export function useRoom(options: {
       // Casts: wire elements are unproven until `restoreElements` validates them.
       const restored = restoreElements(remote as never, null)
       const local = api.getSceneElementsIncludingDeleted()
+      // `onChange` lags the scene. After the merge, an edit it hasn't reported
+      // yet would pass for part of it and never be sent.
+      takeEdits(local)
       // Before the merge, which changes elements in place.
       deliveryRef.current[isWhole ? "joined" : "received"](restored, local)
       const reconciled = reconcileElements(
@@ -290,7 +303,7 @@ export function useRoom(options: {
       if (behind) queueFullSync()
       return reconciled
     },
-    [fetchMissing, queueFullSync],
+    [fetchMissing, queueFullSync, takeEdits],
   )
 
   const applyToCanvas = useCallback(
@@ -353,12 +366,6 @@ export function useRoom(options: {
 
   useEffect(() => {
     if (!room) return
-
-    // Until now autosave stored the edits, if the canvas is already open.
-    if (canvasReadyRef.current && apiRef.current)
-      deliveryRef.current.open(
-        apiRef.current.getSceneElementsIncludingDeleted(),
-      )
 
     // Shared across dials so the wait grows over a whole outage.
     const backoff = createReconnectBackoff()
@@ -580,6 +587,7 @@ export function useRoom(options: {
       /** For the status: `isUnsaved`, once the Room's answer is late. */
       unsaved,
       isUnsaved,
+      saving,
       flushScene,
       onChange,
       onPointerUpdate,
@@ -598,6 +606,7 @@ export function useRoom(options: {
       canEdit,
       unsaved,
       isUnsaved,
+      saving,
       flushScene,
       onChange,
       onPointerUpdate,

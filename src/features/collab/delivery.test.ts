@@ -108,6 +108,25 @@ test("a deletion counts only for what the Room may have", () => {
   expect(delivery.isUnsaved()).toBe(false)
 })
 
+test("a save before there is a Room covers the edits made until it started", () => {
+  const delivery = createDelivery()
+  delivery.changed([element("a", 1)])
+  const saved = delivery.saving()
+  delivery.changed([element("a", 1), element("b", 1)])
+  saved()
+  expect(delivery.isUnsaved()).toBe(true)
+  delivery.saving()()
+  expect(delivery.isUnsaved()).toBe(false)
+})
+
+test("a shape the canvas takes back out is nothing to lose", () => {
+  const delivery = createDelivery()
+  delivery.open([element("a", 1)])
+  delivery.changed([element("a", 1), element("click", 1)])
+  delivery.changed([element("a", 1)])
+  expect(delivery.isUnsaved()).toBe(false)
+})
+
 test("an answer is late counted from the oldest frame waiting for one", () => {
   let now = 0
   const delivery = createDelivery(() => now)

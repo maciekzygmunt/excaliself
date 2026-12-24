@@ -61,7 +61,24 @@ export function createDelivery(now: () => number = () => Date.now()) {
         if (isDeleted && !inRoom.has(id)) unsaved.delete(id)
         else unsaved.set(id, ++edits)
       }
+      // A click without a drag adds a shape and takes it out again, undeleted.
+      if (unsaved.size > 0) {
+        const present = byId(elements)
+        for (const id of unsaved.keys())
+          if (!present.has(id)) unsaved.delete(id)
+      }
       look(elements)
+    },
+
+    /**
+     * Before there is a Room: autosave starts a save, with every edit so far.
+     * Call the result once the server has stored it.
+     */
+    saving() {
+      const latest = edits
+      return () => {
+        for (const [id, edit] of unsaved) if (edit <= latest) unsaved.delete(id)
+      }
     },
 
     /** The Room's whole scene. It may have restarted without some edits. */

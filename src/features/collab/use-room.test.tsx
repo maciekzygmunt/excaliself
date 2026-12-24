@@ -226,7 +226,7 @@ function renderRoom(
   function Harness({ token }: { token: string }) {
     room = useRoom({
       room: roomPathForToken(token),
-      source: roomPathForToken(token),
+      source: roomPathForToken(TOKEN),
       name: "Ada",
       // The hook only ever reaches for the handful of methods above.
       excalidrawAPI: api as never,
@@ -621,6 +621,38 @@ test("edits made before the first join count, and an untouched scene doesn't", (
   const { change, isUnsaved } = renderRoom(fakeExcalidraw([element("a", 1)]))
   expect(isUnsaved()).toBe(false)
   change([element("a", 2)])
+  expect(isUnsaved()).toBe(true)
+})
+
+test("an unsent edit is still unsaved as another room starts", () => {
+  const { change, isUnsaved, retoken, latest, join } = openedRoom()
+  change([element("a", 2)])
+  retoken("another-share-token")
+  expect(isUnsaved()).toBe(true)
+
+  act(() => latest().open())
+  join(latest())
+  act(() => latest().acknowledge())
+  expect(isUnsaved()).toBe(false)
+})
+
+test("an edit the canvas has yet to report isn't lost in a merge", () => {
+  const api = fakeExcalidraw([element("a", 1)])
+  const { socket, isUnsaved } = renderRoom(api)
+  act(() =>
+    socket.receive({
+      type: "SCENE_INIT",
+      payload: { elements: [element("a", 1)] },
+    }),
+  )
+  api.setScene([element("a", 2)])
+  act(() =>
+    socket.receive({
+      type: "SCENE_UPDATE",
+      payload: { elements: [element("b", 1, { index: "a1" })] },
+    }),
+  )
+  expect(socket.scenesSent.flat().map((e) => e.id)).toEqual(["a"])
   expect(isUnsaved()).toBe(true)
 })
 

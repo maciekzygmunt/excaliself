@@ -392,14 +392,17 @@ export function DrawingCanvas({
     setSaveFailed(false)
   }, [isLive, setWaiting])
   const deviceSaving = device.saving
+  const roomSaving = room.saving
   const flushDevice = device.flush
   const saveScene = useCallback(
     async (payload: ScenePayload) => {
       const deviceSaved = deviceSaving()
+      const roomSaved = roomSaving()
       try {
         const result = await saveScenePayload(payload)
         if (result === "saved") {
           deviceSaved(payload)
+          roomSaved()
           // Saved over it, after "Edit anyway".
           setDataCorrupt(false)
           setWaiting(false)
@@ -415,7 +418,14 @@ export function DrawingCanvas({
         return "skipped" as const
       }
     },
-    [saveScenePayload, deviceSaving, flushDevice, setWaiting, setDataCorrupt],
+    [
+      saveScenePayload,
+      deviceSaving,
+      roomSaving,
+      flushDevice,
+      setWaiting,
+      setDataCorrupt,
+    ],
   )
 
   const {
