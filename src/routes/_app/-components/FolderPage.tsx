@@ -203,7 +203,7 @@ function folderContext(id: string, folders: Folder[], drawings: Drawing[]) {
 }
 
 const CRUMB =
-  "truncate rounded-md px-1.5 py-1 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:flex max-md:h-11 max-md:max-w-60 max-md:items-center"
+  "truncate rounded-md px-1.5 py-1 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:max-w-60 max-md:py-3 max-md:leading-5"
 
 /**
  * The path to the folder, then its name. One row on desktop. On phones the name
@@ -246,7 +246,7 @@ function FolderPath({ folder, path }: { folder: Folder; path: Folder[] }) {
               className={cn(CRUMB, "flex items-center gap-1.5")}
             >
               <root.icon aria-hidden className="size-3.5 shrink-0" />
-              {root.label}
+              <span className="truncate">{root.label}</span>
             </Link>
           </li>
           {path.map((parent) => (
