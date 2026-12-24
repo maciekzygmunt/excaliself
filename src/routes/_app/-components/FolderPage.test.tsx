@@ -123,6 +123,7 @@ function makeFolder(
   id: string,
   name: string,
   space: Space = "private",
+  parentId: string | null = null,
 ): Folder {
   return {
     id,
@@ -130,7 +131,7 @@ function makeFolder(
     space,
     createdBy: "user-1",
     deletedBy: null,
-    parentId: null,
+    parentId,
     deletedAt: null,
     trashRootId: null,
     createdAt: new Date(0),
@@ -284,6 +285,47 @@ test("an empty folder gets tier-2: quiet line + create scoped here", () => {
   expect(openCreateDrawingDialog).toHaveBeenCalledWith({
     id: "f1",
     name: "Projects",
+  })
+})
+
+const nested = [
+  makeFolder("top", "Platform"),
+  makeFolder("mid", "Services", "private", "top"),
+  makeFolder("low", "Auth", "private", "mid"),
+  makeFolder("bare", "Archive", "private", "mid"),
+]
+
+test("subfolders are tiles that count everything under them", () => {
+  renderFolderPage({
+    folderId: "top",
+    folders: nested,
+    drawings: [
+      makeDrawing({ id: "d1", folderId: "mid" }),
+      makeDrawing({ id: "d2", folderId: "low" }),
+    ],
+  })
+
+  const tile = screen.getByRole("link", { name: /Services/ })
+  expect(tile.getAttribute("href")).toBe("/folder/mid")
+  expect(tile.textContent).toBe("Services2 drawings")
+  // Only the folders right inside this one.
+  expect(screen.queryByRole("link", { name: /Auth/ })).toBeNull()
+  expect(screen.getByText("No drawings directly in this folder")).toBeTruthy()
+})
+
+test("the path links to each folder above, and New folder creates here", () => {
+  renderFolderPage({ folderId: "low", folders: nested, drawings: [] })
+
+  const path = screen.getByRole("navigation", { name: "Folder path" })
+  expect(path.textContent).toBe("All drawingsPlatformServicesAuth")
+  expect(
+    screen.getByRole("link", { name: "Platform" }).getAttribute("href"),
+  ).toBe("/folder/top")
+
+  fireEvent.click(screen.getByRole("button", { name: "New folder" }))
+  expect(openCreateFolderDialog).toHaveBeenCalledWith({
+    id: "low",
+    name: "Auth",
   })
 })
 

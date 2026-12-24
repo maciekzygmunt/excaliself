@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
-import { type ReactNode, useState } from "react"
+import { type ComponentProps, type ReactNode, useState } from "react"
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { getCurrentUser } from "@/features/account/server"
@@ -15,7 +15,7 @@ import type { Folder } from "@/features/folders/queries"
 import { CreateDialogProvider } from "../CreateDialog"
 import { MoveToSpaceProvider } from "../MoveToSpaceDialog"
 import { FolderItem } from "./FolderItem"
-import type { TreeNode } from "./tree"
+import type { ActiveItem, TreeNode } from "./tree"
 import { SidebarDnDProvider } from "./use-sidebar-dnd"
 
 // Cards and rows poll for live sessions (spec §1.5); these tests are not
@@ -25,6 +25,13 @@ vi.mock("@/features/collab/server", () => ({
 }))
 
 vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    to,
+    params,
+    ...rest
+  }: ComponentProps<"a"> & { to: string; params?: { id: string } }) => (
+    <a href={to.replace("$id", params?.id ?? "")} {...rest} />
+  ),
   useParams: () => ({}),
   useNavigate: () => vi.fn(),
   useSearch: () => ({}),
@@ -106,26 +113,20 @@ function Providers({ children }: { children: ReactNode }) {
 }
 
 function renderFolder(folder: Folder, childNodes: TreeNode[]) {
-  const item = (nodes: TreeNode[]) => (
+  const item = (nodes: TreeNode[], active: ActiveItem | null = null) => (
     <FolderItem
       folder={folder}
       childNodes={nodes}
-      active={null}
+      active={active}
       live={new Map()}
     />
   )
   const view = render(item(childNodes), { wrapper: Providers })
   return {
     ...view,
-    rerenderFolder: (nextChildren: TreeNode[]) =>
-      view.rerender(item(nextChildren)),
+    rerenderFolder: (nextChildren: TreeNode[], active?: ActiveItem) =>
+      view.rerender(item(nextChildren, active)),
   }
-}
-
-function rowState() {
-  const row = document.querySelector('[data-slot="collapsible-trigger"]')
-  if (!(row instanceof HTMLElement)) throw new Error("trigger row not found")
-  return row.hasAttribute("data-panel-open") ? "open" : "closed"
 }
 
 const childNode = (folder: Folder): TreeNode => ({
@@ -134,36 +135,41 @@ const childNode = (folder: Folder): TreeNode => ({
   children: [],
 })
 
-test("an empty folder renders no collapsible and clicking it is inert", () => {
-  renderFolder(makeFolder("f1", "Empty folder"), [])
-
-  fireEvent.click(screen.getByText("Empty folder"))
-
-  // An empty folder gets no collapsible machinery at all: no trigger
-  // announcing a disclosure (aria-expanded/aria-controls pointing at nothing)
-  // and no content to pulse open and shut.
-  expect(document.querySelector('[data-slot="collapsible-trigger"]')).toBeNull()
-  expect(document.querySelector('[data-slot="collapsible-content"]')).toBeNull()
-  // The row button itself (not the actions menu) must not announce a disclosure
-  const rowButton = document.querySelector('[data-sidebar="menu-button"]')
-  if (!rowButton) throw new Error("folder row button not found")
-  expect(rowButton.getAttribute("aria-expanded")).toBeNull()
-})
-
-test("clicking a folder with children still expands and collapses it", () => {
+test("the name opens the folder's page, and only the chevron expands", () => {
   renderFolder(makeFolder("f1", "Parent folder"), [
     childNode(makeFolder("f2", "Child folder", "f1")),
   ])
-
+  const link = screen.getByRole("link", { name: "Parent folder" })
+  expect(link.getAttribute("href")).toBe("/folder/f1")
+  fireEvent.click(link)
   expect(screen.queryByText("Child folder")).toBeNull()
 
-  fireEvent.click(screen.getByText("Parent folder"))
-  expect(rowState()).toBe("open")
+  fireEvent.click(screen.getByRole("button", { name: "Expand Parent folder" }))
   expect(screen.getByText("Child folder")).toBeTruthy()
+  // Base UI keeps the content mounted for the exit animation; the name flips
+  fireEvent.click(
+    screen.getByRole("button", { name: "Collapse Parent folder" }),
+  )
+  screen.getByRole("button", { name: "Expand Parent folder" })
+})
 
-  fireEvent.click(screen.getByText("Parent folder"))
-  // Base UI keeps the content mounted for the exit animation; the state flips
-  expect(rowState()).toBe("closed")
+test("an empty folder has nothing to expand", () => {
+  renderFolder(makeFolder("f1", "Empty folder"), [])
+  expect(screen.queryByRole("button", { name: /Expand|Collapse/ })).toBeNull()
+})
+
+test("opening the page of a folder inside reveals it", () => {
+  const children = [childNode(makeFolder("f2", "Child folder", "f1"))]
+  const { rerenderFolder } = renderFolder(
+    makeFolder("f1", "Parent folder"),
+    children,
+  )
+  rerenderFolder(children, {
+    type: "folder",
+    id: "f2",
+    folderIds: new Set(["f1", "f2"]),
+  })
+  expect(screen.getByText("Child folder")).toBeTruthy()
 })
 
 test("dropping onto an empty folder marks it expanded for when children arrive", () => {
@@ -178,7 +184,6 @@ test("dropping onto an empty folder marks it expanded for when children arrive",
   // The drop itself is a no-op (a folder can't move into itself), but the
   // row must remember it was targeted so it opens once it gains children.
   rerenderFolder([childNode(makeFolder("f2", "Dropped child", "f1"))])
-  expect(rowState()).toBe("open")
   expect(screen.getByText("Dropped child")).toBeTruthy()
 })
 

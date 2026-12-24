@@ -1,10 +1,10 @@
 import type { LiveDrawing } from "@/features/collab/live"
 import { DrawingItem } from "./DrawingItem"
 import { FolderItem } from "./FolderItem"
-import { type ActiveDrawing, type TreeNode, treeNodeKey } from "./tree"
+import { type ActiveItem, type TreeNode, treeNodeKey } from "./tree"
 
 /**
- * Sibling rows of the tree. The open drawing goes only down the folders that
+ * Sibling rows of the tree. The open item goes only down the folders that
  * lead to it, so switching drawings leaves every other memoized row alone.
  */
 export function TreeNodes({
@@ -13,8 +13,8 @@ export function TreeNodes({
   live,
 }: {
   nodes: TreeNode[]
-  /** Null when the open drawing isn't in here. */
-  active: ActiveDrawing | null
+  /** Null when the open item isn't in here. */
+  active: ActiveItem | null
   live: ReadonlyMap<string, LiveDrawing>
 }) {
   return nodes.map((node) =>

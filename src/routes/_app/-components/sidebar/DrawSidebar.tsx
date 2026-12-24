@@ -45,7 +45,7 @@ import {
   buildTree,
   type Drawing,
   type Folder as FolderModel,
-  findActiveDrawing,
+  findActiveItem,
 } from "./tree"
 import {
   SidebarDnDProvider,
@@ -311,11 +311,11 @@ function SpaceBody({
   const { onDragOver, onDragLeave, onDrop } = useSidebarDnDHandlers()
   const { openCreateDrawingDialog, openCreateFolderDialog } = useCreateDialog()
   const tree = useMemo(() => buildTree(folders, drawings), [folders, drawings])
-  // Non-strict: on Home no drawing is open and there is no $id param. On a
-  // folder page $id is the folder's, which matches no drawing.
+  // Non-strict: on Home nothing is open and there is no $id param. On a folder
+  // page $id is the folder's.
   const { id: activeId } = useParams({ strict: false })
   const active = useMemo(
-    () => findActiveDrawing(activeId, drawings, folders),
+    () => findActiveItem(activeId, drawings, folders),
     [activeId, drawings, folders],
   )
   const live = useLiveDrawings()
@@ -337,7 +337,7 @@ function SpaceBody({
           {canEdit && (
             <CreateMenu
               onCreateDrawing={() => openCreateDrawingDialog(undefined, space)}
-              onCreateFolder={() => openCreateFolderDialog(space)}
+              onCreateFolder={() => openCreateFolderDialog(undefined, space)}
             />
           )}
         </div>

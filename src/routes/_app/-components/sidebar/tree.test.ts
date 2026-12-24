@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Drawing } from "@/features/drawings/queries"
 import type { Folder } from "@/features/folders/queries"
-import { canDrop, findActiveDrawing } from "./tree"
+import { canDrop, findActiveItem } from "./tree"
 
 const folder = (id: string, parentId: string | null): Folder =>
   ({ id, parentId }) as Folder
@@ -68,13 +68,22 @@ test("the open drawing is active along its folders, even in a cycle", () => {
     ({ id, folderId }) as Drawing
   const drawings = [drawing("deep", "b"), drawing("loose", null)]
   const path = (id: string, folders: Folder[]) =>
-    findActiveDrawing(id, drawings, folders)?.folderIds
+    findActiveItem(id, drawings, folders)?.folderIds
   const tree = [folder("a", null), folder("b", "a"), folder("other", null)]
 
   expect(path("deep", tree)).toEqual(new Set(["b", "a"]))
   expect(path("loose", tree)).toEqual(new Set())
-  expect(findActiveDrawing("missing", drawings, tree)).toBeNull()
+  expect(findActiveItem("missing", drawings, tree)).toBeNull()
   expect(path("deep", [folder("a", "b"), folder("b", "a")])).toEqual(
     new Set(["b", "a"]),
   )
+})
+
+test("an open folder page is active in itself and the folders above it", () => {
+  const tree = [folder("a", null), folder("b", "a"), folder("other", null)]
+  expect(findActiveItem("b", [], tree)).toEqual({
+    type: "folder",
+    id: "b",
+    folderIds: new Set(["b", "a"]),
+  })
 })

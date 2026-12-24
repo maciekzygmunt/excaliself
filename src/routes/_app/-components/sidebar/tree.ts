@@ -66,25 +66,31 @@ export function treeNodeKey(node: TreeNode): string {
   return node.type === "folder" ? node.folder.id : node.drawing.id
 }
 
-/** The open drawing, and every folder on its path. */
-export type ActiveDrawing = { id: string; folderIds: ReadonlySet<string> }
+/** The open drawing or folder page, and every folder on its path. */
+export type ActiveItem = {
+  type: "drawing" | "folder"
+  id: string
+  /** For a folder page, the folder itself too. */
+  folderIds: ReadonlySet<string>
+}
 
-/** `id` as the open drawing; null when it isn't in `drawings`. */
-export function findActiveDrawing(
+/** `id` as the open item; null when it is in neither list. */
+export function findActiveItem(
   id: string | undefined,
   drawings: Drawing[],
   folders: Folder[],
-): ActiveDrawing | null {
-  const drawing = id && drawings.find((d) => d.id === id)
-  if (!drawing) return null
+): ActiveItem | null {
+  if (!id) return null
+  const drawing = drawings.find((d) => d.id === id)
   const parentOf = new Map(folders.map((f) => [f.id, f.parentId]))
+  if (!drawing && !parentOf.has(id)) return null
   const folderIds = new Set<string>()
-  let folderId = drawing.folderId
+  let folderId = drawing ? drawing.folderId : id
   while (folderId && !folderIds.has(folderId)) {
     folderIds.add(folderId)
     folderId = parentOf.get(folderId) ?? null
   }
-  return { id: drawing.id, folderIds }
+  return { type: drawing ? "drawing" : "folder", id, folderIds }
 }
 
 export type DragItem = { type: "drawing" | "folder"; id: string; space: Space }

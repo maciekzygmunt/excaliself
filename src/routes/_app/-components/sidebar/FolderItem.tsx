@@ -1,12 +1,8 @@
-import { useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { ChevronRight, Folder } from "lucide-react"
-import { type DragEvent, memo, useState } from "react"
+import { type DragEvent, memo, useEffect, useState } from "react"
 import { useCanEditSpace, useMoveLabel } from "@/components/space-label"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import {
   SidebarMenuButton,
@@ -17,12 +13,13 @@ import type { LiveDrawing } from "@/features/collab/live"
 import { useRenameFolder, useTrashFolder } from "@/features/folders/mutations"
 import { useInlineRename } from "@/hooks/use-inline-rename"
 import { cn } from "@/lib/utils"
+import { m } from "@/paraglide/messages"
 import { useCreateDialog } from "../CreateDialog"
 import { useMoveToSpaceDialog } from "../MoveToSpaceDialog"
 import { TreeNodes } from "./TreeNodes"
 import { TreeRowActions } from "./TreeRowActions"
 import type {
-  ActiveDrawing,
+  ActiveItem,
   DropTarget,
   Folder as FolderModel,
   TreeNode,
@@ -32,8 +29,8 @@ import { useSidebarDnDHandlers, useSidebarDnDState } from "./use-sidebar-dnd"
 type FolderItemProps = {
   folder: FolderModel
   childNodes: TreeNode[]
-  /** The open drawing when it's somewhere in here, else null. */
-  active: ActiveDrawing | null
+  /** The open drawing or folder page when it is this or in here, else null. */
+  active: ActiveItem | null
   live: ReadonlyMap<string, LiveDrawing>
 }
 
@@ -66,13 +63,19 @@ export const FolderItem = memo(function FolderItem({
   const canEdit = useCanEditSpace()(folder.space)
 
   const [isExpanded, setIsExpanded] = useState(active !== null)
+  const isOpenPage = active?.id === folder.id
+  // Opening a folder page shows where it is, and what is in it.
+  const openFolderId = active?.type === "folder" ? active.id : null
+  useEffect(() => {
+    if (openFolderId) setIsExpanded(true)
+  }, [openFolderId])
 
   const handleTrash = () => {
     // Instant, no confirm — the mutation shows the undo toast itself
     trashFolder(folder)
     // Trashing the subtree holding the open drawing lands on Home,
-    // never on a dead URL
-    if (active) navigate({ to: "/draw" })
+    // never on a dead URL. A folder page handles its own folder going away.
+    if (active?.type === "drawing") navigate({ to: "/draw" })
   }
 
   const hasChildren = childNodes.length > 0
@@ -95,11 +98,9 @@ export const FolderItem = memo(function FolderItem({
     onDrop: handleDrop(target),
   }
 
-  // An empty folder has nothing to reveal, so it gets no collapsible at all —
-  // no trigger to pulse an empty CollapsibleContent open and shut, and no
-  // aria-expanded/aria-controls promising a disclosure that doesn't exist.
-  // Dropping into the folder still expands it (handleDrop) once it gains
-  // children, at which point the collapsible mounts already open.
+  // The name opens the folder's page. The folder icon turns into a chevron on
+  // hover, which only expands. An empty folder has nothing to reveal, so it
+  // gets no chevron and no collapsible.
   const row = (
     <div
       className={cn(
@@ -109,6 +110,12 @@ export const FolderItem = memo(function FolderItem({
       {...dropTargetProps}
     >
       <SidebarMenuButton
+        render={
+          rename.isRenaming ? undefined : (
+            <Link to="/folder/$id" params={{ id: folder.id }} />
+          )
+        }
+        isActive={isOpenPage}
         draggable={canEdit}
         onDragStart={onDragStart({
           type: "folder",
@@ -117,30 +124,49 @@ export const FolderItem = memo(function FolderItem({
         })}
         onDragEnd={onDragEnd}
         className={cn(
-          // Below md the row actions are always shown, so reserve their slot.
-          "h-auto cursor-pointer gap-1.5 px-2 py-1.5 pr-2! text-[13px] active:cursor-grabbing max-md:pr-7! [&>svg]:size-auto",
-          rename.isRenaming && "pr-3! max-md:pr-3!",
+          // Always reserve the row action's slot, as drawing rows do.
+          "h-auto cursor-pointer gap-1.5 px-2 py-1.5 pr-7! text-[13px] active:cursor-grabbing [&>svg]:size-auto",
+          "data-[active=true]:bg-iris-muted data-[active=true]:font-medium data-[active=true]:text-iris-strong data-[active=true]:shadow-row-active",
+          rename.isRenaming && "pr-3!",
         )}
       >
-        <Folder className="h-3.5! w-3.5! shrink-0 text-muted-foreground/60" />
+        <Folder
+          className={cn(
+            "h-3.5! w-3.5! shrink-0",
+            isOpenPage ? "text-iris" : "text-muted-foreground/60",
+            // Below md there is no hover, so the chevron is always there.
+            hasChildren &&
+              !rename.isRenaming &&
+              "invisible md:visible md:group-has-focus-visible/tree-row:invisible md:group-hover/tree-row:invisible",
+          )}
+        />
         {rename.isRenaming ? (
           <Input {...rename.inputProps} className="h-5 rounded px-1 text-sm" />
         ) : (
           <span className="truncate transition-colors">{folder.name}</span>
         )}
-        {/* Trailing disclosure per the prototype — shown on every folder,
-            empty ones included. From md up it yields to the hover-revealed
-            row actions in the same right-edge slot; below md it sits beside
-            them. */}
-        <ChevronRight
-          className={cn(
-            "ml-auto h-3! w-3! shrink-0 text-muted-foreground/60 transition-transform duration-150 ease-out",
-            "md:group-focus-within/tree-row:opacity-0 md:group-hover/tree-row:opacity-0",
-            isExpanded && "rotate-90",
-            rename.isRenaming && "opacity-0",
-          )}
-        />
       </SidebarMenuButton>
+
+      {hasChildren && !rename.isRenaming && (
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          aria-label={
+            isExpanded
+              ? m.sidebar_folder_collapse({ name: folder.name })
+              : m.sidebar_folder_expand({ name: folder.name })
+          }
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="absolute inset-y-0 left-0.5 flex w-6.5 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:opacity-0 md:group-has-focus-visible/tree-row:opacity-100 md:group-hover/tree-row:opacity-100"
+        >
+          <ChevronRight
+            className={cn(
+              "size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none",
+              isExpanded && "rotate-90",
+            )}
+          />
+        </button>
+      )}
 
       {/* Every folder action changes it, so a view-only one has no menu. */}
       {canEdit && (
@@ -176,11 +202,7 @@ export const FolderItem = memo(function FolderItem({
         showDropHighlight && "bg-iris-muted ring-1 ring-iris-ring",
       )}
     >
-      {hasChildren ? (
-        <CollapsibleTrigger render={row} nativeButton={false} />
-      ) : (
-        row
-      )}
+      {row}
       {hasChildren && (
         <CollapsibleContent>
           <SidebarMenuSub
@@ -196,7 +218,5 @@ export const FolderItem = memo(function FolderItem({
 
   if (!hasChildren) return item
 
-  return (
-    <Collapsible open={isExpanded} onOpenChange={setIsExpanded} render={item} />
-  )
+  return <Collapsible open={isExpanded} render={item} />
 })
