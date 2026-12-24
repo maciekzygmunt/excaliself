@@ -1,11 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { BrowseToolbar } from "@/components/drawing-gallery/BrowseToolbar"
 import {
-  DEFAULT_SORT,
   filterDrawings,
   type GalleryScope,
-  type SortOrder,
   scopedFolderId,
 } from "@/components/drawing-gallery/browse"
 import { DrawingGallery } from "@/components/drawing-gallery/DrawingGallery"
@@ -15,6 +13,7 @@ import {
   QuietLine,
   TeamEmpty,
 } from "@/components/drawing-gallery/GalleryEmpty"
+import { useBrowseSearch } from "@/components/drawing-gallery/use-browse-search"
 import { IllustratedEmptyState } from "@/components/illustrated-empty-state"
 import { useCanEditSpace, useSpaceInfo } from "@/components/space-label"
 import { useTrashDrawing } from "@/features/drawings/mutations"
@@ -50,9 +49,7 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
   const canEdit = useCanEditSpace()(space ?? PRIVATE_SPACE)
   useDocumentTitle(m.sidebar_all_drawings(), { chrome: true })
 
-  const [query, setQuery] = useState("")
-  const [scope, setScope] = useState<GalleryScope>("all")
-  const [sort, setSort] = useState<SortOrder>(DEFAULT_SORT)
+  const { query, setQuery, scope, setScope, sort, setSort } = useBrowseSearch()
 
   // The scoped folder can be deleted from the sidebar while we hold its id, and
   // a space without folders has no chips — fall back to the All view instead of

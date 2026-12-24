@@ -11,6 +11,7 @@ import { type ComponentProps, type ReactNode, useState } from "react"
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { getCurrentUser } from "@/features/account/server"
+import type { Drawing } from "@/features/drawings/queries"
 import type { Folder } from "@/features/folders/queries"
 import { CreateDialogProvider } from "../CreateDialog"
 import { MoveToSpaceProvider } from "../MoveToSpaceDialog"
@@ -170,6 +171,61 @@ test("opening the page of a folder inside reveals it", () => {
     folderIds: new Set(["f1", "f2"]),
   })
   expect(screen.getByText("Child folder")).toBeTruthy()
+})
+
+test("opening a drawing inside reveals it, and collapsing by hand holds until the next one opens", () => {
+  const children = [childNode(makeFolder("f2", "Child folder", "f1"))]
+  const { rerenderFolder } = renderFolder(
+    makeFolder("f1", "Parent folder"),
+    children,
+  )
+  const open = (id: string) =>
+    rerenderFolder(children, {
+      type: "drawing",
+      id,
+      folderIds: new Set(["f1"]),
+    })
+  const isExpanded = () =>
+    screen.queryByRole("button", { name: "Collapse Parent folder" }) !== null
+
+  open("d1")
+  expect(isExpanded()).toBe(true)
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Collapse Parent folder" }),
+  )
+  // A list refresh hands down the same open drawing.
+  open("d1")
+  expect(isExpanded()).toBe(false)
+
+  open("d2")
+  expect(isExpanded()).toBe(true)
+})
+
+test("a folder around the open drawing stays collapsed when its parent closes and opens", async () => {
+  const drawing = { id: "d1", name: "Sketch", space: "private" } as Drawing
+  const { rerenderFolder } = renderFolder(makeFolder("f1", "Outer"), [])
+  rerenderFolder(
+    [
+      {
+        type: "folder",
+        folder: makeFolder("f2", "Inner", "f1"),
+        children: [{ type: "drawing", drawing }],
+      },
+    ],
+    { type: "drawing", id: "d1", folderIds: new Set(["f1", "f2"]) },
+  )
+  const toggle = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }))
+
+  toggle("Collapse Inner")
+  toggle("Collapse Outer")
+  // The closed panel is gone, or hidden, once its exit has ended.
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Expand Inner" })).toBeNull(),
+  )
+  toggle("Expand Outer")
+  expect(screen.getByRole("button", { name: "Expand Inner" })).toBeTruthy()
 })
 
 test("dropping onto an empty folder marks it expanded for when children arrive", () => {

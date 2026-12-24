@@ -16,6 +16,24 @@ export const SORT_LABELS: Record<SortOrder, () => string> = {
 
 export const SORT_ORDERS = Object.keys(SORT_LABELS) as SortOrder[]
 
+/** Search params of the browse toolbar. Defaults are left out of the URL. */
+export type BrowseSearch = {
+  q?: string
+  /** A folder's id, or "unfiled". Only on All drawings. */
+  folder?: string
+  sort?: SortOrder
+}
+
+// Every key is always there: the router passes the raw param through for a key
+// that is left out.
+export const validateBrowseSearch = (
+  search: Record<string, unknown>,
+): BrowseSearch => ({
+  q: typeof search.q === "string" ? search.q : undefined,
+  folder: typeof search.folder === "string" ? search.folder : undefined,
+  sort: SORT_ORDERS.find((order) => order === search.sort),
+})
+
 /** All drawings, drawings without a folder, or one folder's drawings. */
 export type GalleryScope = "all" | "unfiled" | { folderId: string }
 

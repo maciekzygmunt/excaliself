@@ -7,19 +7,16 @@ import {
   LayoutGrid,
   Plus,
 } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo } from "react"
 import { BrowseToolbar } from "@/components/drawing-gallery/BrowseToolbar"
-import {
-  DEFAULT_SORT,
-  filterDrawings,
-  type SortOrder,
-} from "@/components/drawing-gallery/browse"
+import { filterDrawings } from "@/components/drawing-gallery/browse"
 import { DrawingGallery } from "@/components/drawing-gallery/DrawingGallery"
 import {
   FolderEmpty,
   NoMatches,
   QuietLine,
 } from "@/components/drawing-gallery/GalleryEmpty"
+import { useBrowseSearch } from "@/components/drawing-gallery/use-browse-search"
 import { useCanEditSpace, useSpaceInfo } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
 import { FileDropZone } from "@/features/drawings/file-drop"
@@ -62,8 +59,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
 
   useDocumentTitle(folder?.name ?? null, { chrome: true })
 
-  const [query, setQuery] = useState("")
-  const [sort, setSort] = useState<SortOrder>(DEFAULT_SORT)
+  const { query, setQuery, sort, setSort } = useBrowseSearch()
 
   const scope = useMemo(() => ({ folderId }), [folderId])
   const filtered = useMemo(
@@ -80,7 +76,8 @@ export function FolderPage({ folderId }: { folderId: string }) {
   const canEdit = canEditSpace(folder.space)
 
   // Tier-2 “This folder is empty” owns a folder with nothing in it; the
-  // toolbar only appears once there is something to search or sort.
+  // toolbar only appears once there is something to search or sort, or a
+  // restored search to clear.
   const hasFolderDrawings = drawings.some(
     (drawing) => drawing.folderId === folderId,
   )
@@ -120,7 +117,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
           )}
         </div>
 
-        {hasFolderDrawings && (
+        {(hasFolderDrawings || query !== "") && (
           <div className="pb-5">
             <BrowseToolbar
               query={query}

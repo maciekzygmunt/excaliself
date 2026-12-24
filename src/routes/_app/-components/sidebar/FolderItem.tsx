@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router"
 import { ChevronRight, Folder } from "lucide-react"
-import { type DragEvent, memo, useEffect, useState } from "react"
+import { type DragEvent, memo, useState } from "react"
 import { useCanEditSpace, useMoveLabel } from "@/components/space-label"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
@@ -64,11 +64,15 @@ export const FolderItem = memo(function FolderItem({
 
   const [isExpanded, setIsExpanded] = useState(active !== null)
   const isOpenPage = active?.id === folder.id
-  // Opening a folder page shows where it is, and what is in it.
-  const openFolderId = active?.type === "folder" ? active.id : null
-  useEffect(() => {
-    if (openFolderId) setIsExpanded(true)
-  }, [openFolderId])
+  // Opening a drawing or folder page in here shows where it is. Once per open,
+  // so a folder collapsed after that stays collapsed. Set while rendering, so
+  // the row is there when the sidebar scrolls to it.
+  const openId = active?.id ?? null
+  const [shownId, setShownId] = useState(openId)
+  if (openId !== shownId) {
+    setShownId(openId)
+    if (openId) setIsExpanded(true)
+  }
 
   const handleTrash = () => {
     // Instant, no confirm — the mutation shows the undo toast itself
@@ -204,7 +208,9 @@ export const FolderItem = memo(function FolderItem({
     >
       {row}
       {hasChildren && (
-        <CollapsibleContent>
+        // Closed or not, the folders around the open item stay mounted, so
+        // they remember which of them were collapsed by hand.
+        <CollapsibleContent keepMounted={active !== null}>
           <SidebarMenuSub
             className="ml-3 mr-0 gap-0 border-sidebar-border/50 pl-2 pr-0 py-0 translate-x-0"
             {...dropTargetProps}
