@@ -954,6 +954,8 @@
   "collab_image_invalid_description": "Son type de fichier ou ses données ne sont pas pris en charge.",
   "collab_image_upload_failed_title": "Impossible d'enregistrer cette image",
   "collab_image_upload_failed_description": "Vérifiez votre connexion, puis ajoutez l'image à nouveau.",
+  "collab_image_upload_waiting_title": "Cette image n'est pas encore enregistrée",
+  "collab_image_upload_waiting_description": "Elle sera envoyée dès que la connexion fonctionnera de nouveau. Gardez ce dessin ouvert d'ici là.",
   "collab_images_loading_title": "Les images sont encore en cours de chargement",
   "collab_images_loading_description": "Copiez à nouveau une fois qu'elles sont affichées.",
   "collab_images_missing_title": "Certaines images n'ont pas pu être chargées",

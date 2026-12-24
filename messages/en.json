@@ -920,6 +920,8 @@
   "collab_image_invalid_description": "Its file type or data is not supported.",
   "collab_image_upload_failed_title": "Couldn't save this image",
   "collab_image_upload_failed_description": "Check your connection, then add the image again.",
+  "collab_image_upload_waiting_title": "This image isn't saved yet",
+  "collab_image_upload_waiting_description": "It uploads once the connection works again. Keep this drawing open until then.",
   "collab_images_loading_title": "Images are still loading",
   "collab_images_loading_description": "Copy again once they appear.",
   "collab_images_missing_title": "Some images didn't load",

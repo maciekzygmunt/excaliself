@@ -30,8 +30,11 @@ import type { RoomPath } from "./room-url"
 // repaints it. A timer, since a hidden tab gets no animation frames.
 const ADD_FILES_MS = 50
 
-// Counts only unanswered attempts; a refusal is final at once.
-const MAX_UPLOAD_ATTEMPTS = 3
+// Counts only unanswered attempts; a refusal is final at once. The waits add up
+// to 124 s, as a dead connection can take 95 s to show: 35 s of silence, then
+// the browser's 60 s close timeout. From there the upload waits for the rejoin.
+const MAX_UPLOAD_ATTEMPTS = 6
+const UPLOAD_RETRY_MS = 4_000
 
 /**
  * Solo saves and room uploads both refuse images past the drawing's cap. A
@@ -75,6 +78,14 @@ export function toastImageUploadFailed() {
   toast.error(m.collab_image_upload_failed_title(), {
     id: "image-upload-failed",
     description: m.collab_image_upload_failed_description(),
+  })
+}
+
+function toastImageUploadWaiting() {
+  toast.warning(m.collab_image_upload_waiting_title(), {
+    // The failure's id, so giving up replaces it.
+    id: "image-upload-failed",
+    description: m.collab_image_upload_waiting_description(),
   })
 }
 
@@ -125,6 +136,14 @@ export function markImageStatus(
   api.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.NEVER })
 }
 
+type UnsettledUpload = {
+  /** Unanswered attempts since the last (re)connect. */
+  failures: number
+  /** The user knows it isn't saved yet; one toast per image. */
+  told: boolean
+  timer?: ReturnType<typeof setTimeout>
+}
+
 export function useRoomFiles(options: {
   /** The Room's address; null uploads nothing. */
   room: RoomPath | null
@@ -136,17 +155,24 @@ export function useRoomFiles(options: {
    * fetched here. `restore()` marks them `pending`; they are not re-uploaded.
    */
   storedFileIds: readonly string[]
+  /** The Room dropped; failed uploads wait until it is back. */
+  reconnecting: boolean
 }) {
-  const { room, source, excalidrawAPI, storedFileIds } = options
+  const { room, source, excalidrawAPI, storedFileIds, reconnecting } = options
 
   const apiRef = useRef(excalidrawAPI)
   apiRef.current = excalidrawAPI
   const roomRef = useRef(room)
   roomRef.current = room
+  const reconnectingRef = useRef(reconnecting)
+  reconnectingRef.current = reconnecting
 
-  /** Stored, in flight, or given up on. Claimed before the request goes out. */
+  /** Stored, in flight, waiting, or refused. Claimed before the request goes out. */
   const skipUploadRef = useRef<Set<string>>(new Set(storedFileIds))
-  const uploadAttemptsRef = useRef<Map<string, number>>(new Map())
+  /** In flight or waiting for another try. */
+  const unsettledRef = useRef<Map<string, UnsettledUpload>>(new Map())
+  /** Replaced on each reconnect, which restarts the uploads in flight. */
+  const uploadAbortRef = useRef(new AbortController())
   const uploadsRef = useRef<Set<Promise<unknown>>>(new Set())
   /** The scene with nothing left to upload; a pan reports it again and again. */
   const uploadedSceneRef = useRef<{
@@ -160,11 +186,21 @@ export function useRoomFiles(options: {
     if (seededForRef.current !== room) {
       seededForRef.current = room
       skipUploadRef.current = new Set()
-      uploadAttemptsRef.current = new Map()
       uploadedSceneRef.current = null
     }
     for (const fileId of storedFileIds) skipUploadRef.current.add(fileId)
   }, [room, storedFileIds])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new room drops the old one's uploads.
+  useEffect(() => {
+    const unsettled = new Map<string, UnsettledUpload>()
+    unsettledRef.current = unsettled
+    return () => {
+      for (const { timer } of unsettled.values()) clearTimeout(timer)
+      // One still in flight must not schedule another try.
+      unsettledRef.current = new Map()
+    }
+  }, [room])
 
   /** Loaded, loading, or given up on. */
   const requestedRef = useRef<Set<string>>(new Set())
@@ -310,6 +346,20 @@ export function useRoomFiles(options: {
     }
   }, [retryFailed])
 
+  const uploadPendingRef = useRef<
+    (elements: readonly SceneElement[], files: BinaryFiles) => void
+  >(() => {})
+  const retryUploads = useCallback((fileIds: Iterable<string>) => {
+    for (const fileId of fileIds) skipUploadRef.current.delete(fileId)
+    uploadedSceneRef.current = null
+    const api = apiRef.current
+    if (api)
+      uploadPendingRef.current(
+        api.getSceneElementsIncludingDeleted(),
+        api.getFiles(),
+      )
+  }, [])
+
   const uploadPending = useCallback(
     (elements: readonly SceneElement[], files: BinaryFiles) => {
       const room = roomRef.current
@@ -324,23 +374,39 @@ export function useRoomFiles(options: {
         skipUploadRef.current,
       )) {
         skipUploadRef.current.add(file.fileId)
-        const attempt = (uploadAttemptsRef.current.get(file.fileId) ?? 0) + 1
-        uploadAttemptsRef.current.set(file.fileId, attempt)
+        const unsettled = unsettledRef.current
+        const state = unsettled.get(file.fileId) ?? {
+          failures: 0,
+          told: false,
+        }
+        unsettled.set(file.fileId, state)
+        const { signal } = uploadAbortRef.current
 
-        const upload = uploadRoomFile(room, file).then((outcome) => {
-          const retryLater = () => {
-            skipUploadRef.current.delete(file.fileId)
-            uploadedSceneRef.current = null
+        const upload = uploadRoomFile(room, file, signal).then((outcome) => {
+          if (outcome === "failed") {
+            // The reconnect started it again, or the drawing was left.
+            if (signal.aborted || unsettledRef.current !== unsettled) return
+            state.failures++
+            const waiting = reconnectingRef.current
+            if (waiting || state.failures < MAX_UPLOAD_ATTEMPTS) {
+              // A single blip stays quiet.
+              if (!state.told && (waiting || state.failures > 1)) {
+                state.told = true
+                toastImageUploadWaiting()
+              }
+              if (!waiting)
+                state.timer = setTimeout(
+                  () => retryUploads([file.fileId]),
+                  UPLOAD_RETRY_MS * 2 ** (state.failures - 1),
+                )
+              return
+            }
           }
-          // A network blip leaves it `pending` for the next onChange to retry.
-          if (outcome === "failed" && attempt < MAX_UPLOAD_ATTEMPTS) {
-            retryLater()
-            return
-          }
+          unsettled.delete(file.fileId)
           // Their toasts say to add the image again; a re-add must upload.
           if (outcome === "rate-limited" || outcome === "failed") {
-            retryLater()
-            uploadAttemptsRef.current.delete(file.fileId)
+            skipUploadRef.current.delete(file.fileId)
+            uploadedSceneRef.current = null
           }
           const api = apiRef.current
           if (!api) return
@@ -359,8 +425,25 @@ export function useRoomFiles(options: {
         void upload.finally(() => uploadsRef.current.delete(upload))
       }
     },
-    [],
+    [retryUploads],
   )
+  uploadPendingRef.current = uploadPending
+
+  // Back in the room: start over whatever is not stored. An upload still in
+  // flight may hang on the dead connection.
+  const wasReconnectingRef = useRef(false)
+  useEffect(() => {
+    const rejoined = wasReconnectingRef.current && !reconnecting
+    wasReconnectingRef.current = reconnecting
+    if (!rejoined) return
+    uploadAbortRef.current.abort()
+    uploadAbortRef.current = new AbortController()
+    for (const state of unsettledRef.current.values()) {
+      clearTimeout(state.timer)
+      state.failures = 0
+    }
+    retryUploads(unsettledRef.current.keys())
+  }, [reconnecting, retryUploads])
 
   /** Resolves once the uploads in flight now have settled. */
   const flushUploads = useCallback(async () => {

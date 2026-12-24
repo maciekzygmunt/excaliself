@@ -197,6 +197,7 @@ export function useRoom(options: {
     source,
     excalidrawAPI,
     storedFileIds,
+    reconnecting: connectionStatus === "reconnecting",
   })
   const { uploadPending, fetchMissing, flushUploads, imagesLoaded } = files
 

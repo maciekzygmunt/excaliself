@@ -44,6 +44,7 @@ function toBlob(dataUrl: string): Blob | null {
 export async function uploadRoomFile(
   room: RoomPath,
   file: RoomFileUpload,
+  signal?: AbortSignal,
 ): Promise<UploadOutcome> {
   return limit(async () => {
     const body = toBlob(file.dataUrl)
@@ -53,6 +54,7 @@ export async function uploadRoomFile(
       const response = await fetch(roomFileUrl(room, file.fileId), {
         method: "POST",
         body,
+        signal,
       })
       if (response.ok) return "stored"
       if (response.status === 413) return "too-large"

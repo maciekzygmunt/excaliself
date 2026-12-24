@@ -886,6 +886,8 @@
   "collab_image_invalid_description": "不支持其文件类型或数据。",
   "collab_image_upload_failed_title": "无法保存此图片",
   "collab_image_upload_failed_description": "请检查网络连接，然后重新添加图片。",
+  "collab_image_upload_waiting_title": "此图片尚未保存",
+  "collab_image_upload_waiting_description": "连接恢复后会自动上传。在此之前请不要关闭此绘图。",
   "collab_images_loading_title": "图片仍在加载",
   "collab_images_loading_description": "请在图片显示后重新复制。",
   "collab_images_missing_title": "部分图片未能加载",
