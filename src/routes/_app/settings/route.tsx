@@ -5,6 +5,17 @@ import {
   Outlet,
   useMatchRoute,
 } from "@tanstack/react-router"
+import { ChevronDown } from "lucide-react"
+import { Fragment } from "react"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { useIsAdmin } from "@/features/account/use-is-admin"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
@@ -19,8 +30,8 @@ function SettingsLayout() {
   const isAdmin = useIsAdmin()
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8">
-        <div className="pb-5">
+      <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-6 py-8 max-md:pt-14">
+        <div className="pb-3 md:pb-5">
           <h1 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
             {m.settings_title()}
           </h1>
@@ -36,84 +47,100 @@ function SettingsLayout() {
   )
 }
 
-// Outline-style second-column sub-nav. Only admins get the Instance group.
-function SettingsSubNav({ isAdmin }: { isAdmin: boolean }) {
-  return (
-    <nav
-      aria-label={m.settings_nav_label()}
-      className="flex shrink-0 flex-col gap-1 md:w-36"
-    >
-      {/* On phones each column group becomes a row of pills above the content. */}
-      <div className="px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
-        {m.settings_nav_account()}
-      </div>
-      <div className="flex flex-row flex-wrap gap-1 md:flex-col">
-        <SettingsNavItem to="/settings" label={m.settings_nav_account()} />
-        <SettingsNavItem
-          to="/settings/appearance"
-          label={m.settings_appearance_title()}
-        />
-        <SettingsNavItem
-          to="/settings/import"
-          label={m.settings_nav_import()}
-        />
-        <SettingsNavItem
-          to="/settings/mcp"
-          label={m.settings_nav_assistants()}
-        />
-        <SettingsNavItem to="/settings/labs" label={m.settings_nav_labs()} />
-      </div>
-      {isAdmin && (
-        <>
-          <div className="px-2 pb-0.5 pt-3 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
-            {m.settings_nav_instance()}
-          </div>
-          <div className="flex flex-row flex-wrap gap-1 md:flex-col">
-            <SettingsNavItem
-              to="/settings/members"
-              label={m.settings_nav_members()}
-            />
-            <SettingsNavItem
-              to="/settings/spaces"
-              label={m.settings_nav_spaces()}
-            />
-            <SettingsNavItem
-              to="/settings/invites"
-              label={m.settings_nav_invites()}
-            />
-            <SettingsNavItem
-              to="/settings/instance"
-              label={m.settings_nav_instance()}
-            />
-          </div>
-        </>
-      )}
-    </nav>
-  )
-}
+type Section = { to: LinkProps["to"]; label: () => string }
 
-function SettingsNavItem({
-  to,
-  label,
-}: {
-  to: LinkProps["to"]
-  label: string
-}) {
+const ACCOUNT_SECTIONS: Section[] = [
+  { to: "/settings", label: m.settings_nav_account },
+  { to: "/settings/appearance", label: m.settings_appearance_title },
+  { to: "/settings/import", label: m.settings_nav_import },
+  { to: "/settings/mcp", label: m.settings_nav_assistants },
+  { to: "/settings/labs", label: m.settings_nav_labs },
+]
+
+const INSTANCE_SECTIONS: Section[] = [
+  { to: "/settings/members", label: m.settings_nav_members },
+  { to: "/settings/spaces", label: m.settings_nav_spaces },
+  { to: "/settings/invites", label: m.settings_nav_invites },
+  { to: "/settings/instance", label: m.settings_nav_instance },
+]
+
+const GROUP_LABEL_CLASS =
+  "px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60"
+
+// Outline-style second-column sub-nav; on phones, one button that opens the
+// same sections as a menu. Only admins get the Instance group.
+function SettingsSubNav({ isAdmin }: { isAdmin: boolean }) {
   const matchRoute = useMatchRoute()
-  const isActive = matchRoute({ to }) !== false
+  const isActive = ({ to }: Section) => matchRoute({ to }) !== false
+  const groups = [
+    { label: m.settings_nav_account, sections: ACCOUNT_SECTIONS },
+    ...(isAdmin
+      ? [{ label: m.settings_nav_instance, sections: INSTANCE_SECTIONS }]
+      : []),
+  ]
+  const current = groups.flatMap((group) => group.sections).find(isActive)
+
   return (
-    <Link
-      to={to}
-      // Without exact, /settings also marks Account aria-current on sub-pages.
-      activeOptions={{ exact: true }}
-      className={cn(
-        "whitespace-nowrap rounded-md px-2 py-1 text-[13px] transition-colors",
-        isActive
-          ? "bg-iris-muted font-medium text-iris-strong shadow-row-active"
-          : "text-muted-foreground hover:bg-accent hover:text-foreground",
-      )}
-    >
-      {label}
-    </Link>
+    <nav aria-label={m.settings_nav_label()} className="shrink-0 md:w-36">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button className="h-11 w-full justify-between px-3 md:hidden" />
+          }
+        >
+          {(current?.label ?? m.settings_nav_label)()}
+          <ChevronDown aria-hidden className="opacity-60" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-(--anchor-width) md:hidden">
+          {groups.map((group) => (
+            <DropdownMenuGroup key={group.sections[0].to}>
+              <DropdownMenuLabel className={cn(GROUP_LABEL_CLASS, "pt-2")}>
+                {group.label()}
+              </DropdownMenuLabel>
+              {group.sections.map((section) => (
+                <DropdownMenuItem
+                  key={section.to}
+                  render={
+                    <Link to={section.to} activeOptions={{ exact: true }} />
+                  }
+                  className={cn(
+                    "min-h-11",
+                    isActive(section) &&
+                      "bg-iris-muted font-medium text-iris-strong focus:bg-iris-muted focus:text-iris-strong focus-visible:inset-ring focus-visible:inset-ring-iris",
+                  )}
+                >
+                  {section.label()}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <div className="flex flex-col gap-1 max-md:hidden">
+        {groups.map((group, index) => (
+          <Fragment key={group.sections[0].to}>
+            <div className={cn(GROUP_LABEL_CLASS, index > 0 && "pt-3")}>
+              {group.label()}
+            </div>
+            {group.sections.map((section) => (
+              <Link
+                key={section.to}
+                to={section.to}
+                // Without exact, /settings also marks Account aria-current on sub-pages.
+                activeOptions={{ exact: true }}
+                className={cn(
+                  "whitespace-nowrap rounded-md px-2 py-1 text-[13px] transition-colors",
+                  isActive(section)
+                    ? "bg-iris-muted font-medium text-iris-strong shadow-row-active"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                {section.label()}
+              </Link>
+            ))}
+          </Fragment>
+        ))}
+      </div>
+    </nav>
   )
 }
