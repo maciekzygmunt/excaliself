@@ -85,7 +85,7 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col px-6 pt-14 pb-6 md:pt-6">
+      <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col px-6 py-8 max-md:pt-14">
         <div className="flex items-center pb-5">
           <h1 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
             {m.sidebar_all_drawings()}
