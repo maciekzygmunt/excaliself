@@ -10,8 +10,8 @@ thread, and resolve it when it is done.
 
 1. Click **Comments** in the top-right corner of the drawing. On a narrow
    window, open the main menu and click **Comments**.
-2. Click **Add comment**. The cursor turns into a comment pin. Click a spot on
-   the canvas.
+2. Click **Add comment**. The cursor turns into a comment pin. On a phone, the
+   panel closes to free the canvas. Click a spot on the canvas.
 3. Write your comment and press **Enter**. **Shift+Enter** adds a new line.
 
 To skip the panel, press **C** on the canvas, or choose **Add comment** in
@@ -31,7 +31,7 @@ shape.
   for a Team drawing, only you for a Private one.
 - Click a pin to open its thread and reply.
 - The **Comments** panel lists every thread. Click one to move the canvas to
-  it.
+  it. On a phone, the panel closes to show it.
 - New comments, replies, and resolves show up live in every open tab.
 - A dot marks a thread with comments you have not read. The **Comments**
   button counts them.

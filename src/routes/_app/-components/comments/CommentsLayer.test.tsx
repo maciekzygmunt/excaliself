@@ -1,6 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, cleanup, render, screen } from "@testing-library/react"
-import { Profiler } from "react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react"
+import { Profiler, useState } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { CommentThread } from "@/features/comments/queries"
 import { commentThreadsQueryOptions } from "@/features/comments/queries"
@@ -8,6 +15,7 @@ import { CommentsLayer } from "./CommentsLayer"
 
 vi.mock("@excalidraw/excalidraw", () => ({
   CaptureUpdateAction: { NEVER: "never" },
+  getFormFactor: (width: number) => (width < 600 ? "phone" : "desktop"),
 }))
 vi.mock("@/features/comments/server", () => ({}))
 
@@ -27,13 +35,13 @@ const thread = (over: Partial<CommentThread>) =>
   }) as CommentThread
 
 /** Just the scroll, the scene, and the change event. */
-function fakeApi() {
+function fakeApi(width = 800) {
   const listeners = new Set<(...args: unknown[]) => void>()
   const state = {
     scrollX: 0,
     scrollY: 0,
     zoom: { value: 1 },
-    width: 800,
+    width,
     height: 600,
     activeTool: { type: "selection" },
   }
@@ -42,13 +50,17 @@ function fakeApi() {
     listeners.add(listener)
     return () => listeners.delete(listener)
   }
-  return {
+  const api = {
     elements,
     onChange,
     onScrollChange: onChange,
     onPointerDown: () => () => {},
     getAppState: () => state,
     getSceneElementsMapIncludingDeleted: () => elements,
+    setActiveTool: (activeTool: typeof state.activeTool) =>
+      api.change({ activeTool }),
+    updateScene: ({ appState }: { appState: Partial<typeof state> }) =>
+      api.change(appState),
     /** What a pan, a zoom, or an edit does, up to the next frame. */
     change: (next: Partial<typeof state> = {}) =>
       act(() => {
@@ -58,6 +70,20 @@ function fakeApi() {
         vi.advanceTimersToNextFrame()
       }),
   }
+  return api
+}
+
+function Layer({ api }: { api: ReturnType<typeof fakeApi> }) {
+  const [panelOpen, setPanelOpen] = useState(true)
+  return (
+    <CommentsLayer
+      drawingId="d1"
+      excalidrawAPI={api as never}
+      readOnly={false}
+      panelOpen={panelOpen}
+      onPanelOpenChange={setPanelOpen}
+    />
+  )
 }
 
 function renderLayer(threads: CommentThread[], api = fakeApi()) {
@@ -69,13 +95,7 @@ function renderLayer(threads: CommentThread[], api = fakeApi()) {
   render(
     <QueryClientProvider client={client}>
       <Profiler id="layer" onRender={onRender}>
-        <CommentsLayer
-          drawingId="d1"
-          excalidrawAPI={api as never}
-          readOnly={false}
-          panelOpen
-          onPanelOpenChange={() => {}}
-        />
+        <Layer api={api} />
       </Profiler>
     </QueryClientProvider>,
   )
@@ -125,4 +145,31 @@ test("the panel says when a thread's shape is deleted", () => {
   api.change()
 
   expect(screen.getByText("Shape deleted")).toBeTruthy()
+})
+
+const HINT = /^Click a spot or a shape to comment/
+
+test.each([
+  ["closes on a phone", 390, false],
+  ["stays open on a desktop", 1200, true],
+])("the panel %s when a comment is being placed", (_, width, open) => {
+  const { api } = renderLayer([], fakeApi(width))
+  fireEvent.click(screen.getByRole("button", { name: /^Add comment/ }))
+  expect(screen.getByText(HINT)).toBeTruthy()
+  expect(screen.queryByRole("complementary") !== null).toBe(open)
+
+  // Cancelling leaves the panel as it is.
+  api.setActiveTool({ type: "selection" })
+  expect(screen.queryByText(HINT)).toBeNull()
+  expect(screen.queryByRole("complementary") !== null).toBe(open)
+})
+
+test.each([
+  ["closes on a phone", 390, false],
+  ["stays open on a desktop", 1200, true],
+])("the panel %s when a thread is picked from it", (_, width, open) => {
+  renderLayer([thread({})], fakeApi(width))
+  fireEvent.click(within(screen.getByRole("listitem")).getByRole("button"))
+  expect(screen.getByRole("button", { name: "Close thread" })).toBeTruthy()
+  expect(screen.queryByRole("complementary") !== null).toBe(open)
 })

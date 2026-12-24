@@ -2,7 +2,7 @@
 // the comments panel. Pins are DOM, never scene elements, so they stay out of
 // exports, the Room, and undo.
 
-import { CaptureUpdateAction } from "@excalidraw/excalidraw"
+import { CaptureUpdateAction, getFormFactor } from "@excalidraw/excalidraw"
 import type {
   AppState,
   ExcalidrawImperativeAPI,
@@ -61,6 +61,10 @@ const SHOW_RESOLVED_KEY = "excaliself:comments:show-resolved"
 const isPlacing = ({ activeTool }: Pick<AppState, "activeTool">) =>
   activeTool.type === "custom" &&
   activeTool.customType === COMMENT_TOOL.customType
+
+/** Excalidraw's phone layout. The panel covers most of the canvas there. */
+const isPhone = ({ width, height }: Pick<AppState, "width" | "height">) =>
+  getFormFactor(width, height) === "phone"
 
 /** Whether the canvas is in comment mode. */
 function usePlacing(api: ExcalidrawImperativeAPI | null) {
@@ -208,12 +212,14 @@ export const CommentsLayer = memo(function CommentsLayer({
   const openThread = threads.find((thread) => thread.id === openThreadId)
 
   // Comment mode closes what is open, whatever started it: the panel's
-  // button, the C key, or the ⌘K palette.
+  // button, the C key, or the ⌘K palette. On a phone that includes the panel,
+  // which would cover the spot to tap.
   useEffect(() => {
-    if (!placing) return
+    if (!placing || !excalidrawAPI) return
     setOpenThreadId(null)
     setDraft(null)
-  }, [placing])
+    if (isPhone(excalidrawAPI.getAppState())) onPanelOpenChange(false)
+  }, [placing, excalidrawAPI, onPanelOpenChange])
 
   // C starts comment mode, like Excalidraw's own tool keys. Only while focus
   // is on the canvas or nowhere: in text fields, menus, dialogs, and pickers
@@ -348,7 +354,8 @@ export const CommentsLayer = memo(function CommentsLayer({
       thread,
       excalidrawAPI.getSceneElementsMapIncludingDeleted(),
     )
-    const { width, height, zoom } = excalidrawAPI.getAppState()
+    const view = excalidrawAPI.getAppState()
+    const { width, height, zoom } = view
     excalidrawAPI.updateScene({
       appState: {
         scrollX: width / 2 / zoom.value - point.x,
@@ -358,6 +365,7 @@ export const CommentsLayer = memo(function CommentsLayer({
     })
     setDraft(null)
     setOpenThreadId(thread.id)
+    if (isPhone(view)) onPanelOpenChange(false)
   }
 
   const shown = threads.filter(
