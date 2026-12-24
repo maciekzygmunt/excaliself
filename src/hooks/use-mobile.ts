@@ -1,19 +1,20 @@
 import * as React from "react"
 
-const MOBILE_BREAKPOINT = 768
+const MOBILE_QUERY = "(max-width: 767px)"
 
-export function useIsMobile() {
+/** Also a phone on its side, by Excalidraw's own rule for its phone layout. */
+export const PHONE_CANVAS_QUERY = `${MOBILE_QUERY}, (max-width: 999px) and (max-height: 499px)`
+
+export function useIsMobile(query = MOBILE_QUERY) {
   const [isMobile, setIsMobile] = React.useState<boolean | undefined>(undefined)
 
   React.useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`)
-    const onChange = () => {
-      setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
-    }
+    const mql = window.matchMedia(query)
+    const onChange = () => setIsMobile(mql.matches)
     mql.addEventListener("change", onChange)
-    setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
+    onChange()
     return () => mql.removeEventListener("change", onChange)
-  }, [])
+  }, [query])
 
   return !!isMobile
 }

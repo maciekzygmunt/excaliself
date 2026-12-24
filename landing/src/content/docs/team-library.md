@@ -3,7 +3,8 @@ title: Team library
 description: One set of reusable shapes and icons for the whole team.
 ---
 
-The Team library is the Library panel in the editor. It appears in every
+The Team library is the Library panel in the editor. On a phone, open it from
+the main menu. It appears in every
 drawing, in any space. Every member of [Team](/docs/team-space/) sees the same
 items. Members who [can edit](/docs/team-space/#edit-or-view) in Team can change
 them.

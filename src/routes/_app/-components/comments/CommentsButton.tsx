@@ -18,6 +18,35 @@ export function useCommentCounts(drawingId: string) {
   }
 }
 
+/** The unread count for phones, where Comments is in the main menu. */
+export function UnreadBadge({
+  drawingId,
+  standalone,
+  className,
+}: {
+  drawingId: string
+  /** Without "Comments" next to it, so it says what it counts. */
+  standalone?: boolean
+  className?: string
+}) {
+  const { unread } = useCommentCounts(drawingId)
+  if (unread === 0) return null
+  return (
+    <span
+      {...(standalone && {
+        role: "img",
+        "aria-label": m.comments_button_unread({ count: unread }),
+      })}
+      className={cn(
+        "flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums animate-in fade-in-0 zoom-in-75 duration-150 motion-reduce:zoom-in-100",
+        className,
+      )}
+    >
+      {unread > 9 ? "9+" : unread}
+    </span>
+  )
+}
+
 export function CommentsButton({
   drawingId,
   active,

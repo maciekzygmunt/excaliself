@@ -8,8 +8,9 @@ Follow mode lets you watch a collaborator's view.
 
 ## Private drawings
 
-Open a drawing and use **Share**. A drawing has one share link. Choose who can
-open it:
+Open a drawing and use **Share** in the top-right corner. On a phone or in
+a narrow window, open the main menu and click **Share**. A drawing has one share
+link. Choose who can open it:
 
 | Audience | Who can open the link |
 |---|---|

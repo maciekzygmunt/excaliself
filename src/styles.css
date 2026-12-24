@@ -320,6 +320,92 @@ code {
   display: none;
 }
 
+/* The PhoneBar shares one bar with Excalidraw's menu button, so it is built
+   from Excalidraw's own top row. There is no prop for this. Unlayered and
+   element-qualified, as above. */
+.member-canvas.excalidraw--mobile {
+  div.App-top-bar {
+    inset: 0 0 auto;
+    padding: var(--phone-safe-top) 12px 0 4px;
+    /* A tap on the bar is not a tap on the canvas. */
+    pointer-events: auto;
+    /* The drawing fades out below the bar, but not behind the save status. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 -28px;
+      z-index: -1;
+      background: linear-gradient(
+        var(--default-bg-color) calc(100% - 36px),
+        transparent
+      );
+      pointer-events: none;
+    }
+  }
+  div.excalidraw-ui-top-left {
+    flex: 1;
+    min-width: 0;
+    gap: 0;
+  }
+  button.main-menu-trigger {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--keycap-border);
+    background: linear-gradient(var(--keycap-from), var(--keycap-to));
+    box-shadow: var(--keycap-shadow);
+    color: var(--foreground);
+    svg {
+      width: 18px;
+      height: 18px;
+    }
+    /* A larger touch area, clear of the exit button of view mode. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -5px -1px -5px -5px;
+    }
+  }
+  /* Its menu opens clear of the screen's edges. */
+  div.main-menu {
+    translate: calc(-12px - env(safe-area-inset-right));
+    .dropdown-menu-container {
+      max-height: calc(
+        var(--radix-dropdown-menu-content-available-height) -
+        env(safe-area-inset-bottom) -
+        8px
+      );
+    }
+  }
+  /* The "Following" badge and the library, clear of the bar and the notch. */
+  div.viewport-status-frame__badge-row {
+    top: calc(var(--phone-safe-top) + 3.5rem);
+  }
+  div.sidebar {
+    padding-block: var(--phone-safe-top) env(safe-area-inset-bottom);
+  }
+  /* Our own panels over the canvas fit between the bar and the toolbar. */
+  & ~ * {
+    --canvas-top: calc(var(--phone-safe-top) + 3.5rem);
+    --canvas-bottom: calc(env(safe-area-inset-bottom) + 0.75rem);
+  }
+  &.excalidraw--mobile-toolbar ~ * {
+    /* Its undo and shape options row is above it. */
+    --canvas-bottom: calc(env(safe-area-inset-bottom) + 6.75rem);
+  }
+}
+
+/* Excalidraw keeps its phone toolbar at the very bottom, under the home
+   indicator. */
+.excalidraw--mobile div.App-bottom-bar {
+  bottom: env(safe-area-inset-bottom);
+}
+/* Its full-screen phone dialogs reach under the notch. */
+.excalidraw div.Dialog--fullscreen div.Modal__content {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
 /* The enlarged preview of a proposed edit is for looking only, so its menu
    (export, help, socials) has nothing to offer. Unlayered, as above. */
 .drawing-edit-preview .excalidraw button.main-menu-trigger {
