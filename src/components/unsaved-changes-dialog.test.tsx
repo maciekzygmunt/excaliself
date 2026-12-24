@@ -15,7 +15,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
-import { UnsavedChangesDialog } from "./UnsavedChangesDialog"
+import { UnsavedChangesDialog } from "./unsaved-changes-dialog"
 
 let router: Awaited<ReturnType<typeof open>>
 

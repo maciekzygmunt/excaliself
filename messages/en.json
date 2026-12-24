@@ -909,6 +909,7 @@
   "collab_stop_following": "Stop following {name}",
   "collab_following": "Following {name} — click to stop",
   "collab_reconnecting": "Reconnecting…",
+  "collab_reconnecting_unsaved": "Reconnecting… · Not saved yet",
   "collab_image_cap_title": "This drawing can't hold more images",
   "collab_image_cap_description": "A drawing saves up to {size} MB of images. Remove some to add more. While shared, removed images can take up to a day to free their space.",
   "collab_image_too_large_title": "This image is too large to save",

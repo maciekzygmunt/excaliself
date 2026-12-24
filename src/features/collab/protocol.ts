@@ -59,8 +59,11 @@ export type ClientMessage =
   /** Sent once on open with the guest's stored name. */
   | { type: "JOIN"; payload: { name: string } }
   | { type: "MOUSE_LOCATION"; payload: PointerUpdate }
-  /** A delta of changed elements. */
-  | { type: "SCENE_UPDATE"; payload: { elements: SceneElement[] } }
+  /** A delta of changed elements. `seq` numbers the frame for its SCENE_ACK. */
+  | {
+      type: "SCENE_UPDATE"
+      payload: { elements: SceneElement[]; seq?: number }
+    }
   /** Who this tab is following now; null when it stopped. */
   | { type: "USER_FOLLOW"; payload: { followedConnectionId: string | null } }
   /** Sent only while someone is following this tab. */
@@ -87,6 +90,11 @@ export type ServerMessage =
   | { type: "SCENE_INIT"; payload: { elements: SceneElement[] } }
   /** Changed elements; the Room's copy wherever the incoming one lost. */
   | { type: "SCENE_UPDATE"; payload: { elements: SceneElement[] } }
+  /**
+   * The Room took in this tab's SCENE_UPDATE with that `seq`. A frame that is
+   * dropped or refused gets none.
+   */
+  | { type: "SCENE_ACK"; payload: { seq: number } }
   /** Who is following this tab. */
   | { type: "FOLLOWED_BY"; payload: { connectionIds: string[] } }
   | {
@@ -235,7 +243,11 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     const payload = parseSceneMessage(decoded.payload)
     // Server only: the client stays lenient, as the Room may hold an old stored scene.
     if (!payload?.elements.every(isSafeFromPeer)) return null
-    return { type: "SCENE_UPDATE", payload }
+    const { seq } = decoded.payload
+    return {
+      type: "SCENE_UPDATE",
+      payload: isFiniteNumber(seq) ? { ...payload, seq } : payload,
+    }
   }
 
   if (decoded.type === "USER_FOLLOW") {
@@ -298,6 +310,11 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   const payload = decoded.payload
 
   if (decoded.type === "PONG") return { type: "PONG", payload: {} }
+
+  if (decoded.type === "SCENE_ACK") {
+    if (!isFiniteNumber(payload.seq)) return null
+    return { type: "SCENE_ACK", payload: { seq: payload.seq } }
+  }
 
   if (decoded.type === "ROOM_JOINED" || decoded.type === "PARTICIPANTS") {
     const participants = parseParticipants(payload.participants)

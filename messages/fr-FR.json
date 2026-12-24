@@ -943,6 +943,7 @@
   "collab_stop_following": "Ne plus suivre {name}",
   "collab_following": "Vous suivez {name} — cliquez pour arrêter",
   "collab_reconnecting": "Reconnexion…",
+  "collab_reconnecting_unsaved": "Reconnexion… · Pas encore enregistré",
   "collab_image_cap_title": "Ce dessin ne peut pas contenir plus d'images",
   "collab_image_cap_description": "Un dessin enregistre jusqu'à {size} Mo d'images. Supprimez-en pour en ajouter d'autres. Pendant le partage, l'espace des images supprimées peut mettre jusqu'à un jour à se libérer.",
   "collab_image_too_large_title": "Cette image est trop volumineuse pour être enregistrée",

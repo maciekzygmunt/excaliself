@@ -3,6 +3,7 @@ import type { SceneElement } from "./protocol"
 import {
   createSceneBroadcaster,
   DELETED_ELEMENT_TIMEOUT_MS,
+  type SceneFrame,
   splitSceneFrames,
 } from "./scene-sync"
 
@@ -124,16 +125,16 @@ test("a deletion with no timestamp keeps syncing rather than being lost", () => 
   ).toEqual(["a"])
 })
 
-const elementsIn = (frame: string): SceneElement[] => {
-  const message = JSON.parse(frame)
+const elementsIn = ({ json }: SceneFrame): SceneElement[] => {
+  const message = JSON.parse(json)
   expect(message.type).toBe("SCENE_UPDATE")
   return message.payload.elements
 }
 
 test("an ordinary delta goes out as one frame", () => {
   const elements = [element("a", 1), element("b", 1)]
-  expect(splitSceneFrames(elements).map(elementsIn)).toEqual([elements])
-  expect(splitSceneFrames([])).toEqual([])
+  expect(splitSceneFrames(elements, 0).map(elementsIn)).toEqual([elements])
+  expect(splitSceneFrames([], 0)).toEqual([])
 })
 
 test("a tab still editing an element someone else moved knows it is behind", () => {
@@ -155,7 +156,7 @@ test("a scene too big for one frame is cut into several", () => {
     element(id, 1, { text: "x".repeat(1_000) }) as SceneElement
   const elements = ["a", "b", "c", "d", "e"].map(fat)
 
-  const frames = splitSceneFrames(elements, 2_500)
+  const frames = splitSceneFrames(elements, 7, 2_500)
 
   expect(frames.length).toBeGreaterThan(1)
   // Nothing is lost and nothing is duplicated in the cutting.
@@ -166,7 +167,10 @@ test("a scene too big for one frame is cut into several", () => {
     "d",
     "e",
   ])
-  for (const frame of frames) expect(frame.length).toBeLessThan(2_500)
+  for (const { json } of frames) expect(json.length).toBeLessThan(2_500)
+  // Numbered in order, and each knows what it carries.
+  expect(frames.map((frame) => frame.seq)).toEqual(frames.map((_, i) => 7 + i))
+  expect(frames.map((frame) => frame.elements)).toEqual(frames.map(elementsIn))
 })
 
 test("an element too big to ever fit is dropped rather than looping the socket", () => {
@@ -177,7 +181,7 @@ test("an element too big to ever fit is dropped rather than looping the socket",
     element("huge", 1, { text: "x".repeat(5_000) }) as SceneElement,
   ]
 
-  expect(splitSceneFrames(elements, 2_000).map(elementsIn)).toEqual([
+  expect(splitSceneFrames(elements, 0, 2_000).map(elementsIn)).toEqual([
     [elements[0]],
   ])
 })

@@ -909,6 +909,7 @@
   "collab_stop_following": "{name} nicht mehr folgen",
   "collab_following": "Du folgst {name} – zum Beenden klicken",
   "collab_reconnecting": "Verbindung wird wiederhergestellt…",
+  "collab_reconnecting_unsaved": "Verbindet neu… · Noch nicht gespeichert",
   "collab_image_cap_title": "Diese Zeichnung kann keine weiteren Bilder aufnehmen",
   "collab_image_cap_description": "Eine Zeichnung speichert bis zu {size} MB an Bildern. Entferne einige, um weitere hinzuzufügen. Während der Freigabe kann es bis zu einem Tag dauern, bis entfernte Bilder ihren Platz freigeben.",
   "collab_image_too_large_title": "Dieses Bild ist zu groß zum Speichern",

@@ -13,9 +13,12 @@ import { useCallback, useMemo, useState } from "react"
 import { FooterRightPortal } from "@/components/excalidraw-portal"
 import { useFollowStatusFrame } from "@/components/follow-status-frame"
 import { MenuParticipants } from "@/components/menu-participants"
-import { MenuReconnecting } from "@/components/menu-reconnecting"
 import { PresenceAvatars } from "@/components/presence-avatars"
-import { ReconnectingIndicator } from "@/components/reconnecting-indicator"
+import {
+  PhoneReconnecting,
+  ReconnectingIndicator,
+} from "@/components/reconnecting-indicator"
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog"
 import { IMAGE_OPTIONS } from "@/features/collab/browser-image-cap"
 import {
   getOrCreateGuestName,
@@ -130,6 +133,12 @@ export function SharedCanvas({
   const embeds = useEmbeds(excalidrawAPI, !canEdit)
   const embedsMenu = embeds.menu
   const connectionStatus = room.connectionStatus
+  const unsaved = canEdit && room.unsaved
+  const isUnsavedInRoom = room.isUnsaved
+  const isAtRisk = useCallback(
+    () => canEdit && isUnsavedInRoom(),
+    [canEdit, isUnsavedInRoom],
+  )
   const guestColor = room.self?.color ?? null
 
   // Excalidraw skips a render only when every prop is the one it had, its
@@ -143,10 +152,6 @@ export function SharedCanvas({
     (isMobile: boolean) =>
       isMobile ? null : (
         <>
-          <ReconnectingIndicator
-            status={connectionStatus}
-            className={PRESENCE_CLASS}
-          />
           <PresenceAvatars room={room} className={PRESENCE_CLASS} />
           <GuestNamePill
             name={shownName}
@@ -157,7 +162,7 @@ export function SharedCanvas({
           />
         </>
       ),
-    [room, connectionStatus, shownName, guestColor, isGuest, handleNameChange],
+    [room, shownName, guestColor, isGuest, handleNameChange],
   )
   const canvasChildren = useMemo(
     () => (
@@ -169,10 +174,6 @@ export function SharedCanvas({
             <GuestTitle name={drawing.name} className="px-2 py-2" />
             <MainMenu.Separator />
           </div>
-          <MenuReconnecting
-            status={connectionStatus}
-            className={PRESENCE_MENU_ROW_CLASS}
-          />
           <MenuParticipants room={room} className={PRESENCE_MENU_ROW_CLASS} />
           <div className={NAME_MENU_ROW_CLASS}>
             <GuestNamePill
@@ -195,7 +196,13 @@ export function SharedCanvas({
             <MainMenu.DefaultItems.Socials />
           </MainMenu.Group>
         </MainMenu>
+        <PhoneReconnecting status={connectionStatus} unsaved={unsaved} />
         <FooterRightPortal>
+          <ReconnectingIndicator
+            status={connectionStatus}
+            unsaved={unsaved}
+            className="order-first mr-3 h-auto self-stretch"
+          />
           <GuestAttribution token={token} showSignIn={isGuest} />
         </FooterRightPortal>
       </>
@@ -204,6 +211,7 @@ export function SharedCanvas({
       drawing.name,
       room,
       connectionStatus,
+      unsaved,
       shownName,
       guestColor,
       isGuest,
@@ -217,7 +225,7 @@ export function SharedCanvas({
     <div
       ref={embeds.canvasRef}
       className={cn(
-        "@container/canvas relative h-dvh w-full",
+        "@container/canvas relative isolate h-dvh w-full",
         !canEdit && VIEW_ONLY_CLASS,
       )}
     >
@@ -245,6 +253,7 @@ export function SharedCanvas({
         {canvasChildren}
       </Excalidraw>
       {embeds.controls}
+      <UnsavedChangesDialog isUnsaved={isAtRisk} save={room.flushScene} />
     </div>
   )
 }

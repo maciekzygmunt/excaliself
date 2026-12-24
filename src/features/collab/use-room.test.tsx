@@ -13,6 +13,7 @@ import {
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_TIMEOUT_MS,
 } from "@/lib/socket/heartbeat"
+import { SLOW_ACK_MS } from "./delivery"
 import type { SceneElement, ServerMessage } from "./protocol"
 import {
   DRAWING_TRASHED_CLOSE_CODE,
@@ -115,6 +116,16 @@ class FakeSocket {
       .map((message) => message.payload.elements as SceneElement[])
   }
 
+  /** The Room took in every scene frame sent so far. */
+  acknowledge() {
+    for (const message of this.sent.map((raw) => JSON.parse(raw)))
+      if (message.type === "SCENE_UPDATE")
+        this.receive({
+          type: "SCENE_ACK",
+          payload: { seq: message.payload.seq },
+        })
+  }
+
   get typesSent() {
     return this.sent.map((raw) => JSON.parse(raw).type as string)
   }
@@ -208,13 +219,14 @@ function renderRoom(
     | null = null
   let status: ConnectionStatus = "connecting"
   let flushUploads: () => Promise<void> = async () => {}
+  let room!: ReturnType<typeof useRoom>
   const onRoomFull = vi.fn()
   const onLinkDead = vi.fn()
   const onSceneUnreadable = vi.fn()
   function Harness({ token }: { token: string }) {
-    const room = useRoom({
+    room = useRoom({
       room: roomPathForToken(token),
-      source: roomPathForToken(token),
+      source: roomPathForToken(TOKEN),
       name: "Ada",
       // The hook only ever reaches for the handful of methods above.
       excalidrawAPI: api as never,
@@ -242,6 +254,9 @@ function renderRoom(
     onSceneUnreadable,
     status: () => status,
     flushUploads: () => flushUploads(),
+    isUnsaved: () => room.isUnsaved(),
+    flushScene: () => room.flushScene(),
+    showsUnsaved: () => room.unsaved,
     /** The socket the hook is on now — a reconnect makes a new one. */
     latest: () => sockets[sockets.length - 1],
     // The canvas commits the edit before it announces it — which is what
@@ -519,6 +534,158 @@ test("a socket that stops answering is dropped and dialed again", () => {
 
   waitOutBackoff()
   expect(sockets).toHaveLength(2)
+})
+
+test("a silent socket is given up on before the browser closes it", () => {
+  const { socket, status, latest } = renderRoom(fakeExcalidraw())
+  act(() => socket.receive(joined()))
+  // A real close waits for the other side, which isn't there.
+  socket.close = () => {}
+
+  act(() => {
+    vi.advanceTimersByTime(HEARTBEAT_INTERVAL_MS + HEARTBEAT_TIMEOUT_MS)
+  })
+  expect(status()).toBe("reconnecting")
+  act(() => {
+    vi.advanceTimersByTime(1)
+  })
+  expect(sockets).toHaveLength(2)
+
+  act(() => latest().open())
+  act(() => latest().receive(joined()))
+  act(() => socket.emitClose())
+  waitOutBackoff()
+  expect(status()).toBe("connected")
+  expect(sockets).toHaveLength(2)
+})
+
+test("a dial that hangs is given up on too", () => {
+  const { socket, latest } = renderRoom(fakeExcalidraw())
+  act(() => socket.close(1006))
+  waitOutBackoff()
+  latest().close = () => {}
+
+  act(() => {
+    vi.advanceTimersByTime(HEARTBEAT_INTERVAL_MS + HEARTBEAT_TIMEOUT_MS)
+  })
+  expect(sockets).toHaveLength(3)
+})
+
+// --- What the Room has not confirmed -------------------------------------
+
+/** A joined tab whose drawing holds one element, "a". */
+function openedRoom() {
+  const api = fakeExcalidraw([element("a", 1)])
+  const rendered = renderRoom(api)
+  const join = (socket: FakeSocket) => {
+    act(() => socket.receive(joined()))
+    act(() =>
+      socket.receive({
+        type: "SCENE_INIT",
+        payload: { elements: [element("a", 1)] },
+      }),
+    )
+  }
+  join(rendered.socket)
+  return { ...rendered, join }
+}
+
+test("an edit counts as unsaved until the Room answers, sent or not", () => {
+  const { socket, change, isUnsaved } = openedRoom()
+  expect(isUnsaved()).toBe(false)
+
+  change([element("a", 2)])
+  expect(socket.scenesSent).toHaveLength(1)
+  expect(isUnsaved()).toBe(true)
+
+  act(() => socket.acknowledge())
+  expect(isUnsaved()).toBe(false)
+})
+
+test("edits made while disconnected stay unsaved until the rejoin delivers them", () => {
+  const { socket, change, isUnsaved, latest, join } = openedRoom()
+  act(() => socket.close(1006))
+  expect(isUnsaved()).toBe(false)
+  change([element("a", 1), element("b", 1)])
+  expect(isUnsaved()).toBe(true)
+
+  waitOutBackoff()
+  act(() => latest().open())
+  join(latest())
+  expect(isUnsaved()).toBe(true)
+  act(() => latest().acknowledge())
+  expect(isUnsaved()).toBe(false)
+})
+
+test("edits made before the first join count, and an untouched scene doesn't", () => {
+  const { change, isUnsaved } = renderRoom(fakeExcalidraw([element("a", 1)]))
+  expect(isUnsaved()).toBe(false)
+  change([element("a", 2)])
+  expect(isUnsaved()).toBe(true)
+})
+
+test("an unsent edit is still unsaved as another room starts", () => {
+  const { change, isUnsaved, retoken, latest, join } = openedRoom()
+  change([element("a", 2)])
+  retoken("another-share-token")
+  expect(isUnsaved()).toBe(true)
+
+  act(() => latest().open())
+  join(latest())
+  act(() => latest().acknowledge())
+  expect(isUnsaved()).toBe(false)
+})
+
+test("an edit the canvas has yet to report isn't lost in a merge", () => {
+  const api = fakeExcalidraw([element("a", 1)])
+  const { socket, isUnsaved } = renderRoom(api)
+  act(() =>
+    socket.receive({
+      type: "SCENE_INIT",
+      payload: { elements: [element("a", 1)] },
+    }),
+  )
+  api.setScene([element("a", 2)])
+  act(() =>
+    socket.receive({
+      type: "SCENE_UPDATE",
+      payload: { elements: [element("b", 1, { index: "a1" })] },
+    }),
+  )
+  expect(socket.scenesSent.flat().map((e) => e.id)).toEqual(["a"])
+  expect(isUnsaved()).toBe(true)
+})
+
+test("the status says so only once the answer is late", () => {
+  const { socket, change, showsUnsaved } = openedRoom()
+  const pass = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms)
+    })
+  change([element("a", 2)])
+  pass(SLOW_ACK_MS - 1_000)
+  expect(showsUnsaved()).toBe(false)
+  pass(2_000)
+  expect(showsUnsaved()).toBe(true)
+  act(() => socket.acknowledge())
+  pass(1_000)
+  expect(showsUnsaved()).toBe(false)
+})
+
+test("leaving waits for the Room's answer, and gives up at once without a Room", async () => {
+  const { socket, change, flushScene } = openedRoom()
+  change([element("a", 2)])
+  let flushed = false
+  const flush = flushScene().then(() => {
+    flushed = true
+  })
+  await act(async () => {})
+  expect(flushed).toBe(false)
+  act(() => socket.acknowledge())
+  await flush
+
+  act(() => socket.close(1006))
+  await expect(flushScene()).rejects.toThrow()
 })
 
 test("unmounting ends the retries", () => {
