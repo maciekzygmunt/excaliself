@@ -14,6 +14,10 @@ Click a folder in the sidebar to open its page. Point to it and click the arrow
 to show or hide what is in it without leaving the page. On a phone, the arrow is
 always there.
 
+When you open a drawing or a folder page, from anywhere, the sidebar opens the
+folders around it and scrolls to it if it is out of view. You can close those
+folders or scroll away again.
+
 A folder page shows the folders inside it, then its drawings. The number on a
 folder counts the drawings in it and in all folders below it. The path at the
 top leads back up to each parent folder and to the space. **New folder** and
@@ -108,6 +112,11 @@ If one drawing can't change, none of them change.
 Search finds drawings by title and by the text inside them. It is in the toolbar
 on **All drawings** and on folder pages, and in the command palette. In a
 drawing with a lot of text, search reads only the first 10,000 characters.
+
+On **All drawings** and folder pages, your search, folder filter and sort order
+are still there when you open a drawing and go back. They are part of the page's
+address, so a bookmark keeps them too. Opening the page from the sidebar starts
+without them.
 
 ## Command palette
 

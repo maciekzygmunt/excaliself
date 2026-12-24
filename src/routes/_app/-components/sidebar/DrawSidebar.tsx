@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, useParams } from "@tanstack/react-router"
 import { File, Folder, PanelLeft, Plus, Search, Trash2 } from "lucide-react"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { Mark } from "@/components/identity"
 import {
   useCanEditSpace,
@@ -296,6 +296,48 @@ function SpacePane({
   )
 }
 
+/**
+ * Scrolls the pane to the open item's row, once per opened item, and only when
+ * no row of it is in view. Returns the ref for the tree, the pane's child.
+ */
+function useRevealOpenRow(openId: string | undefined) {
+  const treeRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const tree = treeRef.current
+    const pane = tree?.parentElement
+    if (!openId || !tree || !pane) return
+    // Folders grow as they open, and until then the pane may have no room to
+    // scroll as far as the row. So each growth tries again until it is in view.
+    const observer = new ResizeObserver(() => {
+      const inView = (row: Element) => {
+        const { top, bottom } = row.getBoundingClientRect()
+        const view = pane.getBoundingClientRect()
+        return top >= view.top && bottom <= view.bottom
+      }
+      const rows = Array.from(
+        pane.querySelectorAll('[data-sidebar="menu-button"][data-active=true]'),
+      )
+      // A starred drawing has two rows; the one in the tree is last.
+      const row = rows.at(-1)
+      if (!row || rows.some(inView)) return observer.disconnect()
+      for (const animation of tree.getAnimations({ subtree: true }))
+        if (
+          animation instanceof CSSTransition &&
+          animation.transitionProperty === "height"
+        )
+          animation.finish()
+      // Not scrollIntoView: it would also shift the sliding track sideways.
+      const { top, height } = row.getBoundingClientRect()
+      const view = pane.getBoundingClientRect()
+      pane.scrollTop += top + height / 2 - view.top - view.height / 2
+      if (inView(row)) observer.disconnect()
+    })
+    observer.observe(tree)
+    return () => observer.disconnect()
+  }, [openId])
+  return treeRef
+}
+
 // Starred and the tree share one scroll region — a fixed starred list would
 // otherwise squeeze the tree out of view as stars grow.
 function SpaceBody({
@@ -318,6 +360,7 @@ function SpaceBody({
     () => findActiveItem(activeId, drawings, folders),
     [activeId, drawings, folders],
   )
+  const treeRef = useRevealOpenRow(active?.id)
   const live = useLiveDrawings()
   const target = { type: "root", space } as const
   const canEdit = useCanEditSpace()(space)
@@ -343,7 +386,7 @@ function SpaceBody({
         </div>
       </div>
 
-      <div className="px-2">
+      <div ref={treeRef} className="px-2">
         <div
           className={cn(
             "min-h-50 rounded-md pb-4 transition-colors",

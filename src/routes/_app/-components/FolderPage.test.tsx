@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
+import { useState } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { Space } from "@/db/schema"
 import type { Drawing } from "@/features/drawings/queries"
@@ -21,11 +22,13 @@ const {
   openCreateFolderDialog,
   navigate,
   importFiles,
+  routerSearch,
 } = vi.hoisted(() => ({
   openCreateDrawingDialog: vi.fn(),
   openCreateFolderDialog: vi.fn(),
   navigate: vi.fn(),
   importFiles: vi.fn(),
+  routerSearch: { current: {}, rerender: () => {} },
 }))
 
 // Space labels read the shared spaces off the current user.
@@ -71,6 +74,11 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useNavigate: () => navigate,
+  useSearch: () => {
+    const [, setCount] = useState(0)
+    routerSearch.rerender = () => setCount((count) => count + 1)
+    return routerSearch.current
+  },
 }))
 
 // The query modules import the server functions, which import the db — stub
@@ -93,6 +101,13 @@ vi.mock("@/features/folders/server", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  routerSearch.current = {}
+  // The toolbar writes its state to the search params
+  navigate.mockImplementation(({ to, search }) => {
+    if (to !== ".") return
+    routerSearch.current = search(routerSearch.current)
+    routerSearch.rerender()
+  })
 })
 
 // Auto-cleanup needs vitest globals, which this repo leaves off.
@@ -255,6 +270,18 @@ test("empty search results show the quiet line", () => {
   })
 
   expect(screen.getByText("No drawings match “zzz”")).toBeTruthy()
+})
+
+test("a restored search can be cleared when the folder has no drawings left", () => {
+  routerSearch.current = { q: "retro" }
+  renderFolderPage({
+    folders: [...fixture.folders, makeFolder("f3", "Inner", "private", "f1")],
+    drawings: [],
+  })
+  expect(screen.queryByRole("link", { name: /Inner/ })).toBeNull()
+
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } })
+  expect(screen.getByRole("link", { name: /Inner/ })).toBeTruthy()
 })
 
 test("the sort dropdown reorders the grid", () => {

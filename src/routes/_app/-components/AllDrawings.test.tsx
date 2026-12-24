@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
+import { useState } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { Space } from "@/db/schema"
 import { currentUserQueryOptions } from "@/features/account/queries"
@@ -22,7 +23,10 @@ const { openCreateDrawingDialog, openCreateFolderDialog, routerSearch } =
   vi.hoisted(() => ({
     openCreateDrawingDialog: vi.fn(),
     openCreateFolderDialog: vi.fn(),
-    routerSearch: { current: {} as { space?: Space } },
+    routerSearch: {
+      current: {} as { space?: Space },
+      rerender: () => {},
+    },
   }))
 
 // Cards and rows poll for live sessions (spec §1.5); these tests are not
@@ -41,8 +45,13 @@ vi.mock("./MoveToSpaceDialog", () => ({
 }))
 
 vi.mock("@tanstack/react-router", () => ({
-  // The card menu's Duplicate toast opens the copy
-  useNavigate: () => vi.fn(),
+  // The toolbar writes its state to the search params
+  useNavigate:
+    () =>
+    ({ search }: { search: (prev: object) => object }) => {
+      routerSearch.current = search(routerSearch.current)
+      routerSearch.rerender()
+    },
   Link: ({
     to,
     params,
@@ -67,7 +76,11 @@ vi.mock("@tanstack/react-router", () => ({
       {children}
     </a>
   ),
-  useSearch: () => routerSearch.current,
+  useSearch: () => {
+    const [, setCount] = useState(0)
+    routerSearch.rerender = () => setCount((count) => count + 1)
+    return routerSearch.current
+  },
 }))
 
 // The current user only matters here for its shared spaces.
@@ -585,7 +598,7 @@ test("while Team is hidden, search results carry no space label", () => {
 // The space switch in the sidebar only changes the search param, so the page
 // keeps its query and filters.
 function switchSpace(view: ReturnType<typeof renderAllDrawings>, space: Space) {
-  routerSearch.current = { space }
+  routerSearch.current = { ...routerSearch.current, space }
   view.rerender(
     <QueryClientProvider client={view.client}>
       <AllDrawings isAdmin={false} />
