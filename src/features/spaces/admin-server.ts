@@ -17,17 +17,18 @@ import {
 } from "@/db/schema"
 import { rooms } from "@/features/collab/room-registry"
 import { rejoinUser } from "@/features/collab/room-session"
-import { lockFolderTree } from "@/features/folders/tree-lock"
+import { lockFolderTree, type Tx } from "@/features/folders/tree-lock"
 import { listUpdates } from "@/features/list-updates/hub"
 import {
   LISTS_CHANGED,
   SPACES_CHANGED,
   TRASH_CHANGED,
 } from "@/features/list-updates/protocol"
-import { SPACE_ICONS } from "@/features/spaces/space-ids"
+import { SPACE_ICONS, type SpacePermission } from "@/features/spaces/space-ids"
 import { adminMiddleware } from "@/middleware/admin"
 
 const spaceName = z.string().trim().min(1).max(60)
+const permission = z.enum(["edit", "view"])
 
 type SpaceMemberRow = Omit<typeof spaceMembers.$inferSelect, "spaceId">
 
@@ -70,6 +71,78 @@ export const listSpaces = createServerFn({ method: "GET" })
     }))
   })
 
+/** Applies member changes, skipping admins. Returns who changed. */
+async function changeMembers(
+  tx: Tx,
+  spaceId: string,
+  {
+    set,
+    remove,
+  }: {
+    set: { userId: string; permission: SpacePermission }[]
+    remove: string[]
+  },
+) {
+  const permissions = new Map(
+    set.map((member) => [member.userId, member.permission]),
+  )
+  const removing = new Set(remove)
+  const named = [...permissions.keys(), ...removing]
+  const nonAdmins =
+    named.length === 0
+      ? []
+      : await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(inArray(users.id, named), ne(users.role, "admin")))
+  const toSet = nonAdmins.filter((user) => permissions.has(user.id))
+  const toRemove = nonAdmins.filter((user) => removing.has(user.id))
+  const saved =
+    toSet.length === 0
+      ? []
+      : await tx
+          .insert(spaceMembers)
+          .values(
+            toSet.map((user) => ({
+              spaceId,
+              userId: user.id,
+              permission: permissions.get(user.id),
+            })),
+          )
+          .onConflictDoUpdate({
+            target: [spaceMembers.spaceId, spaceMembers.userId],
+            set: { permission: sql`excluded."permission"` },
+          })
+          .returning({ userId: spaceMembers.userId })
+  const removed =
+    toRemove.length === 0
+      ? []
+      : await tx
+          .delete(spaceMembers)
+          .where(
+            and(
+              eq(spaceMembers.spaceId, spaceId),
+              inArray(
+                spaceMembers.userId,
+                toRemove.map((user) => user.id),
+              ),
+            ),
+          )
+          .returning({ userId: spaceMembers.userId })
+  return [...saved, ...removed].map((row) => row.userId)
+}
+
+async function announceMembers(changed: string[]) {
+  // Each of them rejoins their open drawings, so no seat keeps a stale copy
+  // of their spaces or permission.
+  await Promise.all(changed.map((userId) => rejoinUser(rooms, userId)))
+  listUpdates.notify(SPACES_CHANGED)
+  // They gained or lost the space's items.
+  if (changed.length > 0)
+    for (const update of [LISTS_CHANGED, TRASH_CHANGED] as const)
+      listUpdates.notify(update, { to: changed })
+}
+
 /**
  * Creates a space (no `id`) or updates one: its name, icon, and the members
  * the admin added or gave another permission (`set`) or took out (`remove`).
@@ -85,9 +158,7 @@ export const saveSpace = createServerFn({ method: "POST" })
       // for any other space.
       name: spaceName.nullable(),
       icon: z.enum(SPACE_ICONS),
-      set: z.array(
-        z.object({ userId: z.string(), permission: z.enum(["edit", "view"]) }),
-      ),
+      set: z.array(z.object({ userId: z.string(), permission })),
       remove: z.array(z.string()),
     }),
   )
@@ -104,62 +175,29 @@ export const saveSpace = createServerFn({ method: "POST" })
       } else {
         await tx.insert(spaces).values({ id, name: data.name, icon: data.icon })
       }
-      const permissions = new Map(
-        data.set.map((member) => [member.userId, member.permission]),
-      )
-      const removing = new Set(data.remove)
-      const named = [...permissions.keys(), ...removing]
-      const nonAdmins =
-        named.length === 0
-          ? []
-          : await tx
-              .select({ id: users.id })
-              .from(users)
-              .where(and(inArray(users.id, named), ne(users.role, "admin")))
-      const toSet = nonAdmins.filter((user) => permissions.has(user.id))
-      const toRemove = nonAdmins.filter((user) => removing.has(user.id))
-      const saved =
-        toSet.length === 0
-          ? []
-          : await tx
-              .insert(spaceMembers)
-              .values(
-                toSet.map((user) => ({
-                  spaceId: id,
-                  userId: user.id,
-                  permission: permissions.get(user.id),
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [spaceMembers.spaceId, spaceMembers.userId],
-                set: { permission: sql`excluded."permission"` },
-              })
-              .returning({ userId: spaceMembers.userId })
-      const removed =
-        toRemove.length === 0
-          ? []
-          : await tx
-              .delete(spaceMembers)
-              .where(
-                and(
-                  eq(spaceMembers.spaceId, id),
-                  inArray(
-                    spaceMembers.userId,
-                    toRemove.map((user) => user.id),
-                  ),
-                ),
-              )
-              .returning({ userId: spaceMembers.userId })
-      return [...saved, ...removed].map((row) => row.userId)
+      return changeMembers(tx, id, data)
     })
-    // Each of them rejoins their open drawings, so no seat keeps a stale copy
-    // of their spaces or permission.
-    await Promise.all(changed.map((userId) => rejoinUser(rooms, userId)))
-    listUpdates.notify(SPACES_CHANGED)
-    // They gained or lost the space's items.
-    if (changed.length > 0)
-      for (const update of [LISTS_CHANGED, TRASH_CHANGED] as const)
-        listUpdates.notify(update, { to: changed })
+    await announceMembers(changed)
+  })
+
+/** Gives one member a permission in a space, or takes them out (`null`). */
+export const setSpaceMember = createServerFn({ method: "POST" })
+  .middleware([adminMiddleware])
+  .validator(
+    z.object({
+      spaceId: z.string(),
+      userId: z.string(),
+      permission: permission.nullable(),
+    }),
+  )
+  .handler(async ({ data: { spaceId, userId, permission } }) => {
+    const changed = await db.transaction((tx) =>
+      changeMembers(tx, spaceId, {
+        set: permission ? [{ userId, permission }] : [],
+        remove: permission ? [] : [userId],
+      }),
+    )
+    await announceMembers(changed)
   })
 
 /** Only an empty space, and never Team, so no drawing is ever orphaned. */

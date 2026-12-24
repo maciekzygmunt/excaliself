@@ -284,8 +284,6 @@
   "settings_spaces_icon": "Icône",
   "settings_spaces_icon_option": "Icône {number}",
   "settings_spaces_search": "Rechercher des membres",
-  "settings_spaces_admins_note": "Les admins sont dans tous les espaces",
-  "settings_spaces_admin_always": "Admin · toujours inclus",
   "settings_spaces_no_match": "Aucun membre ne correspond",
   "settings_spaces_failed": "Impossible d'enregistrer la modification",
   "settings_spaces_save": "Enregistrer",
@@ -294,6 +292,61 @@
   "settings_spaces_permission_for": "Ce que {name} peut faire dans cet espace",
   "settings_spaces_delete": "Supprimer l'espace",
   "settings_spaces_delete_not_empty": "Seul un espace vide peut être supprimé",
+  "settings_spaces_everyone": "Tout le monde",
+  "settings_spaces_changed": "Modifiés",
+  "settings_spaces_show": "Personnes à afficher",
+  "settings_spaces_change_all": "Tout modifier ({count})",
+  "settings_spaces_remove_member": "Retirer de l'espace",
+  "settings_spaces_undo_changes": "Annuler les modifications",
+  "settings_spaces_undo_for": "Annuler la modification pour {name}",
+  "settings_spaces_was_out": "ajout",
+  "settings_spaces_was_edit": "pouvait modifier",
+  "settings_spaces_was_view": "pouvait consulter",
+  "settings_spaces_add": "Ajouter",
+  "settings_spaces_add_person": "Ajouter {name}",
+  "settings_spaces_no_changes": "Aucune modification pour l'instant",
+  "settings_spaces_search_everyone": "Afficher tout le monde",
+  "settings_spaces_count_added": "Ajouts : {count}",
+  "settings_spaces_count_removed": "Retraits : {count}",
+  "settings_spaces_count_changed": "Modifications : {count}",
+  "settings_spaces_saved": "Modifications de {space} enregistrées",
+  "settings_spaces_created": "{space} a été créé",
+  "settings_spaces_no_members": "Aucun membre pour le moment",
+  "settings_spaces_create": "Créer l'espace",
+  "settings_spaces_actions": "Actions sur l'espace",
+  "settings_spaces_people": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} personne",
+        "countPlural=many": "{count} personnes",
+        "countPlural=*": "{count} personnes"
+      }
+    }
+  ],
+  "settings_spaces_save_changes": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Enregistrer {count} modification",
+        "countPlural=many": "Enregistrer {count} modifications",
+        "countPlural=*": "Enregistrer {count} modifications"
+      }
+    }
+  ],
+  "settings_spaces_admins_always": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} administrateur est toujours dans tous les espaces",
+        "countPlural=many": "{count} administrateurs sont toujours dans tous les espaces",
+        "countPlural=*": "{count} administrateurs sont toujours dans tous les espaces"
+      }
+    }
+  ],
   "settings_invites_joins": "Espace que rejoint le nouveau membre",
   "settings_invites_permission": "Ce que le nouveau membre peut faire dans l'espace",
   "settings_invites_joins_space": "Rejoint {space}",
@@ -313,13 +366,11 @@
       }
     }
   ],
-  "settings_members_joined": "Membre depuis le {date}",
   "settings_members_role_admin": "Admin",
   "settings_members_role_member": "Membre",
   "settings_members_role_label": "Rôle de {name}",
   "settings_members_role_change_failed": "Impossible de changer le rôle",
   "settings_members_last_admin": "Le dernier administrateur ne peut pas être rétrogradé.",
-  "settings_members_actions": "Actions pour {name}",
   "settings_members_reset_password": "Réinitialiser le mot de passe",
   "settings_members_reset_pending": "Lien de réinitialisation en attente",
   "settings_members_reset_copied": "Lien de réinitialisation copié — à usage unique, valable 24 heures",
@@ -349,6 +400,25 @@
   "settings_members_demote_description": "Vous perdrez immédiatement l'accès aux paramètres de l'instance, comme les membres et les invitations. Un autre administrateur devra vous nommer à nouveau.",
   "settings_members_demote": "Me rétrograder",
   "settings_members_demoting": "Rétrogradation…",
+  "settings_clear_search": "Effacer la recherche",
+  "settings_members_shown": "{shown} membres sur {total}",
+  "settings_members_invite": "Inviter des personnes",
+  "settings_members_search": "Rechercher par nom ou e-mail",
+  "settings_members_role": "Rôle",
+  "settings_members_space": "Espace",
+  "settings_members_admins": "Administrateurs",
+  "settings_members_filter_clear": "Effacer le filtre : {filter}",
+  "settings_members_clear": "Effacer la recherche et les filtres",
+  "settings_members_joined": "Arrivée",
+  "settings_members_all_spaces": "Tous les espaces",
+  "settings_members_no_spaces": "Aucun",
+  "settings_members_spaces_count": "{count} sur {total}",
+  "settings_members_spaces_admin": "Les administrateurs peuvent modifier tous les espaces",
+  "settings_members_access_label": "Accès à {space}",
+  "settings_members_access_none": "Aucun",
+  "settings_members_access_view": "Lecture",
+  "settings_members_access_edit": "Édition",
+  "settings_members_access_failed": "Impossible de modifier l'accès",
   "settings_profile_save_failed": "Impossible d'enregistrer le nom d'affichage",
   "settings_sessions_revoke_failed": "Impossible de révoquer la session",
   "settings_sessions_sign_out_others_failed": "Impossible de déconnecter les autres sessions",

@@ -274,8 +274,6 @@
   "settings_spaces_icon": "Icon",
   "settings_spaces_icon_option": "Icon {number}",
   "settings_spaces_search": "Search members",
-  "settings_spaces_admins_note": "Admins are in every space",
-  "settings_spaces_admin_always": "Admin · always in",
   "settings_spaces_no_match": "No members match",
   "settings_spaces_failed": "Couldn't save the change",
   "settings_spaces_save": "Save",
@@ -284,6 +282,58 @@
   "settings_spaces_permission_for": "What {name} can do in this space",
   "settings_spaces_delete": "Delete space",
   "settings_spaces_delete_not_empty": "You can delete only an empty space",
+  "settings_spaces_everyone": "Everyone",
+  "settings_spaces_changed": "Changed",
+  "settings_spaces_show": "People to show",
+  "settings_spaces_change_all": "Change all {count}",
+  "settings_spaces_remove_member": "Remove from space",
+  "settings_spaces_undo_changes": "Undo changes",
+  "settings_spaces_undo_for": "Undo the change for {name}",
+  "settings_spaces_was_out": "new",
+  "settings_spaces_was_edit": "could edit",
+  "settings_spaces_was_view": "could view",
+  "settings_spaces_add": "Add",
+  "settings_spaces_add_person": "Add {name}",
+  "settings_spaces_no_changes": "No changes yet",
+  "settings_spaces_search_everyone": "Show everyone",
+  "settings_spaces_count_added": "{count} added",
+  "settings_spaces_count_removed": "{count} removed",
+  "settings_spaces_count_changed": "{count} changed",
+  "settings_spaces_saved": "Saved changes to {space}",
+  "settings_spaces_created": "Created {space}",
+  "settings_spaces_no_members": "No members yet",
+  "settings_spaces_create": "Create space",
+  "settings_spaces_actions": "Space actions",
+  "settings_spaces_people": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} person",
+        "countPlural=*": "{count} people"
+      }
+    }
+  ],
+  "settings_spaces_save_changes": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Save {count} change",
+        "countPlural=*": "Save {count} changes"
+      }
+    }
+  ],
+  "settings_spaces_admins_always": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} admin is always in every space",
+        "countPlural=*": "{count} admins are always in every space"
+      }
+    }
+  ],
   "settings_invites_joins": "Space the new member joins",
   "settings_invites_permission": "What the new member can do in the space",
   "settings_invites_joins_space": "Joins {space}",
@@ -302,13 +352,11 @@
       }
     }
   ],
-  "settings_members_joined": "Joined {date}",
   "settings_members_role_admin": "Admin",
   "settings_members_role_member": "Member",
   "settings_members_role_label": "Role for {name}",
   "settings_members_role_change_failed": "Couldn't change role",
   "settings_members_last_admin": "The last admin can't be demoted.",
-  "settings_members_actions": "Actions for {name}",
   "settings_members_reset_password": "Reset password",
   "settings_members_reset_pending": "Reset link pending",
   "settings_members_reset_copied": "Reset link copied — single-use, valid for 24 hours",
@@ -337,6 +385,25 @@
   "settings_members_demote_description": "You'll immediately lose access to instance settings like members and invites. Another admin would have to promote you back.",
   "settings_members_demote": "Demote me",
   "settings_members_demoting": "Demoting…",
+  "settings_clear_search": "Clear search",
+  "settings_members_shown": "{shown} of {total} members",
+  "settings_members_invite": "Invite people",
+  "settings_members_search": "Search by name or email",
+  "settings_members_role": "Role",
+  "settings_members_space": "Space",
+  "settings_members_admins": "Admins",
+  "settings_members_filter_clear": "Clear filter: {filter}",
+  "settings_members_clear": "Clear search and filters",
+  "settings_members_joined": "Joined",
+  "settings_members_all_spaces": "All spaces",
+  "settings_members_no_spaces": "None",
+  "settings_members_spaces_count": "{count} of {total}",
+  "settings_members_spaces_admin": "Admins can edit every space",
+  "settings_members_access_label": "Access to {space}",
+  "settings_members_access_none": "None",
+  "settings_members_access_view": "View",
+  "settings_members_access_edit": "Edit",
+  "settings_members_access_failed": "Couldn't change access",
   "settings_profile_save_failed": "Couldn't save display name",
   "settings_sessions_revoke_failed": "Couldn't revoke session",
   "settings_sessions_sign_out_others_failed": "Couldn't sign out all other sessions",

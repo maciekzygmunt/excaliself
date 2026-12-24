@@ -30,16 +30,23 @@ dialog, and so does a click on a space:
 
 - Give the space a **name** and pick an **icon**. The icon shows in the
   sidebar and in the move dialog.
-- Under **Members**, search for members and tick the ones who are in the
-  space. Next to each one, pick **Can edit** or **Can view**. Changes apply
-  when you click **Save**.
-- Admins are in every space. They are always ticked, and they get every new
+- **Members** lists who is in the space. **Everyone** lists all members of the
+  instance, so you can **Add** more. Next to each one, pick **Can edit**, **Can
+  view**, or **Remove from space**.
+- **Change all** does the same for everyone in the list at once. Search first to
+  change only the members who match.
+- **Changed** lists what you changed and lets you undo it for each member.
+  Nothing applies until you click **Save**.
+- Admins are in every space, so the lists leave them out. They get every new
   space at once. A member who stops being an admin keeps only the spaces they
   were added to.
 - You can rename Team and change its icon, but you cannot delete it.
-- **Delete space** deletes the space. Only an empty space can be deleted:
+- **Delete space**, in the **⋯** menu, deletes the space. Only an empty space can be deleted:
   move or delete its drawings and folders first, and empty them from the
   trash.
+
+To change one member's access to several spaces, open them in
+[**Members**](/docs/members/#set-access-to-spaces).
 
 A member who is taken out of a space loses its drawings at once, also in a
 drawing they have open. Their own drawings in the space stay in it.

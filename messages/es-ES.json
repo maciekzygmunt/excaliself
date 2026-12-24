@@ -284,8 +284,6 @@
   "settings_spaces_icon": "Icono",
   "settings_spaces_icon_option": "Icono {number}",
   "settings_spaces_search": "Buscar miembros",
-  "settings_spaces_admins_note": "Los admins están en todos los espacios",
-  "settings_spaces_admin_always": "Admin · siempre dentro",
   "settings_spaces_no_match": "Ningún miembro coincide",
   "settings_spaces_failed": "No se pudo guardar el cambio",
   "settings_spaces_save": "Guardar",
@@ -294,6 +292,61 @@
   "settings_spaces_permission_for": "Qué puede hacer {name} en este espacio",
   "settings_spaces_delete": "Eliminar espacio",
   "settings_spaces_delete_not_empty": "Solo se puede eliminar un espacio vacío",
+  "settings_spaces_everyone": "Todos",
+  "settings_spaces_changed": "Cambiados",
+  "settings_spaces_show": "Personas que se muestran",
+  "settings_spaces_change_all": "Cambiar todos ({count})",
+  "settings_spaces_remove_member": "Quitar del espacio",
+  "settings_spaces_undo_changes": "Deshacer los cambios",
+  "settings_spaces_undo_for": "Deshacer el cambio de {name}",
+  "settings_spaces_was_out": "nuevo",
+  "settings_spaces_was_edit": "podía editar",
+  "settings_spaces_was_view": "podía ver",
+  "settings_spaces_add": "Añadir",
+  "settings_spaces_add_person": "Añadir a {name}",
+  "settings_spaces_no_changes": "Aún no hay cambios",
+  "settings_spaces_search_everyone": "Mostrar a todos",
+  "settings_spaces_count_added": "Añadidos: {count}",
+  "settings_spaces_count_removed": "Quitados: {count}",
+  "settings_spaces_count_changed": "Cambiados: {count}",
+  "settings_spaces_saved": "Cambios guardados en {space}",
+  "settings_spaces_created": "Se creó {space}",
+  "settings_spaces_no_members": "Aún no hay miembros",
+  "settings_spaces_create": "Crear espacio",
+  "settings_spaces_actions": "Acciones del espacio",
+  "settings_spaces_people": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} persona",
+        "countPlural=many": "{count} personas",
+        "countPlural=*": "{count} personas"
+      }
+    }
+  ],
+  "settings_spaces_save_changes": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Guardar {count} cambio",
+        "countPlural=many": "Guardar {count} cambios",
+        "countPlural=*": "Guardar {count} cambios"
+      }
+    }
+  ],
+  "settings_spaces_admins_always": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} administrador está siempre en todos los espacios",
+        "countPlural=many": "{count} administradores están siempre en todos los espacios",
+        "countPlural=*": "{count} administradores están siempre en todos los espacios"
+      }
+    }
+  ],
   "settings_invites_joins": "Espacio al que se une el nuevo miembro",
   "settings_invites_permission": "Qué puede hacer el nuevo miembro en el espacio",
   "settings_invites_joins_space": "Se une a {space}",
@@ -313,13 +366,11 @@
       }
     }
   ],
-  "settings_members_joined": "Se unió el {date}",
   "settings_members_role_admin": "Admin",
   "settings_members_role_member": "Miembro",
   "settings_members_role_label": "Rol de {name}",
   "settings_members_role_change_failed": "No se ha podido cambiar el rol",
   "settings_members_last_admin": "No se puede quitar el rol al último administrador.",
-  "settings_members_actions": "Acciones para {name}",
   "settings_members_reset_password": "Restablecer contraseña",
   "settings_members_reset_pending": "Enlace de restablecimiento pendiente",
   "settings_members_reset_copied": "Enlace de restablecimiento copiado: de un solo uso, válido 24 horas",
@@ -349,6 +400,25 @@
   "settings_members_demote_description": "Perderás al momento el acceso a los ajustes de la instancia, como miembros e invitaciones. Otro administrador tendría que devolverte el rol.",
   "settings_members_demote": "Quitarme el rol",
   "settings_members_demoting": "Quitando el rol…",
+  "settings_clear_search": "Borrar la búsqueda",
+  "settings_members_shown": "{shown} de {total} miembros",
+  "settings_members_invite": "Invitar a personas",
+  "settings_members_search": "Buscar por nombre o correo",
+  "settings_members_role": "Rol",
+  "settings_members_space": "Espacio",
+  "settings_members_admins": "Administradores",
+  "settings_members_filter_clear": "Quitar el filtro: {filter}",
+  "settings_members_clear": "Borrar la búsqueda y los filtros",
+  "settings_members_joined": "Se unió",
+  "settings_members_all_spaces": "Todos los espacios",
+  "settings_members_no_spaces": "Ninguno",
+  "settings_members_spaces_count": "{count} de {total}",
+  "settings_members_spaces_admin": "Los administradores pueden editar todos los espacios",
+  "settings_members_access_label": "Acceso a {space}",
+  "settings_members_access_none": "Ninguno",
+  "settings_members_access_view": "Ver",
+  "settings_members_access_edit": "Editar",
+  "settings_members_access_failed": "No se pudo cambiar el acceso",
   "settings_profile_save_failed": "No se ha podido guardar el nombre visible",
   "settings_sessions_revoke_failed": "No se ha podido revocar la sesión",
   "settings_sessions_sign_out_others_failed": "No se han podido cerrar las demás sesiones",

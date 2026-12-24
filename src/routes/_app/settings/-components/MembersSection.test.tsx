@@ -6,8 +6,11 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
+import type { ComponentProps } from "react"
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import { getCurrentUser } from "@/features/account/server"
 import { type AdminUser, usersQueryOptions } from "@/features/admin/queries"
@@ -23,6 +26,11 @@ import {
   getPendingPasswordResets,
   revokePasswordReset,
 } from "@/features/password-resets/server"
+import {
+  type AdminSpace,
+  adminSpacesQueryOptions,
+} from "@/features/spaces/admin-queries"
+import { listSpaces, setSpaceMember } from "@/features/spaces/admin-server"
 import { MembersSection } from "./MembersSection"
 
 // The query modules import the server functions, which import the db — stub
@@ -43,6 +51,11 @@ vi.mock("@/features/password-resets/server", () => ({
   revokePasswordReset: vi.fn(),
 }))
 
+vi.mock("@/features/spaces/admin-server", () => ({
+  listSpaces: vi.fn(),
+  setSpaceMember: vi.fn(),
+}))
+
 const { toastMock, navigateMock, invalidateMock } = vi.hoisted(() => ({
   toastMock: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
   navigateMock: vi.fn(),
@@ -50,6 +63,9 @@ const { toastMock, navigateMock, invalidateMock } = vi.hoisted(() => ({
 }))
 vi.mock("sonner", () => ({ toast: toastMock }))
 vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, ...rest }: ComponentProps<"a"> & { to: string }) => (
+    <a href={to} {...rest} />
+  ),
   useNavigate: () => navigateMock,
   useRouter: () => ({ invalidate: invalidateMock }),
 }))
@@ -79,6 +95,24 @@ const members: AdminUser[] = [
     image: null,
     role: "user" as const,
     createdAt: new Date("2026-03-10T12:00:00Z"),
+  },
+]
+
+// Bea edits in Design, Cy views in Team.
+const spaces: AdminSpace[] = [
+  {
+    id: "team",
+    name: null,
+    icon: null,
+    members: [{ userId: "user-cy", permission: "view" }],
+    itemCount: 0,
+  },
+  {
+    id: "design",
+    name: "Design",
+    icon: "palette",
+    members: [{ userId: "user-bea", permission: "edit" }],
+    itemCount: 0,
   },
 ]
 
@@ -124,6 +158,8 @@ beforeAll(() => {
 beforeEach(() => {
   vi.mocked(setUserRole).mockReset().mockResolvedValue(undefined)
   vi.mocked(getAllUsers).mockReset()
+  vi.mocked(listSpaces).mockReset().mockResolvedValue(spaces)
+  vi.mocked(setSpaceMember).mockReset().mockResolvedValue(undefined)
   vi.mocked(deleteUser).mockReset()
   vi.mocked(getUserContentCounts).mockReset()
   vi.mocked(getCurrentUser).mockReset().mockResolvedValue(viewer)
@@ -165,38 +201,38 @@ function renderSection({
     )
   }
   queryClient.setQueryData(currentUserQueryOptions().queryKey, viewer)
+  queryClient.setQueryData(adminSpacesQueryOptions().queryKey, spaces)
   return render(
     <QueryClientProvider client={queryClient}>
-      <MembersSection />
+      <TooltipProvider>
+        <MembersSection />
+      </TooltipProvider>
     </QueryClientProvider>,
   )
 }
 
 const flush = () => act(async () => {})
 
-function openRowMenu(name: string) {
-  const trigger = screen.getByRole("button", { name: `Actions for ${name}` })
-  fireEvent.pointerDown(trigger)
-  fireEvent.click(trigger)
-}
+const row = (name: string) =>
+  screen.getByRole("button", { name: new RegExp(`${name}@example`, "i") })
+/** Opens the member's side panel. */
+const openPanel = (name: string) => fireEvent.click(row(name))
+const panelButton = (name: string) => screen.getByRole("button", { name })
 
-// The role control is a Base UI Select: the trigger is a combobox button
-// whose text is the current role; picking means open + click an option.
-const roleSelect = (displayName: string) =>
-  screen.getByRole("combobox", {
-    name: `Role for ${displayName}`,
-  }) as HTMLButtonElement
-
-function chooseRole(displayName: string, label: string) {
-  const trigger = roleSelect(displayName)
-  fireEvent.pointerDown(trigger)
-  fireEvent.click(trigger)
-  // Base UI commits a selection on the full press-release-click sequence
-  const option = screen.getByRole("option", { name: label })
-  fireEvent.pointerDown(option)
-  fireEvent.pointerUp(option)
-  fireEvent.click(option)
-}
+const isPicked = (group: string, label: string) =>
+  within(
+    screen.getByRole("radiogroup", { name: group, hidden: true }),
+  ).getByRole<HTMLInputElement>("radio", { name: label, hidden: true }).checked
+const pick = (group: string, label: string) =>
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: group })).getByRole("radio", {
+      name: label,
+    }),
+  )
+const shownRows = () =>
+  screen
+    .getAllByRole("listitem")
+    .map((item) => /(ada|bea|cy)@/.exec(item.textContent ?? "")?.[1])
 
 test("the header shows the member count", () => {
   renderSection()
@@ -208,46 +244,88 @@ test("a single member is counted in the singular", () => {
   expect(screen.getByText("1 member")).not.toBeNull()
 })
 
-test("members are listed by join date with display name, email, and joined date", () => {
+test("each row shows the name, email, spaces, role and join date", () => {
   renderSection()
 
-  // ada has no display name, so the email prefix stands in (spec §5.12).
-  const names = screen
-    .getAllByRole("listitem")
-    .map((item) => item.querySelector("p")?.textContent)
-  expect(names).toEqual(["ada", "Bea", "Cy"])
-
-  expect(screen.getByText("ada@example.com")).not.toBeNull()
-  expect(
-    screen.getByText(
-      `Joined ${new Date("2026-01-05T12:00:00Z").toLocaleDateString()}`,
-    ),
-  ).not.toBeNull()
+  // The first admin has no display name, so the email prefix stands in.
+  expect(shownRows()).toEqual(["ada", "bea", "cy"])
+  expect(row("ada").textContent).toContain("All spacesAdmin")
+  expect(row("Bea").textContent).toContain("DesignMember")
+  expect(row("Bea").textContent).toContain("Feb 1, 2026")
 })
 
-test("every row carries the shared initials avatar", () => {
-  const { container } = renderSection()
-  // UserAvatar is decorative (aria-hidden).
-  expect(
-    container.querySelectorAll("span[aria-hidden='true'].rounded-full"),
-  ).toHaveLength(3)
+test("search and filters narrow the list together, and clear together", async () => {
+  const pendingResets = [{ userId: "user-cy" }]
+  vi.mocked(getPendingPasswordResets).mockResolvedValue(pendingResets)
+  renderSection({ pendingResets })
+  const filter = async (menu: string, option: string) => {
+    const trigger = screen.getByRole("button", { name: menu })
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    fireEvent.click(await screen.findByRole("menuitem", { name: option }))
+  }
+  // Admins are in every space.
+  await filter("Space", "Design")
+  expect(shownRows()).toEqual(["ada", "bea"])
+  await filter("Role", "Members")
+  expect(shownRows()).toEqual(["bea"])
+  expect(screen.getByText("1 of 3 members")).toBeTruthy()
+
+  fireEvent.change(screen.getByLabelText("Search by name or email"), {
+    target: { value: "zzz" },
+  })
+  fireEvent.click(
+    screen.getByRole("button", { name: "Clear search and filters" }),
+  )
+  expect(shownRows()).toEqual(["ada", "bea", "cy"])
+
+  await filter("Role", "Reset link pending")
+  expect(shownRows()).toEqual(["cy"])
 })
 
-test("every row except your own offers an actions menu", () => {
+test("the panel changes access to one space at once", async () => {
+  // A never-settling call proves the change shows before the server answers.
+  vi.mocked(setSpaceMember).mockReturnValue(new Promise(() => {}))
   renderSection()
-  // Covers both the no-self-delete and sole-admin UI blocks — see the
-  // rationale comment in MembersSection.
-  expect(screen.queryByRole("button", { name: "Actions for ada" })).toBeNull()
-  expect(screen.getByRole("button", { name: "Actions for Bea" })).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Actions for Cy" })).toBeTruthy()
+  openPanel("Bea")
+  expect(isPicked("Access to Design", "Edit")).toBe(true)
+  expect(isPicked("Access to Team", "None")).toBe(true)
+
+  pick("Access to Team", "View")
+  await waitFor(() => expect(isPicked("Access to Team", "View")).toBe(true))
+  expect(screen.getByText("2 of 2")).toBeTruthy()
+  await waitFor(() =>
+    expect(vi.mocked(setSpaceMember).mock.calls[0]?.[0]).toEqual({
+      data: { spaceId: "team", userId: "user-bea", permission: "view" },
+    }),
+  )
+})
+
+test("a refused access change goes back to what the server has", async () => {
+  vi.mocked(setSpaceMember).mockRejectedValue(new Error("boom"))
+  renderSection()
+  openPanel("Bea")
+  pick("Access to Design", "None")
+
+  await waitFor(() =>
+    expect(toastMock.error).toHaveBeenCalledWith("Couldn't change access"),
+  )
+  await waitFor(() => expect(isPicked("Access to Design", "Edit")).toBe(true))
+})
+
+test("your own panel offers no reset or delete", () => {
+  renderSection()
+  openPanel("ada")
+  expect(screen.queryByRole("button", { name: "Reset password" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Delete user" })).toBeNull()
 })
 
 test("Reset password generates a link, copies it, and confirms with a toast", async () => {
   vi.mocked(createPasswordReset).mockResolvedValue({ token: "tok-xyz" })
   renderSection()
 
-  openRowMenu("Bea")
-  fireEvent.click(screen.getByRole("menuitem", { name: /reset password/i }))
+  openPanel("Bea")
+  fireEvent.click(panelButton("Reset password"))
 
   await waitFor(() => {
     expect(createPasswordReset).toHaveBeenCalledWith({
@@ -267,8 +345,8 @@ test("admins can be reset too — another admin's row offers Reset password", as
   renderSection({ users: twoAdmins })
 
   // Bea is an admin here; her row still carries the reset action.
-  openRowMenu("Bea")
-  fireEvent.click(screen.getByRole("menuitem", { name: /reset password/i }))
+  openPanel("Bea")
+  fireEvent.click(panelButton("Reset password"))
 
   await waitFor(() => {
     expect(createPasswordReset).toHaveBeenCalledWith({
@@ -282,6 +360,7 @@ test("a pending reset shows a row hint with a revoke action", async () => {
 
   // Only Bea's row hints at the outstanding link.
   expect(screen.getAllByText("Reset link pending")).toHaveLength(1)
+  openPanel("Bea")
 
   fireEvent.click(screen.getByRole("button", { name: "Revoke" }))
   await waitFor(() => {
@@ -293,8 +372,9 @@ test("a pending reset shows a row hint with a revoke action", async () => {
   })
 })
 
-test("rows without a pending reset show no hint or revoke", () => {
+test("without a pending reset there is no hint or revoke", () => {
   renderSection()
+  openPanel("Bea")
   expect(screen.queryByText("Reset link pending")).toBeNull()
   expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull()
 })
@@ -307,8 +387,8 @@ test("Delete user opens the tier-3 dialog with live content counts and an email 
   })
   renderSection()
 
-  openRowMenu("Bea")
-  fireEvent.click(screen.getByRole("menuitem", { name: /delete user/i }))
+  openPanel("Bea")
+  fireEvent.click(panelButton("Delete user"))
   await flush()
 
   expect(getUserContentCounts).toHaveBeenCalledWith({ data: "user-bea" })
@@ -341,8 +421,8 @@ test("the delete confirm counts only Bea's Private items and says their Team dra
   })
   renderSection()
 
-  openRowMenu("Bea")
-  fireEvent.click(screen.getByRole("menuitem", { name: /delete user/i }))
+  openPanel("Bea")
+  fireEvent.click(panelButton("Delete user"))
 
   expect(
     await screen.findByText(
@@ -359,8 +439,8 @@ test("with only Team work the delete confirm says nothing private is destroyed",
   })
   renderSection()
 
-  openRowMenu("Bea")
-  fireEvent.click(screen.getByRole("menuitem", { name: /delete user/i }))
+  openPanel("Bea")
+  fireEvent.click(panelButton("Delete user"))
 
   expect(
     await screen.findByText(
@@ -373,8 +453,8 @@ test("a failed counts fetch explains itself and keeps confirm gated", async () =
   vi.mocked(getUserContentCounts).mockRejectedValue(new Error("boom"))
   renderSection()
 
-  openRowMenu("Bea")
-  fireEvent.click(screen.getByRole("menuitem", { name: /delete user/i }))
+  openPanel("Bea")
+  fireEvent.click(panelButton("Delete user"))
 
   expect(
     await screen.findByText(/Couldn't load Bea's content counts/),
@@ -392,8 +472,8 @@ test("the confirm stays gated while the counts are still loading", async () => {
   vi.mocked(getUserContentCounts).mockReturnValue(new Promise(() => {}))
   renderSection()
 
-  openRowMenu("Bea")
-  fireEvent.click(screen.getByRole("menuitem", { name: /delete user/i }))
+  openPanel("Bea")
+  fireEvent.click(panelButton("Delete user"))
   await flush()
 
   fireEvent.change(screen.getByRole("textbox"), {
@@ -422,13 +502,17 @@ test("confirming deletes the user and the refreshed list drops them", async () =
       : members,
   )
 
-  openRowMenu("Bea")
-  fireEvent.click(screen.getByRole("menuitem", { name: /delete user/i }))
+  openPanel("Bea")
+  fireEvent.click(panelButton("Delete user"))
   await flush()
   fireEvent.change(screen.getByRole("textbox"), {
     target: { value: "bea@example.com" },
   })
-  fireEvent.click(screen.getByRole("button", { name: "Delete user" }))
+  const confirm = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Delete user",
+  })
+  await waitFor(() => expect(confirm.disabled).toBe(false))
+  fireEvent.click(confirm)
   await flush()
 
   expect(deleteUser).toHaveBeenCalledWith({ data: "user-bea" })
@@ -436,36 +520,26 @@ test("confirming deletes the user and the refreshed list drops them", async () =
   expect(screen.queryByRole("alertdialog")).toBeNull()
 })
 
-test("every row shows a role select reflecting the current role", () => {
+const roleOf = (name: string) =>
+  isPicked(`Role for ${name}`, "Admin") ? "Admin" : "Member"
+const chooseRole = (name: string, label: string) => {
+  openPanel(name)
+  pick(`Role for ${name}`, label)
+}
+
+test("the sole admin can't be demoted, and the panel says why", () => {
   renderSection()
-  expect(roleSelect("ada").textContent).toBe("Admin")
-  expect(roleSelect("Bea").textContent).toBe("Member")
-  expect(roleSelect("Cy").textContent).toBe("Member")
+  chooseRole("ada", "Member")
+  expect(roleOf("ada")).toBe("Admin")
+  expect(screen.getByText("The last admin can't be demoted.")).toBeTruthy()
+  expect(setUserRole).not.toHaveBeenCalled()
 })
 
-test("the sole admin's select is disabled with an explanation", async () => {
-  renderSection()
-  const select = roleSelect("ada")
-  expect(select.disabled).toBe(true)
-
-  // The tooltip listens on the focusable wrapper around the disabled trigger.
-  fireEvent.focus(select.parentElement as HTMLElement)
-  await waitFor(() =>
-    expect(
-      screen.getAllByText("The last admin can't be demoted.").length,
-    ).toBeGreaterThan(0),
-  )
-})
-
-test("an admin can be demoted while another admin remains", async () => {
-  // A never-settling call proves the flip happens before the server answers.
+test("a role change applies optimistically", async () => {
   vi.mocked(setUserRole).mockReturnValue(new Promise(() => {}))
   renderSection({ users: twoAdmins })
-  const select = roleSelect("Bea")
-  expect(select.disabled).toBe(false)
-
   chooseRole("Bea", "Member")
-  await waitFor(() => expect(roleSelect("Bea").textContent).toBe("Member"))
+  await waitFor(() => expect(roleOf("Bea")).toBe("Member"))
   // react-query passes a context object as a second argument.
   await waitFor(() =>
     expect(vi.mocked(setUserRole).mock.calls[0]?.[0]).toEqual({
@@ -474,43 +548,28 @@ test("an admin can be demoted while another admin remains", async () => {
   )
 })
 
-test("promoting a member applies optimistically", async () => {
-  vi.mocked(setUserRole).mockReturnValue(new Promise(() => {}))
-  renderSection()
-  chooseRole("Bea", "Admin")
-  await waitFor(() => expect(roleSelect("Bea").textContent).toBe("Admin"))
-  await waitFor(() =>
-    expect(vi.mocked(setUserRole).mock.calls[0]?.[0]).toEqual({
-      data: { userId: "user-bea", role: "admin" },
-    }),
-  )
-})
-
 test("a rejected role change rolls back with an error toast", async () => {
   vi.mocked(setUserRole).mockRejectedValue(new Error("boom"))
   renderSection()
-
   chooseRole("Bea", "Admin")
 
   await waitFor(() =>
     expect(toastMock.error).toHaveBeenCalledWith("Couldn't change role"),
   )
-  await waitFor(() => expect(roleSelect("Bea").textContent).toBe("Member"))
+  await waitFor(() => expect(roleOf("Bea")).toBe("Member"))
 })
 
-test("demoting yourself asks for confirmation before anything is sent", () => {
+test("demoting yourself asks for confirmation before anything is sent", async () => {
   renderSection({ users: twoAdmins })
   chooseRole("ada", "Member")
 
   expect(screen.getByText("Leave the admin role?")).not.toBeNull()
+  expect(roleOf("ada")).toBe("Admin")
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  await waitFor(() =>
+    expect(screen.queryByText("Leave the admin role?")).toBeNull(),
+  )
   expect(setUserRole).not.toHaveBeenCalled()
-  // The select stays on Admin until the demotion is confirmed. The open
-  // modal aria-hides the page behind it, hence the hidden query.
-  const select = screen.getByRole("combobox", {
-    name: "Role for ada",
-    hidden: true,
-  })
-  expect(select.textContent).toBe("Admin")
 })
 
 test("confirming a self-demote applies it and leaves the admin area", async () => {
@@ -529,18 +588,6 @@ test("confirming a self-demote applies it and leaves the admin area", async () =
     expect(navigateMock).toHaveBeenCalledWith({ to: "/settings" }),
   )
   await waitFor(() => expect(invalidateMock).toHaveBeenCalled())
-})
-
-test("cancelling a self-demote changes nothing", async () => {
-  renderSection({ users: twoAdmins })
-  chooseRole("ada", "Member")
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
-
-  await waitFor(() =>
-    expect(screen.queryByText("Leave the admin role?")).toBeNull(),
-  )
-  expect(setUserRole).not.toHaveBeenCalled()
-  expect(roleSelect("ada").textContent).toBe("Admin")
 })
 
 test("a failed self-demote keeps the dialog open with an error toast", async () => {

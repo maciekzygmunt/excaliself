@@ -27,6 +27,8 @@ export function SpacesSection() {
   const [open, setOpen] = useState(false)
   // Kept across close so the dialog doesn't change during its exit.
   const [editing, setEditing] = useState<AdminSpace | null>(null)
+  // Each open starts a fresh form.
+  const [session, setSession] = useState(0)
 
   // The admin's own spaces drive their sidebar, so refetch those too.
   const refresh = () =>
@@ -36,6 +38,7 @@ export function SpacesSection() {
     ])
   const edit = (space: AdminSpace | null) => {
     setEditing(space)
+    setSession((n) => n + 1)
     setOpen(true)
   }
 
@@ -51,10 +54,9 @@ export function SpacesSection() {
           </p>
         </div>
         <Button
-          variant="outline"
           size="sm"
           onClick={() => edit(null)}
-          className="h-8 shrink-0 px-3 text-xs"
+          className="shrink-0 text-xs"
         >
           <Plus className="size-3.5" />
           {m.settings_spaces_new()}
@@ -65,7 +67,7 @@ export function SpacesSection() {
         {spaces.map((space, index) => (
           <li
             key={space.id}
-            className={index === 0 ? "" : "border-t border-border/60"}
+            className={index === 0 ? "" : "border-t border-hairline"}
           >
             <SpaceRow space={space} users={users} onOpen={() => edit(space)} />
           </li>
@@ -73,6 +75,7 @@ export function SpacesSection() {
       </ul>
 
       <SpaceDialog
+        key={session}
         open={open}
         space={editing}
         users={users}
@@ -102,38 +105,37 @@ function SpaceRow({
     <button
       type="button"
       onClick={onOpen}
-      className="group flex w-full items-center gap-3 rounded-md px-1 py-2.5 text-left transition-colors hover:bg-accent/50"
+      className="group flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={2} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm text-foreground">
           {sharedSpaceName(space)}
         </span>
-        <span className="block text-[11px] text-muted-foreground/70">
+        <span className="block text-xs text-muted-foreground tabular-nums">
           {m.settings_spaces_counts({
             members: members.length,
             items: space.itemCount,
           })}
         </span>
       </span>
-      <span className="flex shrink-0 -space-x-1.5">
+      <span className="flex shrink-0 gap-1 max-sm:hidden">
         {members.slice(0, AVATARS_SHOWN).map((user) => (
           <UserAvatar
             key={user.id}
             initials={userInitials(user)}
             image={user.image}
-            className="size-6 ring-2 ring-panel"
           />
         ))}
       </span>
       {members.length > AVATARS_SHOWN && (
-        <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums max-sm:hidden">
           +{members.length - AVATARS_SHOWN}
         </span>
       )}
       <ChevronRight
         aria-hidden
-        className="size-4 shrink-0 text-muted-foreground/40 transition-colors group-hover:text-muted-foreground"
+        className="size-4 shrink-0 text-muted-foreground/50 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
       />
     </button>
   )

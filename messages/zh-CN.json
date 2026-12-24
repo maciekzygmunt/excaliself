@@ -264,8 +264,6 @@
   "settings_spaces_icon": "图标",
   "settings_spaces_icon_option": "图标 {number}",
   "settings_spaces_search": "搜索成员",
-  "settings_spaces_admins_note": "管理员在所有空间中",
-  "settings_spaces_admin_always": "管理员 · 始终在内",
   "settings_spaces_no_match": "没有匹配的成员",
   "settings_spaces_failed": "无法保存更改",
   "settings_spaces_save": "保存",
@@ -274,6 +272,55 @@
   "settings_spaces_permission_for": "{name} 在此空间中的权限",
   "settings_spaces_delete": "删除空间",
   "settings_spaces_delete_not_empty": "只能删除空的空间",
+  "settings_spaces_everyone": "所有人",
+  "settings_spaces_changed": "已更改",
+  "settings_spaces_show": "显示的人员",
+  "settings_spaces_change_all": "全部更改（{count}）",
+  "settings_spaces_remove_member": "从空间中移除",
+  "settings_spaces_undo_changes": "撤销更改",
+  "settings_spaces_undo_for": "撤销对 {name} 的更改",
+  "settings_spaces_was_out": "新增",
+  "settings_spaces_was_edit": "原为可编辑",
+  "settings_spaces_was_view": "原为可查看",
+  "settings_spaces_add": "添加",
+  "settings_spaces_add_person": "添加 {name}",
+  "settings_spaces_no_changes": "尚无更改",
+  "settings_spaces_search_everyone": "显示所有人",
+  "settings_spaces_count_added": "新增 {count} 人",
+  "settings_spaces_count_removed": "移除 {count} 人",
+  "settings_spaces_count_changed": "更改 {count} 人",
+  "settings_spaces_saved": "已保存对 {space} 的更改",
+  "settings_spaces_created": "已创建 {space}",
+  "settings_spaces_no_members": "还没有成员",
+  "settings_spaces_create": "创建空间",
+  "settings_spaces_actions": "空间操作",
+  "settings_spaces_people": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=*": "{count} 人"
+      }
+    }
+  ],
+  "settings_spaces_save_changes": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=*": "保存 {count} 项更改"
+      }
+    }
+  ],
+  "settings_spaces_admins_always": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=*": "{count} 位管理员始终在所有空间中"
+      }
+    }
+  ],
   "settings_invites_joins": "新成员加入的空间",
   "settings_invites_permission": "新成员在空间中的权限",
   "settings_invites_joins_space": "加入 {space}",
@@ -291,13 +338,11 @@
       }
     }
   ],
-  "settings_members_joined": "{date} 加入",
   "settings_members_role_admin": "管理员",
   "settings_members_role_member": "成员",
   "settings_members_role_label": "{name} 的角色",
   "settings_members_role_change_failed": "无法更改角色",
   "settings_members_last_admin": "最后一位管理员不能被降级。",
-  "settings_members_actions": "{name} 的操作",
   "settings_members_reset_password": "重置密码",
   "settings_members_reset_pending": "重置链接待使用",
   "settings_members_reset_copied": "重置链接已复制 — 仅可使用一次，24 小时内有效",
@@ -325,6 +370,25 @@
   "settings_members_demote_description": "你将立即失去成员、邀请等实例设置的访问权限，之后只有其他管理员才能把你恢复为管理员。",
   "settings_members_demote": "将我降级",
   "settings_members_demoting": "正在降级…",
+  "settings_clear_search": "清除搜索",
+  "settings_members_shown": "{shown}/{total} 位成员",
+  "settings_members_invite": "邀请成员",
+  "settings_members_search": "按姓名或邮箱搜索",
+  "settings_members_role": "角色",
+  "settings_members_space": "空间",
+  "settings_members_admins": "管理员",
+  "settings_members_filter_clear": "清除筛选：{filter}",
+  "settings_members_clear": "清除搜索和筛选",
+  "settings_members_joined": "加入日期",
+  "settings_members_all_spaces": "所有空间",
+  "settings_members_no_spaces": "无",
+  "settings_members_spaces_count": "{count}/{total}",
+  "settings_members_spaces_admin": "管理员可以编辑所有空间",
+  "settings_members_access_label": "对 {space} 的访问权限",
+  "settings_members_access_none": "无",
+  "settings_members_access_view": "查看",
+  "settings_members_access_edit": "编辑",
+  "settings_members_access_failed": "无法更改访问权限",
   "settings_profile_save_failed": "无法保存显示名称",
   "settings_sessions_revoke_failed": "无法撤销会话",
   "settings_sessions_sign_out_others_failed": "无法退出其他会话",
