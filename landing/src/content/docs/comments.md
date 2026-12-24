@@ -10,7 +10,8 @@ thread, and resolve it when it is done.
 
 1. Click **Comments** in the top-right corner of the drawing. On a narrow
    window, open the main menu and click **Comments**.
-2. Click **Add comment**, then click a spot on the canvas.
+2. Click **Add comment**. The cursor turns into a comment pin. Click a spot on
+   the canvas.
 3. Write your comment and press **Enter**. **Shift+Enter** adds a new line.
 
 To skip the panel, press **C** on the canvas, or choose **Add comment** in

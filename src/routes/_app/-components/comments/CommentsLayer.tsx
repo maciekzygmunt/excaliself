@@ -47,6 +47,10 @@ import {
 
 /** The Excalidraw tool for comment mode. Set it to start placing a comment. */
 export const COMMENT_TOOL = { type: "custom", customType: "comment" } as const
+/** A small pin. Its tip, at 3 21, is the hotspot: the new pin lands there. */
+const COMMENT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M3 21V12a9 9 0 1 1 9 9Z" fill="#fff" stroke="#1b1b1f" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+)}") 3 21, crosshair`
 /** Screen pixels around a shape that still count as a click on it. */
 const HIT_TOLERANCE_PX = 6
 const CARD_WIDTH = 320
@@ -396,11 +400,18 @@ export const CommentsLayer = memo(function CommentsLayer({
       </div>
 
       {placing && (
-        <div className="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center">
-          <p className="rounded-full bg-popover px-3 py-1.5 text-xs shadow-md ring-1 ring-border">
-            {m.comments_placing_hint()}
-          </p>
-        </div>
+        <>
+          {/* Not the API's setCursor: the next move clears it. Excalidraw's
+              inline hand cursor still wins while panning. */}
+          <style>
+            {`.excalidraw canvas.interactive { cursor: ${COMMENT_CURSOR} }`}
+          </style>
+          <div className="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center">
+            <p className="rounded-full bg-popover px-3 py-1.5 text-xs shadow-md ring-1 ring-border">
+              {m.comments_placing_hint()}
+            </p>
+          </div>
+        </>
       )}
 
       {(draft || openThread) && (
