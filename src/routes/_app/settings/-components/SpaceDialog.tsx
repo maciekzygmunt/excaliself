@@ -1,20 +1,22 @@
 import { useMutation } from "@tanstack/react-query"
-import { Search } from "lucide-react"
-import { type FormEvent, type KeyboardEvent, useRef, useState } from "react"
+import { ChevronDown, MoreHorizontal, Undo2 } from "lucide-react"
+import { type FormEvent, type KeyboardEvent, useState } from "react"
 import { toast } from "sonner"
 import { SPACE_ICON_COMPONENTS, spaceIconKey } from "@/components/space-icon"
 import { sharedSpaceName } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { UserAvatar } from "@/components/user-avatar"
-import { userDisplayName, userInitials } from "@/features/account/display-name"
+import { userDisplayName } from "@/features/account/display-name"
 import type { AdminUser } from "@/features/admin/queries"
 import type { AdminSpace } from "@/features/spaces/admin-queries"
 import { deleteSpace, saveSpace } from "@/features/spaces/admin-server"
@@ -26,13 +28,23 @@ import {
 } from "@/features/spaces/space-ids"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
-import { PermissionSelect } from "./PermissionSelect"
+import { matchesPerson, PersonCell } from "./PersonCell"
+import { SearchField } from "./SearchField"
+import { Segmented } from "./Segmented"
 
 const MAX_SPACE_NAME = 60
 
+type Tab = "members" | "everyone" | "changed"
+
+const PERMISSION_LABELS: Record<SpacePermission, () => string> = {
+  edit: m.spaces_permission_edit,
+  view: m.spaces_permission_view,
+}
+
 /**
- * Creates a space (`space` null) or edits one: icon, name, and members in one
- * form that saves on Save. Admins are in every space, so they stay checked.
+ * Creates a space (`space` null) or edits one: icon, name and members in one
+ * form that saves on Save. Admins are in every space, so it doesn't list them.
+ * Key it per open, so each one starts from the space as it is then.
  */
 export function SpaceDialog({
   open,
@@ -47,60 +59,54 @@ export function SpaceDialog({
   onOpenChange: (open: boolean) => void
   onSaved: () => Promise<unknown>
 }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* The form stays while the dialog fades out, or the dialog would collapse.
-          Inert, so a late Enter can't save what was just cancelled. */}
-      <DialogContent
-        inert={!open}
-        className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto sm:max-w-md"
-      >
-        <SpaceForm
-          key={space?.id ?? "new"}
-          space={space}
-          users={users}
-          onDone={() => onOpenChange(false)}
-          onSaved={onSaved}
-        />
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function SpaceForm({
-  space,
-  users,
-  onDone,
-  onSaved,
-}: {
-  space: AdminSpace | null
-  users: AdminUser[]
-  onDone: () => void
-  onSaved: () => Promise<unknown>
-}) {
   const isTeam = space?.id === TEAM_SPACE
   const defaultName = space ? sharedSpaceName(space) : ""
+  const defaultIcon = space ? spaceIconKey(space) : "building"
   const [name, setName] = useState(defaultName)
-  const [icon, setIcon] = useState<SpaceIcon>(
-    space ? spaceIconKey(space) : "building",
-  )
-  // Each member's permission. Admins are always ticked, can edit, and can't be
-  // changed, so only what the admin changes in the list is sent.
+  const [icon, setIcon] = useState<SpaceIcon>(defaultIcon)
+
+  const people = users.filter((user) => user.role !== "admin")
+  const adminCount = users.length - people.length
+  // As it was when the dialog opened: only what differs from it is sent.
   const [initial] = useState(
     () =>
-      new Map<string, SpacePermission>([
-        ...(space?.members ?? []).map(
-          (member) => [member.userId, member.permission] as const,
-        ),
-        ...users
-          .filter((user) => user.role === "admin")
-          .map((user) => [user.id, "edit"] as const),
-      ]),
+      new Map(
+        space?.members.map(({ userId, permission }) => [userId, permission]),
+      ),
   )
   const [members, setMembers] = useState(initial)
-  // What each unticked member had, so ticking them again gives it back.
-  const unticked = useRef(new Map<string, SpacePermission>())
+  const isChanged = (id: string) => initial.get(id) !== members.get(id)
+  const changed = people.filter((user) => isChanged(user.id))
+  const added = changed.filter((user) => !initial.has(user.id)).length
+  const removed = changed.filter((user) => !members.has(user.id)).length
+
+  const [tab, setTab] = useState<Tab>(initial.size > 0 ? "members" : "everyone")
   const [query, setQuery] = useState("")
+  const shown = people.filter(
+    (user) =>
+      matchesPerson(user, query) &&
+      (tab === "everyone" ||
+        (tab === "changed"
+          ? isChanged(user.id)
+          : // Someone just removed stays, so a slip is one click to undo.
+            members.has(user.id) || initial.has(user.id))),
+  )
+
+  /** Null takes them out of the space. */
+  const setPermission = (
+    changing: AdminUser[],
+    next: (id: string) => SpacePermission | null | undefined,
+  ) => {
+    const draft = new Map(members)
+    for (const { id } of changing) {
+      const permission = next(id)
+      if (permission) draft.set(id, permission)
+      else draft.delete(id)
+    }
+    setMembers(draft)
+  }
+  const undo = (changing: AdminUser[]) =>
+    setPermission(changing, (id) => initial.get(id))
 
   const save = useMutation({
     mutationFn: () =>
@@ -113,237 +119,428 @@ function SpaceForm({
               ? null
               : name.trim(),
           icon,
-          set: [...members]
-            .filter(([id, permission]) => initial.get(id) !== permission)
-            .map(([userId, permission]) => ({ userId, permission })),
-          remove: [...initial.keys()].filter((id) => !members.has(id)),
+          set: changed.flatMap(({ id }) => {
+            const permission = members.get(id)
+            return permission ? [{ userId: id, permission }] : []
+          }),
+          remove: changed.filter(({ id }) => !members.has(id)).map((u) => u.id),
         },
       }),
-    onSuccess: onDone,
+    onSuccess: () => {
+      toast.success(
+        space
+          ? m.settings_spaces_saved({ space: name.trim() })
+          : m.settings_spaces_created({ space: name.trim() }),
+      )
+      onOpenChange(false)
+    },
     onError: () => toast.error(m.settings_spaces_failed()),
     onSettled: onSaved,
   })
   const remove = useMutation({
     mutationFn: (id: string) => deleteSpace({ data: { id } }),
-    onSuccess: onDone,
+    onSuccess: () => onOpenChange(false),
     onError: () => toast.error(m.settings_spaces_failed()),
     onSettled: onSaved,
   })
 
+  const dirty =
+    changed.length > 0 || name.trim() !== defaultName || icon !== defaultIcon
+
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (name.trim()) save.mutate()
+    if (name.trim() && dirty && !save.isPending) save.mutate()
   }
-  /** Null takes them out of the space. */
-  const setMember = (userId: string, permission: SpacePermission | null) =>
-    setMembers((current) => {
-      const next = new Map(current)
-      if (permission) next.set(userId, permission)
-      else next.delete(userId)
-      return next
-    })
-
-  /** Enter in the search or on a checkbox would submit the form. */
+  /** Enter in the search would submit the form. */
   const keepEnterFromSaving = (e: KeyboardEvent) => {
     if (e.key === "Enter" && e.target instanceof HTMLInputElement)
       e.preventDefault()
   }
 
-  const needle = query.trim().toLowerCase()
-  const shown = needle
-    ? users.filter((user) =>
-        `${user.name} ${user.email}`.toLowerCase().includes(needle),
-      )
-    : users
-  const empty = !space || space.itemCount === 0
-
   return (
-    <form onSubmit={onSubmit} className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>
-          {space ? m.settings_spaces_edit() : m.settings_spaces_new()}
-        </DialogTitle>
-      </DialogHeader>
-
-      <div className="grid gap-2">
-        <label
-          htmlFor="space-name"
-          className="text-xs font-medium text-muted-foreground"
+    <Dialog
+      open={open}
+      onOpenChange={(next, { reason }) => {
+        // A stray click outside must not throw away unsaved changes.
+        if (reason === "outside-press" && dirty) return
+        onOpenChange(next)
+      }}
+    >
+      {/* Inert while it fades out, so a late Enter can't save what was just
+          cancelled. */}
+      <DialogContent inert={!open} className="gap-0 p-0 sm:max-w-xl">
+        <form
+          onSubmit={onSubmit}
+          className="flex h-[min(680px,calc(100dvh-4rem))] flex-col"
         >
-          {m.settings_spaces_name()}
-        </label>
-        <Input
-          id="space-name"
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={MAX_SPACE_NAME}
-          className="h-8"
-        />
-      </div>
-
-      <fieldset className="grid gap-2">
-        <legend className="mb-2 text-xs font-medium text-muted-foreground">
-          {m.settings_spaces_icon()}
-        </legend>
-        <div className="grid grid-cols-10 gap-1">
-          {SPACE_ICONS.map((key, index) => {
-            const Icon = SPACE_ICON_COMPONENTS[key]
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-label={m.settings_spaces_icon_option({
-                  number: index + 1,
-                })}
-                aria-pressed={icon === key}
-                onClick={() => setIcon(key)}
-                className={cn(
-                  "flex aspect-square items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-iris-ring",
-                  icon === key &&
-                    "bg-iris-muted text-iris ring-1 ring-iris-ring hover:bg-iris-muted hover:text-iris",
-                )}
-              >
-                <Icon className="size-4" strokeWidth={2} />
-              </button>
-            )
-          })}
-        </div>
-      </fieldset>
-
-      <fieldset className="grid gap-2" onKeyDown={keepEnterFromSaving}>
-        <legend className="mb-2 flex w-full items-baseline justify-between text-xs font-medium text-muted-foreground">
-          <span>
-            {m.settings_spaces_members()}
-            <span className="ml-1.5 text-muted-foreground/60 tabular-nums">
-              {members.size}
-            </span>
-          </span>
-          <span className="font-normal text-muted-foreground/60">
-            {m.settings_spaces_admins_note()}
-          </span>
-        </legend>
-        <div className="relative">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/60"
-          />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={m.settings_spaces_search()}
-            aria-label={m.settings_spaces_search()}
-            className="h-8 pl-8"
-          />
-        </div>
-        <ul className="-mx-1 max-h-60 overflow-y-auto">
-          {shown.map((user) => {
-            const admin = user.role === "admin"
-            const permission = members.get(user.id)
-            return (
-              <li
-                key={user.id}
-                className={cn(
-                  "flex items-center gap-2 rounded-md px-1",
-                  !admin && "hover:bg-accent",
-                )}
-              >
-                <label
-                  className={cn(
-                    "flex min-w-0 flex-1 items-center gap-3 py-1.5",
-                    admin ? "cursor-default" : "cursor-pointer",
-                  )}
+          <DialogTitle className="sr-only">
+            {space ? m.settings_spaces_edit() : m.settings_spaces_new()}
+          </DialogTitle>
+          <div className="flex items-center gap-2 px-5 pt-5 pr-12">
+            <IconPicker icon={icon} onChange={setIcon} />
+            <Input
+              autoFocus={!space}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={MAX_SPACE_NAME}
+              placeholder={m.settings_spaces_name()}
+              aria-label={m.settings_spaces_name()}
+              className="h-8 font-medium"
+            />
+            {space && !isTeam && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={m.settings_spaces_actions()}
+                      className="text-muted-foreground"
+                    />
+                  }
                 >
-                  <input
-                    type="checkbox"
-                    className="size-3.5 accent-iris"
-                    checked={permission !== undefined}
-                    disabled={admin}
-                    onChange={() => {
-                      if (permission) {
-                        unticked.current.set(user.id, permission)
-                        setMember(user.id, null)
-                      } else {
-                        setMember(
-                          user.id,
-                          unticked.current.get(user.id) ?? "edit",
-                        )
-                      }
-                    }}
-                  />
-                  <UserAvatar
-                    initials={userInitials(user)}
-                    image={user.image}
-                    className="size-6"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm text-foreground">
-                      {userDisplayName(user)}
-                    </span>
-                    <span className="block truncate text-[11px] text-muted-foreground">
-                      {user.email}
-                    </span>
-                  </span>
-                  {admin && (
-                    <span className="shrink-0 text-[11px] text-muted-foreground/70">
-                      {m.settings_spaces_admin_always()}
-                    </span>
+                  <MoreHorizontal />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={space.itemCount > 0 || remove.isPending}
+                    onClick={() => remove.mutate(space.id)}
+                    className="text-[13px]"
+                  >
+                    {m.settings_spaces_delete()}
+                  </DropdownMenuItem>
+                  {space.itemCount > 0 && (
+                    <p className="px-2 pb-1.5 text-xs text-muted-foreground">
+                      {m.settings_spaces_delete_not_empty()}
+                    </p>
                   )}
-                </label>
-                {!admin && permission && (
-                  <PermissionSelect
-                    label={m.settings_spaces_permission_for({
-                      name: userDisplayName(user),
-                    })}
-                    value={permission}
-                    onChange={(next) => setMember(user.id, next)}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+
+          <div
+            className="flex flex-wrap items-center gap-2 px-5 pt-4 pb-3"
+            onKeyDown={keepEnterFromSaving}
+          >
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              label={m.settings_spaces_search()}
+              autoFocus={space !== null}
+              className="min-w-40 flex-1"
+            />
+            <Segmented<Tab>
+              label={m.settings_spaces_show()}
+              value={tab}
+              onChange={setTab}
+              className="h-8 max-sm:w-full"
+              options={[
+                {
+                  value: "members",
+                  label: (
+                    <>
+                      {m.settings_spaces_members()}
+                      <span className="ml-1 tabular-nums opacity-60">
+                        {people.filter((user) => members.has(user.id)).length}
+                      </span>
+                    </>
+                  ),
+                },
+                { value: "everyone", label: m.settings_spaces_everyone() },
+                {
+                  value: "changed",
+                  label: (
+                    <>
+                      {m.settings_spaces_changed()}
+                      {changed.length > 0 && (
+                        <span className="ml-1 font-medium text-iris-strong tabular-nums">
+                          {changed.length}
+                        </span>
+                      )}
+                    </>
+                  ),
+                },
+              ]}
+            />
+          </div>
+
+          <div className="flex h-9 shrink-0 items-center justify-between border-y border-hairline bg-muted/40 pr-3 pl-5 text-xs text-muted-foreground">
+            <span className="tabular-nums">
+              {m.settings_spaces_people({ count: shown.length })}
+            </span>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={shown.length === 0}
+                render={
+                  <button
+                    type="button"
+                    className="h-7 rounded-md px-2 font-medium text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
                   />
+                }
+              >
+                {m.settings_spaces_change_all({ count: shown.length })}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-44">
+                {(["edit", "view"] as const).map((permission) => (
+                  <DropdownMenuItem
+                    key={permission}
+                    onClick={() => setPermission(shown, () => permission)}
+                    className="text-[13px]"
+                  >
+                    {PERMISSION_LABELS[permission]()}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setPermission(shown, () => null)}
+                  className="text-[13px]"
+                >
+                  {m.settings_spaces_remove_member()}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => undo(shown)}
+                  className="text-[13px]"
+                >
+                  {m.settings_spaces_undo_changes()}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          <ul className="scrollbar-subtle flex-1 overflow-y-auto px-3 py-1.5">
+            {shown.map((user) => (
+              <MemberRow
+                key={user.id}
+                user={user}
+                from={initial.get(user.id)}
+                permission={members.get(user.id)}
+                onChange={(permission) =>
+                  setPermission([user], () => permission)
+                }
+              />
+            ))}
+            {shown.length === 0 && (
+              <li className="py-16 text-center text-[13px] text-muted-foreground">
+                {query
+                  ? m.settings_spaces_no_match()
+                  : tab === "changed"
+                    ? m.settings_spaces_no_changes()
+                    : m.settings_spaces_no_members()}
+                {tab === "members" && (
+                  <button
+                    type="button"
+                    onClick={() => setTab("everyone")}
+                    className="mx-auto mt-2 block font-medium text-iris hover:text-iris-strong"
+                  >
+                    {m.settings_spaces_search_everyone()}
+                  </button>
                 )}
               </li>
-            )
-          })}
-          {shown.length === 0 && (
-            <li className="px-1 py-3 text-center text-xs text-muted-foreground">
-              {m.settings_spaces_no_match()}
-            </li>
-          )}
-        </ul>
-      </fieldset>
+            )}
+          </ul>
 
-      <DialogFooter className="items-center sm:justify-between">
-        {!space || isTeam ? (
-          <span />
-        ) : empty ? (
+          <div className="flex min-h-15 shrink-0 items-center justify-between gap-3 border-t border-border px-5 py-3">
+            {changed.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("")
+                  setTab("changed")
+                }}
+                className="flex flex-wrap gap-x-2 text-left text-xs font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+              >
+                {added > 0 && (
+                  <span>{m.settings_spaces_count_added({ count: added })}</span>
+                )}
+                {removed > 0 && (
+                  <span>
+                    {m.settings_spaces_count_removed({ count: removed })}
+                  </span>
+                )}
+                {changed.length > added + removed && (
+                  <span>
+                    {m.settings_spaces_count_changed({
+                      count: changed.length - added - removed,
+                    })}
+                  </span>
+                )}
+              </button>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {m.settings_spaces_admins_always({ count: adminCount })}
+              </p>
+            )}
+            <div className="flex shrink-0 gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => onOpenChange(false)}
+              >
+                {m.dialog_cancel()}
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={!name.trim() || !dirty || save.isPending}
+              >
+                {!space
+                  ? m.settings_spaces_create()
+                  : changed.length > 0
+                    ? m.settings_spaces_save_changes({ count: changed.length })
+                    : m.settings_spaces_save()}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function MemberRow({
+  user,
+  from,
+  permission,
+  onChange,
+}: {
+  user: AdminUser
+  /** What they had when the dialog opened. */
+  from: SpacePermission | undefined
+  permission: SpacePermission | undefined
+  onChange: (permission: SpacePermission | undefined) => void
+}) {
+  const name = userDisplayName(user)
+  return (
+    <li className="flex h-12 items-center gap-2 rounded-md px-2 [contain-intrinsic-block-size:48px] [content-visibility:auto] hover:bg-accent">
+      <span
+        className={cn(
+          "min-w-0 flex-1 transition-opacity duration-150",
+          !permission && "opacity-55",
+        )}
+      >
+        <PersonCell user={user} />
+      </span>
+      {from !== permission && (
+        <span className="flex shrink-0 animate-in items-center gap-1 text-xs text-iris-strong duration-150 fade-in-0 slide-in-from-right-1 motion-reduce:animate-none">
+          {from === undefined
+            ? m.settings_spaces_was_out()
+            : from === "edit"
+              ? m.settings_spaces_was_edit()
+              : m.settings_spaces_was_view()}
+          <button
+            type="button"
+            aria-label={m.settings_spaces_undo_for({ name })}
+            onClick={() => onChange(from)}
+            className="flex size-6 items-center justify-center rounded-md outline-none hover:bg-iris-muted focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Undo2 className="size-3.5" />
+          </button>
+        </span>
+      )}
+      {permission ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <button
+                type="button"
+                aria-label={`${m.settings_spaces_permission_for({ name })}: ${PERMISSION_LABELS[permission]()}`}
+                className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent"
+              />
+            }
+          >
+            {PERMISSION_LABELS[permission]()}
+            <ChevronDown className="size-3 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-40">
+            <DropdownMenuRadioGroup
+              value={permission}
+              onValueChange={(next: SpacePermission) => onChange(next)}
+            >
+              {(["edit", "view"] as const).map((option) => (
+                <DropdownMenuRadioItem
+                  key={option}
+                  value={option}
+                  closeOnClick
+                  className="text-[13px]"
+                >
+                  {PERMISSION_LABELS[option]()}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() => onChange(undefined)}
+              className="text-[13px]"
+            >
+              {m.settings_spaces_remove_member()}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          aria-label={m.settings_spaces_add_person({ name })}
+          className="h-7 text-xs"
+          // Someone just removed gets back what they had.
+          onClick={() => onChange(from ?? "edit")}
+        >
+          {m.settings_spaces_add()}
+        </Button>
+      )}
+    </li>
+  )
+}
+
+function IconPicker({
+  icon,
+  onChange,
+}: {
+  icon: SpaceIcon
+  onChange: (icon: SpaceIcon) => void
+}) {
+  const Current = SPACE_ICON_COMPONENTS[icon]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
           <Button
             type="button"
-            variant="ghost"
-            size="sm"
-            disabled={remove.isPending}
-            onClick={() => remove.mutate(space.id)}
-            className="text-destructive hover:text-destructive"
-          >
-            {m.settings_spaces_delete()}
-          </Button>
-        ) : (
-          // A disabled button shows no tooltip, so the reason is plain text.
-          <span className="text-[11px] text-muted-foreground/70">
-            {m.settings_spaces_delete_not_empty()}
-          </span>
-        )}
-        <div className="flex gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={onDone}>
-            {m.dialog_cancel()}
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            disabled={!name.trim() || save.isPending}
-          >
-            {m.settings_spaces_save()}
-          </Button>
-        </div>
-      </DialogFooter>
-    </form>
+            size="icon-sm"
+            aria-label={m.settings_spaces_icon()}
+            className="text-iris"
+          />
+        }
+      >
+        <Current strokeWidth={2} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="grid grid-cols-5 gap-0.5">
+        {SPACE_ICONS.map((key, index) => {
+          const Icon = SPACE_ICON_COMPONENTS[key]
+          return (
+            <DropdownMenuItem
+              key={key}
+              aria-label={m.settings_spaces_icon_option({ number: index + 1 })}
+              aria-current={key === icon}
+              onClick={() => onChange(key)}
+              className={cn(
+                "size-8 justify-center p-0",
+                key === icon && "bg-iris-muted",
+              )}
+            >
+              <Icon
+                strokeWidth={2}
+                className={key === icon ? "text-iris" : undefined}
+              />
+            </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

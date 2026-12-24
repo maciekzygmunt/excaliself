@@ -33,7 +33,7 @@ vi.mock("@/db", async () => {
 })
 
 const { db } = await import("@/db")
-const { saveSpace } = await import("./admin-server")
+const { saveSpace, setSpaceMember } = await import("./admin-server")
 
 const membersOf = async (spaceId: string) =>
   (
@@ -84,5 +84,26 @@ test("a save changes only the members the admin touched, and never an admin's ro
     "bea",
     "dan",
     "eve",
+  ])
+})
+
+test("one member's access changes alone, and an admin's never does", async () => {
+  rejoinUser.mockClear()
+  await db
+    .insert(users)
+    .values({ id: "flo", email: "flo@example.com", name: "Flo" })
+  await db.insert(spaces).values({ id: "zoo", name: "Zoo" })
+  await db.insert(spaceMembers).values({ spaceId: "zoo", userId: "bea" })
+  const set = (userId: string, permission: "edit" | "view" | null) =>
+    setSpaceMember({ data: { spaceId: "zoo", userId, permission } })
+
+  await set("flo", "view")
+  await set("bea", null)
+  await set(demoAdmin.id, "view")
+
+  expect(await membersOf("zoo")).toEqual(["flo: view"])
+  expect(rejoinUser.mock.calls.map(([, userId]) => userId)).toEqual([
+    "flo",
+    "bea",
   ])
 })

@@ -274,8 +274,6 @@
   "settings_spaces_icon": "Symbol",
   "settings_spaces_icon_option": "Symbol {number}",
   "settings_spaces_search": "Mitglieder suchen",
-  "settings_spaces_admins_note": "Admins sind in jedem Bereich",
-  "settings_spaces_admin_always": "Admin · immer dabei",
   "settings_spaces_no_match": "Keine passenden Mitglieder",
   "settings_spaces_failed": "Die Änderung konnte nicht gespeichert werden",
   "settings_spaces_save": "Speichern",
@@ -284,6 +282,58 @@
   "settings_spaces_permission_for": "Was {name} in diesem Bereich tun kann",
   "settings_spaces_delete": "Bereich löschen",
   "settings_spaces_delete_not_empty": "Nur ein leerer Bereich kann gelöscht werden",
+  "settings_spaces_everyone": "Alle",
+  "settings_spaces_changed": "Geändert",
+  "settings_spaces_show": "Angezeigte Personen",
+  "settings_spaces_change_all": "Alle ändern ({count})",
+  "settings_spaces_remove_member": "Aus dem Bereich entfernen",
+  "settings_spaces_undo_changes": "Änderungen zurücknehmen",
+  "settings_spaces_undo_for": "Änderung für {name} zurücknehmen",
+  "settings_spaces_was_out": "neu",
+  "settings_spaces_was_edit": "konnte bearbeiten",
+  "settings_spaces_was_view": "konnte ansehen",
+  "settings_spaces_add": "Hinzufügen",
+  "settings_spaces_add_person": "{name} hinzufügen",
+  "settings_spaces_no_changes": "Noch keine Änderungen",
+  "settings_spaces_search_everyone": "Alle anzeigen",
+  "settings_spaces_count_added": "{count} hinzugefügt",
+  "settings_spaces_count_removed": "{count} entfernt",
+  "settings_spaces_count_changed": "{count} geändert",
+  "settings_spaces_saved": "Änderungen an {space} gespeichert",
+  "settings_spaces_created": "{space} wurde erstellt",
+  "settings_spaces_no_members": "Noch keine Mitglieder",
+  "settings_spaces_create": "Bereich erstellen",
+  "settings_spaces_actions": "Bereichsaktionen",
+  "settings_spaces_people": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} Person",
+        "countPlural=*": "{count} Personen"
+      }
+    }
+  ],
+  "settings_spaces_save_changes": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} Änderung speichern",
+        "countPlural=*": "{count} Änderungen speichern"
+      }
+    }
+  ],
+  "settings_spaces_admins_always": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} Admin ist immer in jedem Bereich",
+        "countPlural=*": "{count} Admins sind immer in jedem Bereich"
+      }
+    }
+  ],
   "settings_invites_joins": "Bereich, dem das neue Mitglied beitritt",
   "settings_invites_permission": "Was das neue Mitglied im Bereich tun kann",
   "settings_invites_joins_space": "Tritt {space} bei",
@@ -302,13 +352,11 @@
       }
     }
   ],
-  "settings_members_joined": "Beigetreten am {date}",
   "settings_members_role_admin": "Admin",
   "settings_members_role_member": "Mitglied",
   "settings_members_role_label": "Rolle von {name}",
   "settings_members_role_change_failed": "Rolle konnte nicht geändert werden",
   "settings_members_last_admin": "Der letzte Admin kann nicht herabgestuft werden.",
-  "settings_members_actions": "Aktionen für {name}",
   "settings_members_reset_password": "Passwort zurücksetzen",
   "settings_members_reset_pending": "Link zum Zurücksetzen offen",
   "settings_members_reset_copied": "Link zum Zurücksetzen kopiert — einmalig, 24 Stunden gültig",
@@ -337,6 +385,25 @@
   "settings_members_demote_description": "Du verlierst sofort den Zugriff auf Instanzeinstellungen wie Mitglieder und Einladungen. Nur ein anderer Admin kann dich wieder zum Admin machen.",
   "settings_members_demote": "Mich herabstufen",
   "settings_members_demoting": "Wird herabgestuft…",
+  "settings_clear_search": "Suche löschen",
+  "settings_members_shown": "{shown} von {total} Mitgliedern",
+  "settings_members_invite": "Personen einladen",
+  "settings_members_search": "Nach Name oder E-Mail suchen",
+  "settings_members_role": "Rolle",
+  "settings_members_space": "Bereich",
+  "settings_members_admins": "Admins",
+  "settings_members_filter_clear": "Filter löschen: {filter}",
+  "settings_members_clear": "Suche und Filter löschen",
+  "settings_members_joined": "Beigetreten",
+  "settings_members_all_spaces": "Alle Bereiche",
+  "settings_members_no_spaces": "Keine",
+  "settings_members_spaces_count": "{count} von {total}",
+  "settings_members_spaces_admin": "Admins können jeden Bereich bearbeiten",
+  "settings_members_access_label": "Zugriff auf {space}",
+  "settings_members_access_none": "Kein",
+  "settings_members_access_view": "Ansehen",
+  "settings_members_access_edit": "Bearbeiten",
+  "settings_members_access_failed": "Zugriff konnte nicht geändert werden",
   "settings_profile_save_failed": "Anzeigename konnte nicht gespeichert werden",
   "settings_sessions_revoke_failed": "Sitzung konnte nicht widerrufen werden",
   "settings_sessions_sign_out_others_failed": "Andere Sitzungen konnten nicht abgemeldet werden",

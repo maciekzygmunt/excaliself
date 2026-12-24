@@ -294,8 +294,6 @@
   "settings_spaces_icon": "Ikona",
   "settings_spaces_icon_option": "Ikona {number}",
   "settings_spaces_search": "Szukaj członków",
-  "settings_spaces_admins_note": "Admini są w każdej przestrzeni",
-  "settings_spaces_admin_always": "Admin · zawsze w środku",
   "settings_spaces_no_match": "Brak pasujących członków",
   "settings_spaces_failed": "Nie udało się zapisać zmiany",
   "settings_spaces_save": "Zapisz",
@@ -304,6 +302,64 @@
   "settings_spaces_permission_for": "Co {name} może robić w tej przestrzeni",
   "settings_spaces_delete": "Usuń przestrzeń",
   "settings_spaces_delete_not_empty": "Można usunąć tylko pustą przestrzeń",
+  "settings_spaces_everyone": "Wszyscy",
+  "settings_spaces_changed": "Zmienione",
+  "settings_spaces_show": "Wyświetlane osoby",
+  "settings_spaces_change_all": "Zmień wszystkich ({count})",
+  "settings_spaces_remove_member": "Usuń z przestrzeni",
+  "settings_spaces_undo_changes": "Cofnij zmiany",
+  "settings_spaces_undo_for": "Cofnij zmianę: {name}",
+  "settings_spaces_was_out": "dodano",
+  "settings_spaces_was_edit": "wcześniej: edycja",
+  "settings_spaces_was_view": "wcześniej: podgląd",
+  "settings_spaces_add": "Dodaj",
+  "settings_spaces_add_person": "Dodaj: {name}",
+  "settings_spaces_no_changes": "Brak zmian",
+  "settings_spaces_search_everyone": "Pokaż wszystkich",
+  "settings_spaces_count_added": "Dodano: {count}",
+  "settings_spaces_count_removed": "Usunięto: {count}",
+  "settings_spaces_count_changed": "Zmieniono: {count}",
+  "settings_spaces_saved": "Zapisano zmiany: {space}",
+  "settings_spaces_created": "Utworzono {space}",
+  "settings_spaces_no_members": "Nie ma jeszcze członków",
+  "settings_spaces_create": "Utwórz przestrzeń",
+  "settings_spaces_actions": "Działania na przestrzeni",
+  "settings_spaces_people": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} osoba",
+        "countPlural=few": "{count} osoby",
+        "countPlural=many": "{count} osób",
+        "countPlural=*": "{count} osoby"
+      }
+    }
+  ],
+  "settings_spaces_save_changes": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Zapisz {count} zmianę",
+        "countPlural=few": "Zapisz {count} zmiany",
+        "countPlural=many": "Zapisz {count} zmian",
+        "countPlural=*": "Zapisz {count} zmiany"
+      }
+    }
+  ],
+  "settings_spaces_admins_always": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} administrator jest zawsze w każdej przestrzeni",
+        "countPlural=few": "{count} administratorzy są zawsze w każdej przestrzeni",
+        "countPlural=many": "{count} administratorów jest zawsze w każdej przestrzeni",
+        "countPlural=*": "{count} administratora jest zawsze w każdej przestrzeni"
+      }
+    }
+  ],
   "settings_invites_joins": "Przestrzeń, do której dołączy nowy członek",
   "settings_invites_permission": "Co nowa osoba może robić w przestrzeni",
   "settings_invites_joins_space": "Dołącza do przestrzeni {space}",
@@ -324,13 +380,11 @@
       }
     }
   ],
-  "settings_members_joined": "Data dołączenia: {date}",
   "settings_members_role_admin": "Admin",
   "settings_members_role_member": "Członek",
   "settings_members_role_label": "Rola: {name}",
   "settings_members_role_change_failed": "Nie udało się zmienić roli",
   "settings_members_last_admin": "Ostatniemu administratorowi nie można odebrać roli.",
-  "settings_members_actions": "Akcje: {name}",
   "settings_members_reset_password": "Zresetuj hasło",
   "settings_members_reset_pending": "Link do resetu czeka",
   "settings_members_reset_copied": "Skopiowano link do resetu — jednorazowy, ważny 24 godziny",
@@ -361,6 +415,25 @@
   "settings_members_demote_description": "Od razu stracisz dostęp do ustawień instancji, takich jak członkowie i zaproszenia. Przywrócić Ci tę rolę może tylko inny administrator.",
   "settings_members_demote": "Odbierz mi rolę",
   "settings_members_demoting": "Odbieranie roli…",
+  "settings_clear_search": "Wyczyść wyszukiwanie",
+  "settings_members_shown": "{shown} z {total} osób",
+  "settings_members_invite": "Zaproś osoby",
+  "settings_members_search": "Szukaj po nazwie lub e-mailu",
+  "settings_members_role": "Rola",
+  "settings_members_space": "Przestrzeń",
+  "settings_members_admins": "Administratorzy",
+  "settings_members_filter_clear": "Wyczyść filtr: {filter}",
+  "settings_members_clear": "Wyczyść wyszukiwanie i filtry",
+  "settings_members_joined": "Dołączenie",
+  "settings_members_all_spaces": "Wszystkie przestrzenie",
+  "settings_members_no_spaces": "Brak",
+  "settings_members_spaces_count": "{count} z {total}",
+  "settings_members_spaces_admin": "Administratorzy mogą edytować każdą przestrzeń",
+  "settings_members_access_label": "Dostęp do: {space}",
+  "settings_members_access_none": "Brak",
+  "settings_members_access_view": "Podgląd",
+  "settings_members_access_edit": "Edycja",
+  "settings_members_access_failed": "Nie udało się zmienić dostępu",
   "settings_profile_save_failed": "Nie udało się zapisać wyświetlanej nazwy",
   "settings_sessions_revoke_failed": "Nie udało się unieważnić sesji",
   "settings_sessions_sign_out_others_failed": "Nie udało się wylogować innych sesji",

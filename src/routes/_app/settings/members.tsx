@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { usersQueryOptions } from "@/features/admin/queries"
 import { signInOptionsQueryOptions } from "@/features/auth/queries"
 import { pendingPasswordResetsQueryOptions } from "@/features/password-resets/queries"
+import { adminSpacesQueryOptions } from "@/features/spaces/admin-queries"
 import { useDocumentTitle } from "@/lib/document-title"
 import { adminMiddleware } from "@/middleware/admin"
 import { m } from "@/paraglide/messages"
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/_app/settings/members")({
     const [signIn] = await Promise.all([
       context.queryClient.ensureQueryData(signInOptionsQueryOptions()),
       context.queryClient.ensureQueryData(usersQueryOptions()),
+      context.queryClient.ensureQueryData(adminSpacesQueryOptions()),
       context.queryClient.ensureQueryData(pendingPasswordResetsQueryOptions()),
     ])
     return { ssoOnly: signIn.ssoOnly }

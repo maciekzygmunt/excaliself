@@ -21,18 +21,36 @@ space, and not Team. Use this for a client who must not see Team drawings.
 
 Next to it, pick **Can edit** or **Can view** for that space. **Can view** suits
 people who should only look, such as students. You can change it later in
-**Settings**, then **Spaces**. See
+**Settings**, then **Members** or **Spaces**. See
 [Edit or view](/docs/team-space/#edit-or-view).
+
+## Find a member
+
+**Settings**, then **Members**, lists everyone with their spaces, their role, and
+the date they joined. Search by name or email, or press <kbd>/</kbd> to go to the
+search. **Role** and **Space** filter the list. **Role** can also show who has a
+password reset link they have not used.
+
+Click a member to open them in a side panel. There you change their role and
+their access, reset their password, or delete them.
+
+## Set access to spaces
+
+In the member's side panel, pick **None**, **View**, or **Edit** for each shared
+space. Each change saves at once. Admins can edit every space, so theirs is
+fixed. To change many members of one space together, use
+[**Spaces**](/docs/team-space/#manage-shared-spaces).
 
 ## Roles
 
-A member is either an admin or a member. Change the role in **Settings**, then
-**Members**. The last admin cannot be demoted.
+A member is either an admin or a member. Change the role in the member's side
+panel in **Settings**, then **Members**. The last admin cannot be demoted.
 
 ## Reset a password
 
-In **Settings**, then **Members**, generate a reset link for the member and send
-it to them. The link is single-use and is valid for 24 hours. The new password
+In **Settings**, then **Members**, open the member and click **Reset password**.
+This copies a reset link: send it to them. The link is single-use and is valid
+for 24 hours. Until they use it, you can **Revoke** it there. The new password
 must have 8 to 128 characters. After 10 failed attempts in one minute, an IP
 address must wait for a minute.
 
@@ -43,6 +61,7 @@ If no admin can sign in, see [Recover admin access](/docs/admin-recovery/).
 
 ## Delete a member
 
+Open the member in **Settings**, then **Members**, and click **Delete user**.
 Deleting a member permanently deletes their account and their private drawings
 and folders. This cannot be undone. Their drawings in Team and other shared spaces stay, and their
 [access tokens and connected apps](/docs/mcp/#access) stop working. If they
