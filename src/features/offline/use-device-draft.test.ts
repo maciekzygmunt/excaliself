@@ -34,3 +34,22 @@ test("an image that loads late is added to the device once, not as an edit", asy
   ])
   expect(writeDeviceDraft).not.toHaveBeenCalled()
 })
+
+test("holds the latest edit only once its write has landed", async () => {
+  vi.useFakeTimers()
+  const { result } = renderHook(() => useDeviceDraft("user-1", "d1"))
+  const change = (data: string) =>
+    result.current.onChange({ data, files: [] } as never)
+  change("opened")
+  expect(result.current.holdsLatest()).toBe(true)
+
+  change("edit")
+  expect(result.current.holdsLatest()).toBe(false)
+  vi.mocked(writeDeviceDraft).mockResolvedValueOnce(false)
+  await result.current.flush()
+  expect(result.current.holdsLatest()).toBe(false)
+
+  change("edit")
+  await result.current.flush()
+  expect(result.current.holdsLatest()).toBe(true)
+})

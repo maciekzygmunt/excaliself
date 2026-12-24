@@ -129,5 +129,12 @@ export function useDeviceCopy(
   /** Edits land on the device as they're made. */
   const keeping = kept !== null && draft.state !== "failed"
 
-  return { onChange: draft.onChange, flush, saving, keeping }
+  /** Whether the edits are safe here even if the tab closes now. */
+  const { holdsLatest: draftHoldsLatest } = draft
+  const holdsLatest = useCallback(
+    () => keeping && draftHoldsLatest(),
+    [keeping, draftHoldsLatest],
+  )
+
+  return { onChange: draft.onChange, flush, holdsLatest, saving, keeping }
 }

@@ -43,11 +43,16 @@ type SaveVars<TData, TPayload> = {
   sig: string
 }
 
-type SaveStatus = { saving: boolean; saved: boolean }
+type SaveStatus = {
+  saving: boolean
+  saved: boolean
+  /** The last save failed, and none has got through since. */
+  failed: boolean
+}
 
 /** Outside React state, so a save re-renders its indicator and not the canvas. */
 function createSaveStatus() {
-  let status: SaveStatus = { saving: false, saved: false }
+  let status: SaveStatus = { saving: false, saved: false, failed: false }
   let clearSaved: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
   const set = (next: Partial<SaveStatus>) => {
@@ -65,11 +70,14 @@ function createSaveStatus() {
     setSaving: (saving: boolean) => {
       if (status.saving !== saving) set({ saving })
     },
+    setFailed: (failed: boolean) => {
+      if (status.failed !== failed) set({ failed })
+    },
     /** "Saved" clears itself after a moment. */
     markSaved: () => {
       clearTimeout(clearSaved)
       clearSaved = setTimeout(() => set({ saved: false }), SAVED_INDICATOR_MS)
-      if (!status.saved) set({ saved: true })
+      if (!status.saved || status.failed) set({ saved: true, failed: false })
     },
   }
 }
@@ -130,7 +138,13 @@ export function useAutoSave<TData, TPayload>({
           if (latest != null && latest !== data && !pausedRef.current)
             performSaveRef.current(latest)
         },
-        onError: (err) => handlersRef.current.onError?.(err),
+        onError: (err) => {
+          // The request may have landed or not, so no state counts as saved.
+          lastSavedSigRef.current = null
+          // Paused since: this hook no longer saves, so nothing is failing.
+          status.setFailed(!pausedRef.current)
+          handlersRef.current.onError?.(err)
+        },
         onSettled: (_data, _err, { sig }) => {
           if (pendingSigRef.current === sig) pendingSigRef.current = null
         },
@@ -184,6 +198,17 @@ export function useAutoSave<TData, TPayload>({
     [flushDebouncedSave, performSave],
   )
 
+  /** Whether a save is due, in flight, or failed. Never while paused. */
+  const isUnsaved = useCallback(() => {
+    const latest = latestDataRef.current
+    if (latest == null || pausedRef.current) return false
+    const { toPayload, getSignature } = handlersRef.current
+    return (
+      pendingSigRef.current !== null ||
+      getSignature(toPayload(latest)) !== lastSavedSigRef.current
+    )
+  }, [])
+
   const handleChange = useCallback(
     (data: TData) => {
       latestDataRef.current = data
@@ -205,15 +230,18 @@ export function useAutoSave<TData, TPayload>({
   // When a pause lifts, save the state recorded while paused; the signature
   // dedup turns this into a no-op if nothing actually changed.
   useEffect(() => {
-    if (paused) return
+    if (paused) {
+      status.setFailed(false)
+      return
+    }
     const latest = latestDataRef.current
     if (initializedRef.current && latest != null) runDebouncedSave(latest)
-  }, [paused, runDebouncedSave])
+  }, [paused, runDebouncedSave, status])
 
   // Flush any pending save on unmount so the user doesn't lose work.
   useEffect(() => {
     return () => flushDebouncedSave()
   }, [flushDebouncedSave])
 
-  return { status, handleChange, flush }
+  return { status, handleChange, flush, isUnsaved }
 }

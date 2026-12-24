@@ -18,7 +18,9 @@ function Harness({
   onSave,
   onChangeRef,
   flushRef,
+  isUnsavedRef,
   savedRef,
+  failedRef,
   rendersRef,
   onError,
   paused = false,
@@ -30,14 +32,19 @@ function Harness({
   flushRef?: {
     current: ((options?: { resend?: boolean }) => Promise<void>) | null
   }
+  isUnsavedRef?: { current: (() => boolean) | null }
   savedRef?: { current: boolean }
+  failedRef?: { current: boolean }
   /** Counts the host's renders. */
   rendersRef?: { current: number }
   onError?: (error: unknown) => void
   paused?: boolean
   skipInitialChange?: boolean
 }) {
-  const { handleChange, flush, status } = useAutoSave<string, string>({
+  const { handleChange, flush, isUnsaved, status } = useAutoSave<
+    string,
+    string
+  >({
     toPayload: (d) => d,
     getSignature: (p) => p,
     onSave: async (payload) =>
@@ -48,18 +55,22 @@ function Harness({
   })
   onChangeRef.current = handleChange
   if (flushRef) flushRef.current = flush
+  if (isUnsavedRef) isUnsavedRef.current = isUnsaved
   if (rendersRef) rendersRef.current++
-  return <Status status={status} savedRef={savedRef} />
+  return <Status status={status} savedRef={savedRef} failedRef={failedRef} />
 }
 
 function Status({
   status,
   savedRef,
+  failedRef,
 }: {
   status: SaveStatusStore
   savedRef?: { current: boolean }
+  failedRef?: { current: boolean }
 }) {
-  const { saved } = useSaveStatus(status)
+  const { saved, failed } = useSaveStatus(status)
+  if (failedRef) failedRef.current = failed
   if (savedRef) savedRef.current = saved
   return null
 }
@@ -483,4 +494,105 @@ test("flush with resend saves a state that matches the last save", async () => {
   })
   expect(onSave).toHaveBeenCalledTimes(2)
   expect(onSave).toHaveBeenLastCalledWith("scene")
+})
+
+// A failed request may still have landed, so undoing back to the last saved
+// scene proves nothing: it has to be sent again.
+test("after a failed save nothing counts as saved until one gets through", async () => {
+  const onSave = vi.fn(async (_payload: string): Promise<SaveOutcome> => {
+    return "saved"
+  })
+  const onChangeRef = { current: null as ((data: string) => void) | null }
+  const flushRef = { current: null as (() => Promise<void>) | null }
+  const isUnsavedRef = { current: null as (() => boolean) | null }
+  render(
+    <Harness
+      onSave={onSave}
+      onChangeRef={onChangeRef}
+      flushRef={flushRef}
+      isUnsavedRef={isUnsavedRef}
+    />,
+    { wrapper },
+  )
+
+  act(() => onChangeRef.current?.("base"))
+  expect(isUnsavedRef.current?.()).toBe(true)
+  await act(async () => flushRef.current?.())
+  expect(isUnsavedRef.current?.()).toBe(false)
+
+  onSave.mockRejectedValueOnce(new Error("network down"))
+  act(() => onChangeRef.current?.("edit"))
+  await act(async () => {
+    await expect(flushRef.current?.()).rejects.toThrow("network down")
+  })
+  act(() => onChangeRef.current?.("base"))
+  expect(isUnsavedRef.current?.()).toBe(true)
+
+  await act(async () => flushRef.current?.())
+  expect(onSave).toHaveBeenLastCalledWith("base")
+  expect(isUnsavedRef.current?.()).toBe(false)
+})
+
+test("a failure shows until a save gets through, without re-rendering the canvas", async () => {
+  const onSave = vi.fn(async () => {})
+  const onChangeRef = { current: null as ((data: string) => void) | null }
+  const flushRef = { current: null as (() => Promise<void>) | null }
+  const failedRef = { current: false }
+  const rendersRef = { current: 0 }
+  render(
+    <Harness
+      onSave={onSave}
+      onChangeRef={onChangeRef}
+      flushRef={flushRef}
+      failedRef={failedRef}
+      rendersRef={rendersRef}
+    />,
+    { wrapper },
+  )
+
+  onSave.mockRejectedValueOnce(new Error("network down"))
+  act(() => onChangeRef.current?.("edit"))
+  await act(async () => {
+    await expect(flushRef.current?.()).rejects.toThrow("network down")
+  })
+  expect(failedRef.current).toBe(true)
+
+  await act(async () => flushRef.current?.())
+  expect(failedRef.current).toBe(false)
+  expect(rendersRef.current).toBe(1)
+})
+
+// Live, the Room saves: a solo save that fails late is no longer news.
+test("a pause clears a failure, also one that comes in later", async () => {
+  let fail = () => {}
+  const onSave = () =>
+    new Promise((_, reject) => {
+      fail = () => reject(new Error("network down"))
+    })
+  const onChangeRef = { current: null as ((data: string) => void) | null }
+  const flushRef = { current: null as (() => Promise<void>) | null }
+  const failedRef = { current: false }
+  const ui = (paused: boolean) => (
+    <Harness
+      onSave={onSave}
+      onChangeRef={onChangeRef}
+      flushRef={flushRef}
+      failedRef={failedRef}
+      paused={paused}
+    />
+  )
+  const { rerender } = render(ui(false), { wrapper })
+  const save = () => {
+    void flushRef.current?.().catch(() => {})
+  }
+
+  act(() => onChangeRef.current?.("edit"))
+  await act(async () => save())
+  await act(async () => fail())
+  expect(failedRef.current).toBe(true)
+  await act(async () => save())
+  rerender(ui(true))
+  expect(failedRef.current).toBe(false)
+  await act(async () => fail())
+  expect(failedRef.current).toBe(false)
 })

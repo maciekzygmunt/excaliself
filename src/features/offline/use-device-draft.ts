@@ -24,6 +24,9 @@ export function useDeviceDraft(
   storedRef.current = stored
   // Starts as the scene as it opened, so returning to it writes it back.
   const writtenSig = useRef<string | null>(null)
+  /** The scene last seen, and the signature of the one the copy holds. */
+  const latest = useRef<SceneData | null>(null)
+  const heldSig = useRef<string | null>(null)
   const writes = useRef(Promise.resolve(true))
   const base = useRef<string | null>(null)
   const writer = useRef("")
@@ -66,6 +69,7 @@ export function useDeviceDraft(
       .catch(() => false)
       .then((ok) => {
         // A failed write is retried by the next change.
+        if (ok) heldSig.current = sig
         if (!ok && writtenSig.current === sig) writtenSig.current = null
         setState(ok ? "written" : "failed")
         return ok
@@ -75,11 +79,13 @@ export function useDeviceDraft(
   const opened = useRef(false)
   const onChange = useCallback(
     (scene: SceneData) => {
+      latest.current = scene
       if (!opened.current) {
         opened.current = true
         writtenSig.current = getScenePayloadSignature(
           buildScenePayload(scene, storedRef.current),
         )
+        heldSig.current = writtenSig.current
         return
       }
       write.run(scene)
@@ -93,6 +99,16 @@ export function useDeviceDraft(
     return writes.current
   }, [write])
 
+  /** Whether the last edit has landed on the device. */
+  const holdsLatest = useCallback(
+    () =>
+      latest.current !== null &&
+      getScenePayloadSignature(
+        buildScenePayload(latest.current, storedRef.current),
+      ) === heldSig.current,
+    [],
+  )
+
   useEffect(() => {
     const scene = missed.current
     if (!owner || !id || !scene) return
@@ -102,5 +118,5 @@ export function useDeviceDraft(
 
   useEffect(() => () => write.flush(), [write])
 
-  return { onChange, flush, state, writer, base }
+  return { onChange, flush, holdsLatest, state, writer, base }
 }

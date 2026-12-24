@@ -7,21 +7,14 @@ import type {
   ExcalidrawImperativeAPI,
   ExcalidrawProps,
 } from "@excalidraw/excalidraw/types"
-import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   MessageSquareIcon,
   PanelLeftIcon,
   Share2Icon,
   Users,
 } from "lucide-react"
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { FooterRightPortal } from "@/components/excalidraw-portal"
 import { useFollowStatusFrame } from "@/components/follow-status-frame"
@@ -70,6 +63,7 @@ import { useDeviceCopy } from "@/features/offline/use-device-copy"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { isSharedSpace, PRIVATE_SPACE } from "@/features/spaces/space-ids"
 import { useAutoSave } from "@/hooks/use-auto-save"
+import { useOnline } from "@/hooks/use-online"
 import { useOpenedOnce } from "@/hooks/use-opened-once"
 import { useCanvasTheme } from "@/hooks/use-theme"
 import { cn } from "@/lib/utils"
@@ -83,6 +77,7 @@ import { useMoveToSpaceDialog } from "./MoveToSpaceDialog"
 import { AutoSaveStatusPill } from "./SaveStatusPill"
 import { ShareDialog } from "./ShareDialog"
 import { TopLeftControls } from "./TopLeftControls"
+import { UnsavedChangesDialog } from "./UnsavedChangesDialog"
 
 import "@excalidraw/excalidraw/index.css"
 
@@ -376,8 +371,7 @@ export function DrawingCanvas({
       void forgetDeviceDrawingWhenFree(userId, drawingId).catch(() => {})
   }, [isLive, userId, drawingId])
   const [waitingToSync, setWaitingToSync] = useState(false)
-  // A save failed. Retried once the device copy holds the edits, even if it
-  // wasn't ready when the save failed.
+  // A save failed, and none has got through since.
   const [saveFailed, setSaveFailed] = useState(false)
   // Set with the state, so a flush that just failed is seen before a render.
   const waitingRef = useRef(false)
@@ -385,9 +379,10 @@ export function DrawingCanvas({
     waitingRef.current = waiting
     setWaitingToSync(waiting)
   }, [])
-  // Live: the Room saves now, and the unsent edits sync as a new drawing.
+  // Live: the Room saves now, and the unsent edits sync as a new drawing. Also
+  // reset as it ends, for a save that failed after the Room took over.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs as isLive flips
   useEffect(() => {
-    if (!isLive) return
     setWaiting(false)
     setSaveFailed(false)
   }, [isLive, setWaiting])
@@ -422,6 +417,7 @@ export function DrawingCanvas({
     status: saveStatus,
     handleChange,
     flush: flushAutoSave,
+    isUnsaved,
   } = useAutoSave({
     toPayload: (scene: SceneData) => buildScenePayload(scene, knownStoredIds),
     getSignature: getScenePayloadSignature,
@@ -438,16 +434,10 @@ export function DrawingCanvas({
     },
   })
 
-  // Offline, react-query holds saves until the browser reconnects.
-  const online = useSyncExternalStore(
-    onlineManager.subscribe.bind(onlineManager),
-    () => onlineManager.isOnline(),
-    () => true,
-  )
+  const online = useOnline()
   const onDevice = waitingToSync || (!online && device.keeping)
 
-  // Edits kept on the device go up with the next save that gets through.
-  const retrying = waitingToSync || (saveFailed && device.keeping)
+  const retrying = !isLive && saveFailed
   useEffect(() => {
     if (!retrying) return
     // Resent even if unchanged: an undo may have returned to the last saved
@@ -460,6 +450,19 @@ export function DrawingCanvas({
       window.removeEventListener("online", retry)
     }
   }, [retrying, flushAutoSave])
+
+  // Edits neither the server nor this device holds.
+  const deviceHolds = device.holdsLatest
+  const isAtRisk = useCallback(
+    () => isUnsaved() && !deviceHolds(),
+    [isUnsaved, deviceHolds],
+  )
+  const saveBeforeLeaving = useCallback(async () => {
+    if (await flushDevice()) return
+    // Offline, the save would only wait for the network.
+    if (!online) throw new Error("Offline")
+    await flushAutoSave()
+  }, [flushDevice, online, flushAutoSave])
 
   // Rejects while edits only sit on the device, so a share or a move to
   // Team never starts from a stale stored scene.
@@ -738,6 +741,7 @@ export function DrawingCanvas({
           theme={canvasTheme}
         />
       )}
+      <UnsavedChangesDialog isUnsaved={isAtRisk} save={saveBeforeLeaving} />
       {canEdit && shareMounted && (
         <ShareDialog
           drawingId={drawingId}
