@@ -49,17 +49,19 @@ export function SpaceDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto sm:max-w-md">
-        {/* Keyed so each open starts from the space as it is now. */}
-        {open && (
-          <SpaceForm
-            key={space?.id ?? "new"}
-            space={space}
-            users={users}
-            onDone={() => onOpenChange(false)}
-            onSaved={onSaved}
-          />
-        )}
+      {/* The form stays while the dialog fades out, or the dialog would collapse.
+          Inert, so a late Enter can't save what was just cancelled. */}
+      <DialogContent
+        inert={!open}
+        className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto sm:max-w-md"
+      >
+        <SpaceForm
+          key={space?.id ?? "new"}
+          space={space}
+          users={users}
+          onDone={() => onOpenChange(false)}
+          onSaved={onSaved}
+        />
       </DialogContent>
     </Dialog>
   )
