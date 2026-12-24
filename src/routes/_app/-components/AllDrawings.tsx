@@ -54,11 +54,13 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
   const [scope, setScope] = useState<GalleryScope>("all")
   const [sort, setSort] = useState<SortOrder>(DEFAULT_SORT)
 
-  // The scoped folder can be deleted from the sidebar while we hold its id —
-  // fall back to the All view instead of filtering on a ghost folder.
+  // The scoped folder can be deleted from the sidebar while we hold its id, and
+  // a space without folders has no chips — fall back to the All view instead of
+  // filtering on a scope the toolbar can't show.
   const scopedId = scopedFolderId(scope)
   const liveScope: GalleryScope =
-    scopedId !== null && !folders.some((folder) => folder.id === scopedId)
+    folders.length === 0 ||
+    (scopedId !== null && !folders.some((folder) => folder.id === scopedId))
       ? "all"
       : scope
 
@@ -74,9 +76,14 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
     [searchesBothSpaces, allDrawings, drawings, query, liveScope],
   )
 
-  // Tier-1 is reserved for a truly empty account; a grid emptied by the
-  // toolbar's filters gets the quiet tier-2 line instead (spec §5.10).
-  const hasAnyDrawings = drawings.length > 0
+  // Search reaches every space, so an empty space keeps the toolbar while there
+  // is something to find or a query to clear.
+  const showToolbar = allDrawings.length > 0 || query !== ""
+  // A grid emptied by the toolbar's filters gets the quiet tier-2 line; an empty
+  // space gets its own empty state (spec §5.10).
+  const isFiltered =
+    showToolbar &&
+    (drawings.length > 0 || query.trim() !== "" || liveScope !== "all")
 
   return (
     <div className="h-full overflow-y-auto">
@@ -87,7 +94,7 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
           </h1>
         </div>
 
-        {hasAnyDrawings && (
+        {showToolbar && (
           <div className="pb-5">
             <BrowseToolbar
               query={query}
@@ -113,7 +120,7 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
           onMoveToSpace={requestMoveToSpace}
           selectable
           empty={
-            hasAnyDrawings ? (
+            isFiltered ? (
               <FilteredEmpty
                 query={query}
                 scope={liveScope}

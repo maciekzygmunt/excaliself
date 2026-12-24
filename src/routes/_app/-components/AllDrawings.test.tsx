@@ -452,6 +452,22 @@ test("with zero drawings the toolbar stays hidden and tier-1 owns the page", () 
   ).toBeTruthy()
 })
 
+test("trashing the last drawing while filtered brings back the first-run state", async () => {
+  const { client } = renderAllDrawings({
+    drawings: [makeDrawing({ id: "d1" })],
+    folders: [makeFolder("f1", "Projects")],
+  })
+  fireEvent.click(screen.getByRole("button", { name: "Unfiled" }))
+
+  act(() => {
+    client.setQueryData(drawingsQueryOptions().queryKey, [])
+  })
+
+  expect(
+    await screen.findByRole("button", { name: /create your first drawing/i }),
+  ).toBeTruthy()
+})
+
 test("without folders there is no chip row, but search and sort remain", () => {
   renderAllDrawings({ drawings: [makeDrawing({ id: "d1" })] })
 
@@ -564,4 +580,42 @@ test("while Team is hidden, search results carry no space label", () => {
   })
   expect(cardHrefs()).toEqual(["/draw/mine"])
   expect(within(card("Road trip")).queryByText("Private")).toBeNull()
+})
+
+// The space switch in the sidebar only changes the search param, so the page
+// keeps its query and filters.
+function switchSpace(view: ReturnType<typeof renderAllDrawings>, space: Space) {
+  routerSearch.current = { space }
+  view.rerender(
+    <QueryClientProvider client={view.client}>
+      <AllDrawings isAdmin={false} />
+    </QueryClientProvider>,
+  )
+}
+
+test("search stays usable after switching to an empty space, even from a filtered one", () => {
+  const view = renderAllDrawings({
+    drawings: [
+      makeDrawing({ id: "mine", name: "Road trip", folderId: "f1" }),
+      makeDrawing({ id: "loose", name: "Loose sketch" }),
+    ],
+    folders: [makeFolder("f1", "Sketches")],
+    teamEnabled: true,
+  })
+  fireEvent.click(screen.getByRole("button", { name: "Unfiled" }))
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "road" } })
+
+  switchSpace(view, "team")
+  const search = screen.getByRole<HTMLInputElement>("searchbox")
+  expect(search.value).toBe("road")
+  // Team has no folder chips, so Unfiled can't keep narrowing the results
+  expect(cardHrefs()).toEqual(["/draw/mine"])
+
+  fireEvent.change(search, { target: { value: "zzz" } })
+  expect(screen.getByText("No drawings match “zzz”")).toBeTruthy()
+
+  fireEvent.change(search, { target: { value: "" } })
+  expect(screen.queryAllByRole("link")).toEqual([])
+  expect(screen.getByRole("button", { name: /new drawing/i })).toBeTruthy()
+  expect(screen.getByRole("searchbox")).toBeTruthy()
 })
