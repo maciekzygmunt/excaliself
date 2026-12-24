@@ -50,35 +50,48 @@ export function CreateDialog({
   const space = shownSpace ?? PRIVATE_SPACE
   const shownInfo = useSpaceInfo()(space)
   const [name, setName] = useState("")
-  // Synchronous guard against a double Enter racing ahead of isPending's
-  // re-render (same pattern the inline folder row used).
-  const submittedRef = useRef(false)
-
-  const isPending =
-    createDrawingMutation.isPending || createFolderMutation.isPending
+  // The request this open of the dialog waits for. A ref, so a double Enter
+  // can't race ahead of isPending's re-render.
+  const requestRef = useRef<symbol | null>(null)
+  const [isPending, setIsPending] = useState(false)
 
   // The provider keeps this component mounted across opens — reset on every
-  // open so a previously created name can't leak into the next session
+  // open so a previously created name can't leak into the next session, and
+  // let go of the request on close, so its late reply can't touch the next one
   useEffect(() => {
     if (open) setName("")
+    return () => {
+      requestRef.current = null
+      setIsPending(false)
+    }
   }, [open])
 
   const submit = async () => {
     const trimmed = name.trim()
-    if (!trimmed || submittedRef.current) return
-    submittedRef.current = true
+    if (!trimmed || requestRef.current) return
+    const request = Symbol()
+    requestRef.current = request
+    setIsPending(true)
     try {
       if (target.kind === "drawing") {
         const id = await createDrawingMutation.mutateAsync({
           data: { name: trimmed, folderId: target.folder?.id ?? null, space },
         })
-        onOpenChange(false)
-        navigate({ to: "/draw/$id", params: { id } })
+        const openDrawing = () => navigate({ to: "/draw/$id", params: { id } })
+        if (requestRef.current === request) {
+          onOpenChange(false)
+          openDrawing()
+        } else {
+          // The user closed the dialog and moved on: offer, don't pull
+          toast(m.drawings_duplicated({ name: trimmed }), {
+            action: { label: m.drawings_open(), onClick: openDrawing },
+          })
+        }
       } else {
         await createFolderMutation.mutateAsync({
           data: { name: trimmed, parentId: null, space },
         })
-        onOpenChange(false)
+        if (requestRef.current === request) onOpenChange(false)
       }
     } catch {
       // Keep the dialog open so the typed name isn't lost
@@ -88,7 +101,10 @@ export function CreateDialog({
           : m.create_folder_failed(),
       )
     } finally {
-      submittedRef.current = false
+      if (requestRef.current === request) {
+        requestRef.current = null
+        setIsPending(false)
+      }
     }
   }
 
