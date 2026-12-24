@@ -403,55 +403,57 @@ export const CommentsLayer = memo(function CommentsLayer({
         </div>
       )}
 
-      {openThread && !draft && (
+      {(draft || openThread) && (
         <div
+          // One box for both, so sending a draft swaps its content without
+          // fading in again. Opacity only: placeCard owns the transform.
           ref={card}
           // Above the panel: a narrow canvas has no room beside it.
-          className="absolute top-0 left-0 z-20 flex overflow-hidden rounded-lg bg-popover shadow-lg ring-1 ring-border"
+          className={cn(
+            "absolute top-0 left-0 z-20 rounded-lg bg-popover shadow-lg ring-1 ring-border transition-opacity duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] starting:opacity-0",
+            draft ? "p-3" : "flex overflow-hidden",
+          )}
         >
-          <div className="min-w-0 flex-1">
-            <CommentThreadCard
-              // A new thread gets an empty reply box, not the last one's draft.
-              key={openThread.id}
-              drawingId={drawingId}
-              thread={openThread}
-              detached={detachedIds.includes(openThread.id)}
-              readOnly={readOnly}
-              onClose={() => setOpenThreadId(null)}
-            />
-          </div>
-        </div>
-      )}
-
-      {draft && (
-        <div
-          ref={card}
-          className="absolute top-0 left-0 z-20 rounded-lg bg-popover p-3 shadow-lg ring-1 ring-border"
-        >
-          <CommentComposer
-            placeholder={m.comments_add_placeholder()}
-            submitLabel={m.comments_submit()}
-            autoFocus
-            pending={start.isPending}
-            onCancel={() => {
-              setDraft(null)
-              // Excalidraw's letter keys need focus on the canvas.
-              document
-                .querySelector<HTMLElement>(".excalidraw-container")
-                ?.focus()
-            }}
-            onSubmit={(body) =>
-              start.mutate(
-                { drawingId, anchor: draft, body },
-                {
-                  onSuccess: (id) => {
-                    setDraft(null)
-                    setOpenThreadId(id)
+          {draft ? (
+            <CommentComposer
+              placeholder={m.comments_add_placeholder()}
+              submitLabel={m.comments_submit()}
+              autoFocus
+              pending={start.isPending}
+              onCancel={() => {
+                setDraft(null)
+                // Excalidraw's letter keys need focus on the canvas.
+                document
+                  .querySelector<HTMLElement>(".excalidraw-container")
+                  ?.focus()
+              }}
+              onSubmit={(body) =>
+                start.mutate(
+                  { drawingId, anchor: draft, body },
+                  {
+                    onSuccess: (id) => {
+                      setDraft(null)
+                      setOpenThreadId(id)
+                    },
                   },
-                },
-              )
-            }
-          />
+                )
+              }
+            />
+          ) : (
+            openThread && (
+              <div className="min-w-0 flex-1">
+                <CommentThreadCard
+                  // A new thread gets an empty reply box, not the last one's draft.
+                  key={openThread.id}
+                  drawingId={drawingId}
+                  thread={openThread}
+                  detached={detachedIds.includes(openThread.id)}
+                  readOnly={readOnly}
+                  onClose={() => setOpenThreadId(null)}
+                />
+              </div>
+            )
+          )}
         </div>
       )}
 
@@ -504,7 +506,7 @@ function ThreadPin({
       aria-expanded={active}
       className={cn(
         // The bottom-left corner points at the anchor.
-        "pointer-events-auto absolute flex size-8 -translate-y-full cursor-pointer items-center justify-center rounded-full rounded-bl-none bg-popover p-0.5 shadow-md ring-1 ring-border transition-transform hover:scale-110",
+        "pointer-events-auto absolute flex size-8 -translate-y-full cursor-pointer items-center justify-center rounded-full rounded-bl-none bg-popover p-0.5 shadow-md ring-1 ring-border origin-bottom-left transition-transform hover:scale-110",
         active && "ring-2 ring-iris",
         resolved && "opacity-60",
         detached &&
@@ -549,7 +551,7 @@ function CommentsPanel({
   return (
     <aside
       aria-label={m.comments_title()}
-      className="absolute top-16 right-3 bottom-16 z-10 flex w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-lg bg-popover shadow-lg ring-1 ring-border"
+      className="absolute top-16 right-3 bottom-16 z-10 flex w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-lg bg-popover shadow-lg ring-1 ring-border animate-in fade-in-0 slide-in-from-right-4 duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:slide-in-from-right-0"
     >
       <div className="flex items-center gap-1 border-b border-border px-3 py-2">
         <h2 className="flex-1 text-sm font-medium">{m.comments_title()}</h2>
