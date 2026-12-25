@@ -21,7 +21,7 @@ export function SpaceChoice({
         return (
           <label
             key={space.id}
-            className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm pointer-coarse:min-h-11 hover:bg-accent has-checked:bg-iris-muted"
+            className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm pointer-coarse:min-h-9.5 hover:bg-accent has-checked:bg-iris-muted"
           >
             <input
               type="radio"

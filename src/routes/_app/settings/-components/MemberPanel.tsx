@@ -103,7 +103,7 @@ export function MemberPanel({
       </div>
 
       <div className="grid gap-3 text-[13px]">
-        <div className="flex h-7 items-center justify-between gap-4 pointer-coarse:h-12">
+        <div className="flex h-7 items-center justify-between gap-4 pointer-coarse:h-10">
           <span className="text-muted-foreground">
             {m.settings_members_role()}
           </span>
@@ -156,7 +156,7 @@ export function MemberPanel({
             return (
               <li
                 key={space.id}
-                className="flex h-10 items-center pointer-coarse:h-13 gap-2.5 border-t border-hairline"
+                className="flex h-10 items-center pointer-coarse:h-12 gap-2.5 border-t border-hairline"
               >
                 <Icon
                   aria-hidden

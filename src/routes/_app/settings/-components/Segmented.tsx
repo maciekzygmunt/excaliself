@@ -24,7 +24,7 @@ export function Segmented<T extends string>({
       role="radiogroup"
       aria-label={label}
       className={cn(
-        "relative grid h-7 shrink-0 pointer-coarse:min-h-12 auto-cols-fr grid-flow-col rounded-md bg-well p-0.5 shadow-well",
+        "relative grid h-7 shrink-0 pointer-coarse:min-h-10 auto-cols-fr grid-flow-col rounded-md bg-well p-0.5 shadow-well",
         disabled && "opacity-50",
         className,
       )}

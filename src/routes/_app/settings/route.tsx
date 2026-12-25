@@ -131,7 +131,7 @@ function SettingsSubNav({ isAdmin }: { isAdmin: boolean }) {
                 // Without exact, /settings also marks Account aria-current on sub-pages.
                 activeOptions={{ exact: true }}
                 className={cn(
-                  "whitespace-nowrap rounded-md px-2 py-1 text-[13px] pointer-coarse:py-3 transition-colors",
+                  "whitespace-nowrap rounded-md px-2 py-1 text-[13px] pointer-coarse:py-2.5 transition-colors",
                   isActive(section)
                     ? "bg-iris-muted font-medium text-iris-strong shadow-row-active"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",

@@ -70,7 +70,7 @@ function ChoiceGroup<T extends string>({
                 if (!selected) onSelect(option.value)
               }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-[5px] border px-3 py-1.5 text-[13px] pointer-coarse:min-h-11 transition-colors",
+                "inline-flex items-center gap-1.5 rounded-[5px] border px-3 py-1.5 text-[13px] pointer-coarse:min-h-9.5 transition-colors",
                 selected
                   ? "border-keycap-border bg-gradient-to-b from-keycap-from to-keycap-to font-medium text-foreground shadow-keycap"
                   : "border-transparent text-muted-foreground hover:text-foreground",

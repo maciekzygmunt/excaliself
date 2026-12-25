@@ -119,7 +119,7 @@ function CommentRow({
                     variant="ghost"
                     size="icon-sm"
                     aria-label={m.comments_actions()}
-                    className="ml-auto size-6 pointer-coarse:-my-2.5 pointer-coarse:-mr-3"
+                    className="ml-auto size-6 pointer-coarse:-mr-3"
                   />
                 }
               >
@@ -210,7 +210,7 @@ export function CommentThreadCard({
 
   return (
     <div className="flex max-h-full flex-col">
-      <div className="flex items-center gap-1 border-b border-border px-3 py-2 pointer-coarse:py-0.5 pointer-coarse:pr-0.5">
+      <div className="flex items-center gap-1 border-b border-border px-3 py-2 pointer-coarse:pr-0.5">
         <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
           {status ?? m.comments_thread_label()}
         </p>

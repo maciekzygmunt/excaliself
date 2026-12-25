@@ -589,7 +589,7 @@ function CommentsPanel({
       aria-label={m.comments_title()}
       className="absolute top-[var(--canvas-top,4rem)] right-3 bottom-[var(--canvas-bottom,4rem)] z-10 flex w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-lg bg-popover shadow-lg ring-1 ring-border animate-in fade-in-0 slide-in-from-right-4 duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:slide-in-from-right-0"
     >
-      <div className="flex items-center gap-1 border-b border-border px-3 py-2 pointer-coarse:py-0.5 pointer-coarse:pr-0.5">
+      <div className="flex items-center gap-1 border-b border-border px-3 py-2 pointer-coarse:pr-0.5">
         <h2 className="flex-1 text-sm font-medium">{m.comments_title()}</h2>
         <Button
           variant="ghost"
@@ -600,7 +600,7 @@ function CommentsPanel({
           <XIcon />
         </Button>
       </div>
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2 pointer-coarse:py-1">
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         {!readOnly && (
           <Button size="sm" disabled={placing} onClick={onAdd}>
             <MessageSquarePlusIcon />
@@ -608,7 +608,7 @@ function CommentsPanel({
             <Kbd>C</Kbd>
           </Button>
         )}
-        <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-xs pointer-coarse:min-h-11 text-muted-foreground">
+        <label className="touch-target ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
           <input
             type="checkbox"
             checked={showResolved}

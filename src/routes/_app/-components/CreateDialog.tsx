@@ -142,10 +142,10 @@ export function CreateDialog({
                 ? m.create_drawing_placeholder()
                 : m.create_folder_placeholder()
             }
-            className="flex-1 bg-transparent text-sm text-foreground outline-none pointer-coarse:-my-2.5 pointer-coarse:h-11 placeholder:text-muted-foreground/60 disabled:opacity-50"
+            className="flex-1 bg-transparent text-sm text-foreground outline-none pointer-coarse:-my-2 pointer-coarse:h-10 placeholder:text-muted-foreground/60 disabled:opacity-50"
           />
         </div>
-        <div className="flex items-center justify-between border-t border-hairline bg-muted/40 px-4 py-2 pointer-coarse:py-0">
+        <div className="flex items-center justify-between border-t border-hairline bg-muted/40 px-4 py-2 pointer-coarse:py-1">
           {folder ? (
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Folder className="h-3 w-3 shrink-0 fill-iris/70 text-iris" />

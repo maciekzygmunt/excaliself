@@ -531,7 +531,7 @@ function IconPicker({
               aria-current={key === icon}
               onClick={() => onChange(key)}
               className={cn(
-                "size-8 justify-center p-0 pointer-coarse:size-11",
+                "size-8 justify-center p-0 pointer-coarse:size-10",
                 key === icon && "bg-iris-muted",
               )}
             >

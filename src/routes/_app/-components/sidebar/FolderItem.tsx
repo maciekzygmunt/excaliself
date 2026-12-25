@@ -150,7 +150,7 @@ export const FolderItem = memo(function FolderItem({
         {rename.isRenaming ? (
           <Input
             {...rename.inputProps}
-            className="h-5 rounded px-1 text-sm pointer-coarse:-my-1.5"
+            className="h-5 rounded px-1 text-sm pointer-coarse:-my-1.5 pointer-coarse:min-h-9.5"
           />
         ) : (
           <span className="truncate transition-colors">{folder.name}</span>

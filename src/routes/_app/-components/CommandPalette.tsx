@@ -484,7 +484,7 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
           placeholder={
             folderPicker ? m.palette_search_folders() : m.palette_search()
           }
-          className="flex-1 bg-transparent text-sm text-foreground outline-none pointer-coarse:-my-2.5 pointer-coarse:h-11 placeholder:text-muted-foreground/60"
+          className="flex-1 bg-transparent text-sm text-foreground outline-none pointer-coarse:-my-2 pointer-coarse:h-10 placeholder:text-muted-foreground/60"
         />
       </div>
       <div
@@ -519,7 +519,7 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
       </div>
       {folderPicker && (
         // The keys below don't show on touch screens.
-        <div className="hidden border-t border-hairline bg-muted/40 px-1.5 pointer-coarse:block">
+        <div className="hidden border-t border-hairline bg-muted/40 px-1.5 py-1 pointer-coarse:block">
           <Button variant="ghost" size="sm" onClick={closeFolderPicker}>
             <ArrowLeft />
             {m.drawing_back()}
@@ -584,7 +584,7 @@ const PaletteRowButton = memo(function PaletteRowButton({
       className={cn(
         // scroll-my keeps keyboard scrollIntoView from
         // flushing the row against the scrollport edge
-        "flex w-full scroll-my-1.5 items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] pointer-coarse:min-h-11",
+        "flex w-full scroll-my-1.5 items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] pointer-coarse:min-h-9.5",
         destructive ? "text-destructive" : "text-foreground",
         isActive && "bg-iris-muted",
       )}

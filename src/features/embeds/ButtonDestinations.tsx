@@ -51,7 +51,7 @@ export function ButtonDestinations({
           {compact && (
             <select
               aria-label={m.embed_button()}
-              className="h-8 pointer-coarse:h-11 min-w-0 rounded-md border border-border bg-panel px-2 text-[13px]"
+              className="h-8 pointer-coarse:h-10 min-w-0 rounded-md border border-border bg-panel px-2 text-[13px]"
               disabled={disabled}
               value={visible[0].key}
               onChange={(event) => setSelected(event.target.value)}
@@ -78,7 +78,7 @@ export function ButtonDestinations({
                   <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" />
                   <select
                     value={to}
-                    className="h-8 pointer-coarse:h-11 min-w-0 flex-1 rounded-md border border-border bg-panel px-2 text-[13px]"
+                    className="h-8 pointer-coarse:h-10 min-w-0 flex-1 rounded-md border border-border bg-panel px-2 text-[13px]"
                     disabled={unavailable}
                     onChange={(event) => assign(button.key, event.target.value)}
                   >

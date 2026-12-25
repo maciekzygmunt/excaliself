@@ -51,7 +51,7 @@ export function IllustratedEmptyState({
           // The Etched keycap with the iris + — a solid iris primary was a
           // rejected round-4 variant; the accent stays on the icon.
           KEYCAP_CLASS,
-          "flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium pointer-coarse:min-h-11",
+          "touch-target flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium",
         )}
       >
         <Plus className="h-3.5 w-3.5 text-iris" strokeWidth={2.5} />

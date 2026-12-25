@@ -76,7 +76,7 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
               onClick={() => openCreateDrawingDialog()}
               className={cn(
                 KEYCAP_CLASS,
-                "flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium max-md:hidden pointer-coarse:min-h-11",
+                "touch-target flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium max-md:hidden",
               )}
             >
               <Plus className="h-3.5 w-3.5 text-iris" strokeWidth={2.5} />

@@ -153,7 +153,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
                 }}
                 className={cn(
                   KEYCAP_CLASS,
-                  "flex w-full items-center justify-center gap-1.5 py-2 text-[13px] font-medium pointer-coarse:min-h-11",
+                  "flex w-full items-center justify-center gap-1.5 py-2 text-[13px] font-medium pointer-coarse:min-h-10",
                 )}
               >
                 <Plus className="h-3 w-3 text-iris" strokeWidth={2.5} />
@@ -172,7 +172,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
                   setOpenMobile(false)
                   openCommandPalette()
                 }}
-                className="flex w-full items-center gap-2 rounded-md bg-well px-2.5 py-2 text-[13px] pointer-coarse:min-h-11 text-muted-foreground/70 shadow-well transition-colors hover:bg-well-hover hover:text-muted-foreground focus-visible:bg-well-hover focus-visible:outline-none"
+                className="flex w-full items-center gap-2 rounded-md bg-well px-2.5 py-2 text-[13px] pointer-coarse:min-h-10 text-muted-foreground/70 shadow-well transition-colors hover:bg-well-hover hover:text-muted-foreground focus-visible:bg-well-hover focus-visible:outline-none"
               >
                 <Search
                   className="h-3.25 w-3.25 shrink-0 text-muted-foreground/50"
