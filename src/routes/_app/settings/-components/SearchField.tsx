@@ -39,14 +39,14 @@ export function SearchField({
         }}
         placeholder={label}
         aria-label={label}
-        className="h-8 pr-7 pl-8 placeholder:text-muted-foreground"
+        className="h-8 pr-7 pl-8 pointer-coarse:pr-10 placeholder:text-muted-foreground"
       />
       {value && (
         <button
           type="button"
           aria-label={m.settings_clear_search()}
           onClick={() => onChange("")}
-          className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="touch-target absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="size-3.5" />
         </button>

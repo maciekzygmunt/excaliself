@@ -25,7 +25,7 @@ export function TopLeftControls({
       <button
         type="button"
         onClick={onToggleSidebar}
-        className="dropdown-menu-button [--button-bg:var(--color-surface-low)] [--button-width:var(--lg-button-size)] [--button-height:var(--lg-button-size)] ring-1 ring-(--color-surface-lowest) active:ring-(--color-brand-active)"
+        className="touch-target dropdown-menu-button pointer-coarse:bg-(--color-surface-mid)! [--button-bg:var(--color-surface-low)] [--button-width:var(--lg-button-size)] [--button-height:var(--lg-button-size)] ring-1 ring-(--color-surface-lowest) active:ring-(--color-brand-active)"
         aria-label={m.sidebar_toggle()}
         title={m.sidebar_toggle()}
       >

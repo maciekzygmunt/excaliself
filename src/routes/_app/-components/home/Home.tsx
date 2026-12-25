@@ -66,7 +66,7 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
               <Link
                 to="/drawings"
                 search={space && isSharedSpace(space) ? { space } : {}}
-                className="text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                className="touch-target text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
                 {m.home_view_all()}
               </Link>
@@ -76,7 +76,7 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
               onClick={() => openCreateDrawingDialog()}
               className={cn(
                 KEYCAP_CLASS,
-                "flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium max-md:hidden",
+                "touch-target flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium max-md:hidden",
               )}
             >
               <Plus className="h-3.5 w-3.5 text-iris" strokeWidth={2.5} />

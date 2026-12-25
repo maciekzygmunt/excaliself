@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useIsApplePlatform } from "@/hooks/use-is-apple-platform"
+import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 import { useActiveSpace } from "./ActiveSpace"
 
@@ -14,6 +15,8 @@ type Step = {
   // Message functions, called at render so they follow the locale.
   title: () => string
   body: (keys: { palette: string }) => string
+  /** For touch screens, when the body mentions a key. */
+  touchBody?: () => string
   /** Label of a main button that clicks the target, in place of Next. */
   tryLabel?: () => string
   side: "right" | "bottom"
@@ -32,6 +35,7 @@ export const TOUR_STEPS: Step[] = [
     route: "/draw",
     title: m.tour_search_title,
     body: ({ palette }) => m.tour_search_body({ palette }),
+    touchBody: m.tour_search_body_touch,
     side: "right",
   },
   {
@@ -39,6 +43,7 @@ export const TOUR_STEPS: Step[] = [
     route: "/draw",
     title: m.tour_new_drawing_title,
     body: () => m.tour_new_drawing_body(),
+    touchBody: m.tour_new_drawing_body_touch,
     tryLabel: m.tour_new_drawing_try,
     side: "right",
   },
@@ -151,7 +156,14 @@ export function FirstVisitTour({ userId }: { userId: string }) {
               </span>
             </div>
             <Popover.Description className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-              {step.body({ palette: isApple ? "⌘K" : "Ctrl+K" })}
+              <span className={cn(step.touchBody && "pointer-coarse:hidden")}>
+                {step.body({ palette: isApple ? "⌘K" : "Ctrl+K" })}
+              </span>
+              {step.touchBody && (
+                <span className="hidden pointer-coarse:inline">
+                  {step.touchBody()}
+                </span>
+              )}
             </Popover.Description>
             <div className="mt-4 flex items-center justify-between">
               {/* -ml-3 lines the ghost label up with the text above. */}

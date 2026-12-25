@@ -69,7 +69,7 @@ export function InstanceSection() {
           href={RELEASES_URL}
           target="_blank"
           rel="noreferrer"
-          className="underline underline-offset-2 transition-colors hover:text-foreground"
+          className="touch-target underline underline-offset-2 transition-colors hover:text-foreground"
         >
           {m.settings_instance_release_notes()}
         </a>
@@ -78,7 +78,7 @@ export function InstanceSection() {
           href={REPO_URL}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 underline underline-offset-2 transition-colors hover:text-foreground"
+          className="touch-target inline-flex items-center gap-1 underline underline-offset-2 transition-colors hover:text-foreground"
         >
           <GitHubMark className="h-3 w-3" />
           {m.settings_instance_star()}
@@ -88,7 +88,7 @@ export function InstanceSection() {
           href={X_URL}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 underline underline-offset-2 transition-colors hover:text-foreground"
+          className="touch-target inline-flex items-center gap-1 underline underline-offset-2 transition-colors hover:text-foreground"
         >
           <svg
             viewBox="0 0 24 24"

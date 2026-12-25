@@ -131,23 +131,27 @@ export const FolderItem = memo(function FolderItem({
         onDragEnd={onDragEnd}
         className={cn(
           // Always reserve the row action's slot, as drawing rows do.
-          "h-auto cursor-pointer gap-1.5 px-2 py-1.5 pr-7! text-[13px] active:cursor-grabbing [&>svg]:size-auto",
+          "h-auto cursor-pointer gap-1.5 px-2 py-1.5 pr-7! text-[13px] pointer-coarse:pr-9! active:cursor-grabbing [&>svg]:size-auto",
           "data-[active=true]:bg-iris-muted data-[active=true]:font-medium data-[active=true]:text-iris-strong data-[active=true]:shadow-row-active",
-          rename.isRenaming && "pr-3!",
+          rename.isRenaming && "pr-3! pointer-coarse:pr-3!",
         )}
       >
         <Folder
           className={cn(
             "h-3.5! w-3.5! shrink-0",
             isOpenPage ? "text-iris" : "text-muted-foreground/60",
-            // Below md there is no hover, so the chevron is always there.
+            // Below md and on touch there is no hover, so the chevron is
+            // always there.
             hasChildren &&
               !rename.isRenaming &&
-              "invisible md:visible md:group-has-focus-visible/tree-row:invisible md:group-hover/tree-row:invisible",
+              "invisible md:pointer-fine:visible md:group-has-focus-visible/tree-row:invisible md:group-hover/tree-row:invisible",
           )}
         />
         {rename.isRenaming ? (
-          <Input {...rename.inputProps} className="h-5 rounded px-1 text-sm" />
+          <Input
+            {...rename.inputProps}
+            className="h-5 rounded px-1 text-sm pointer-coarse:-my-1.5 pointer-coarse:min-h-9.5"
+          />
         ) : (
           <span className="truncate transition-colors">{folder.name}</span>
         )}
@@ -163,7 +167,7 @@ export const FolderItem = memo(function FolderItem({
               : m.sidebar_folder_expand({ name: folder.name })
           }
           onClick={() => setIsExpanded(!isExpanded)}
-          className="absolute inset-y-0 left-0.5 flex w-6.5 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:opacity-0 md:group-has-focus-visible/tree-row:opacity-100 md:group-hover/tree-row:opacity-100"
+          className="absolute inset-y-0 left-0.5 flex w-6.5 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-left-2 pointer-coarse:w-11 md:pointer-fine:opacity-0 md:group-has-focus-visible/tree-row:opacity-100 md:group-hover/tree-row:opacity-100"
         >
           <ChevronRight
             className={cn(
@@ -213,7 +217,11 @@ export const FolderItem = memo(function FolderItem({
       {hasChildren && (
         // Closed or not, the folders around the open item stay mounted, so
         // they remember which of them were collapsed by hand.
-        <CollapsibleContent keepMounted={active !== null}>
+        <CollapsibleContent
+          keepMounted={active !== null}
+          // Room for the row menus, which reach 8px past the rows on touch.
+          className="pointer-coarse:-mr-2 pointer-coarse:pr-2"
+        >
           <SidebarMenuSub
             className="ml-3 mr-0 gap-0 border-sidebar-border/50 pl-2 pr-0 py-0 translate-x-0"
             {...dropTargetProps}

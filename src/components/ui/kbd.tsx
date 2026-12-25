@@ -8,7 +8,8 @@ function Kbd({ className, ...props }: React.ComponentProps<"kbd">) {
         // A keycap in miniature: lifted face with a crisp bottom edge, so
         // it reads as a key on any Etched surface. Deliberately quiet —
         // small, regular weight, faded text — it's a hint, not a control.
-        "pointer-events-none inline-flex h-4.5 w-fit min-w-4.5 items-center justify-center gap-1 rounded border border-border bg-keycap-from px-1 font-sans text-[10px] font-normal text-muted-foreground/70 shadow-kbd select-none dark:border-white/10",
+        // Touch screens have no use for it.
+        "pointer-events-none inline-flex h-4.5 w-fit min-w-4.5 items-center justify-center gap-1 rounded border border-border bg-keycap-from px-1 font-sans text-[10px] font-normal text-muted-foreground/70 shadow-kbd select-none pointer-coarse:hidden dark:border-white/10",
         "[&_svg:not([class*='size-'])]:size-3",
         className,
       )}

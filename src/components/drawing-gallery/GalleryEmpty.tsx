@@ -35,7 +35,7 @@ export function FolderEmpty({
         <button
           type="button"
           onClick={() => onCreateInFolder(folder)}
-          className="mt-3 text-[13px] font-medium text-iris transition-colors duration-150 hover:text-iris-strong"
+          className="touch-target mt-3 text-[13px] font-medium text-iris transition-colors duration-150 hover:text-iris-strong"
         >
           {m.gallery_folder_empty_create()}
         </button>
@@ -63,7 +63,7 @@ export function TeamEmpty({
         <button
           type="button"
           onClick={() => onCreate()}
-          className="mt-3 text-[13px] font-medium text-iris transition-colors duration-150 hover:text-iris-strong"
+          className="touch-target mt-3 text-[13px] font-medium text-iris transition-colors duration-150 hover:text-iris-strong"
         >
           {m.gallery_team_empty_create({ space })}
         </button>

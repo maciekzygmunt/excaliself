@@ -47,11 +47,11 @@ export function ButtonDestinations({
           {!buttons.length ? m.embed_buttons_hint() : m.embed_target_hint()}
         </p>
       ) : (
-        <div className="grid max-h-32 grid-cols-1 gap-2 overflow-auto">
+        <div className="grid max-h-32 grid-cols-1 gap-2 overflow-auto pointer-coarse:py-0.5 pointer-coarse:pr-1">
           {compact && (
             <select
               aria-label={m.embed_button()}
-              className="h-8 min-w-0 rounded-md border border-border bg-panel px-2 text-[13px]"
+              className="h-8 pointer-coarse:h-10 min-w-0 rounded-md border border-border bg-panel px-2 text-[13px]"
               disabled={disabled}
               value={visible[0].key}
               onChange={(event) => setSelected(event.target.value)}
@@ -78,7 +78,7 @@ export function ButtonDestinations({
                   <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" />
                   <select
                     value={to}
-                    className="h-8 min-w-0 flex-1 rounded-md border border-border bg-panel px-2 text-[13px]"
+                    className="h-8 pointer-coarse:h-10 min-w-0 flex-1 rounded-md border border-border bg-panel px-2 text-[13px]"
                     disabled={unavailable}
                     onChange={(event) => assign(button.key, event.target.value)}
                   >

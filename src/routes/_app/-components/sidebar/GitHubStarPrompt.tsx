@@ -68,7 +68,7 @@ export function GitHubStarPrompt({
         type="button"
         aria-label={m.sidebar_star_dismiss()}
         onClick={dismiss}
-        className="absolute top-1.5 right-1.5 rounded p-0.5 text-muted-foreground/50 transition-colors hover:text-muted-foreground focus-visible:text-muted-foreground focus-visible:outline-none"
+        className="touch-target absolute top-1.5 right-1.5 rounded p-0.5 text-muted-foreground/50 transition-colors hover:text-muted-foreground focus-visible:text-muted-foreground focus-visible:outline-none"
       >
         <X className="h-3 w-3" />
       </button>
@@ -83,7 +83,7 @@ export function GitHubStarPrompt({
         target="_blank"
         rel="noreferrer"
         onClick={dismiss}
-        className="mt-2 inline-flex items-center gap-1.5 text-[12px] font-medium text-iris transition-colors hover:text-iris-strong"
+        className="touch-target mt-2 inline-flex items-center gap-1.5 text-[12px] font-medium text-iris transition-colors hover:text-iris-strong"
       >
         <GitHubMark className="h-3 w-3" />
         {m.sidebar_star_link()}

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import {
   Download,
   FolderInput,
+  ListChecks,
   Star,
   StarOff,
   Trash2,
@@ -120,12 +121,12 @@ export function SelectionBar({
           past the sidebar unless it is collapsed. */}
       <div
         data-selection-bar
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] z-20 flex justify-center px-4 md:pl-[calc(var(--sidebar-width)+1rem)] md:group-has-[[data-collapsible=offcanvas]]/sidebar-wrapper:pl-4"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] z-20 flex justify-center px-4 pointer-coarse:max-sm:px-2 md:pl-[calc(var(--sidebar-width)+1rem)] md:group-has-[[data-collapsible=offcanvas]]/sidebar-wrapper:pl-4"
       >
         <div
           role="region"
           aria-label={m.gallery_selection_label()}
-          className="pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl border border-border bg-panel p-1 shadow-panel animate-in fade-in-0 slide-in-from-bottom-2 duration-150"
+          className="pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl border border-border bg-panel p-1 shadow-panel animate-in fade-in-0 slide-in-from-bottom-2 duration-150 pointer-coarse:max-sm:gap-0 pointer-coarse:max-sm:p-0.5 pointer-coarse:max-sm:[&>button]:w-11 pointer-coarse:max-sm:[&>button]:min-w-0 pointer-coarse:max-sm:[&>button]:shrink pointer-coarse:max-sm:[&>button]:after:w-full"
         >
           <Button
             variant="ghost"
@@ -154,7 +155,14 @@ export function SelectionBar({
               onClick={onSelectAll}
               className="text-muted-foreground hover:text-foreground max-sm:px-2"
             >
-              {m.gallery_selection_select_all()}
+              {/* As in BarButton, touch gets the icon only. The span
+                  keeps the button from taking its padding for icons. */}
+              <span className="hidden pointer-coarse:max-xl:block">
+                <ListChecks />
+              </span>
+              <span className="pointer-coarse:max-xl:sr-only">
+                {m.gallery_selection_select_all()}
+              </span>
             </Button>
           )}
           <span
@@ -309,7 +317,8 @@ function MoveConfirmText({
   )
 }
 
-// Icon-only below sm; the label stays the accessible name either way.
+// Icon-only below sm, and on touch below xl, where the labels do not fit beside
+// the sidebar. The label stays the accessible name either way.
 function BarButton({
   label,
   className,
@@ -324,7 +333,9 @@ function BarButton({
       {...props}
     >
       {children}
-      <span className="sr-only sm:not-sr-only">{label}</span>
+      <span className="sr-only sm:not-sr-only pointer-coarse:max-xl:sr-only">
+        {label}
+      </span>
     </Button>
   )
 }
@@ -364,7 +375,7 @@ function MoveToFolderMenu({
         }
       >
         <FolderInput />
-        <span className="sr-only sm:not-sr-only">
+        <span className="sr-only sm:not-sr-only pointer-coarse:max-xl:sr-only">
           {m.gallery_selection_move_to_folder()}
         </span>
       </DropdownMenuTrigger>

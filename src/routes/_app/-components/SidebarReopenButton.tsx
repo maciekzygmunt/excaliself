@@ -33,7 +33,7 @@ export function SidebarReopenButton() {
       title={m.sidebar_open()}
       className={cn(
         KEYCAP_CLASS,
-        "absolute top-1.5 left-1.5 z-20 flex size-7 items-center justify-center text-muted-foreground transition-[border-color,scale,color] hover:text-foreground",
+        "touch-target absolute top-1.5 left-1.5 z-20 flex size-7 items-center justify-center text-muted-foreground transition-[border-color,scale,color] hover:text-foreground",
       )}
     >
       <PanelLeft className="h-4 w-4" />

@@ -18,7 +18,7 @@ export function GuestAttribution({ token, showSignIn = true }: Props) {
           <Link
             to="/login"
             search={{ redirect: `/share/${token}` }}
-            className="font-medium text-(--color-primary) hover:underline"
+            className="touch-target font-medium text-(--color-primary) hover:underline"
           >
             {m.guest_sign_in()}
           </Link>

@@ -67,7 +67,7 @@ export function TreeRowActions({
         render={
           <SidebarMenuAction
             className={cn(
-              "text-muted-foreground/30 md:opacity-0 group-hover/tree-row:opacity-100 group-focus-within/tree-row:opacity-100 data-popup-open:opacity-100 [&>svg]:size-auto",
+              "text-muted-foreground/30 md:pointer-fine:opacity-0 group-hover/tree-row:opacity-100 group-focus-within/tree-row:opacity-100 data-popup-open:opacity-100 [&>svg]:size-auto",
               // Use `invisible` (not `hidden`) so the trigger stays in
               // layout while renaming — otherwise the closing popup
               // loses its anchor and flashes at viewport (0, 0)

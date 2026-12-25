@@ -231,7 +231,7 @@ export function MembersSection({ ssoOnly = false }: { ssoOnly?: boolean }) {
               setRole(null)
               setSpaceId(null)
             }}
-            className="mt-2 text-[13px] font-medium text-iris hover:text-iris-strong"
+            className="touch-target mt-2 text-[13px] font-medium text-iris hover:text-iris-strong"
           >
             {m.settings_members_clear()}
           </button>

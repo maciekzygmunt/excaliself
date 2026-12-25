@@ -55,6 +55,8 @@ function AlertDialogContent({
         // widen the grid and push the buttons out of the box
         className={cn(
           "bg-panel wrap-anywhere data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border border-border p-6 shadow-panel duration-200 ease-enter sm:max-w-md",
+          // A phone on its side is shorter than some dialogs.
+          "pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto",
           className,
         )}
         {...props}

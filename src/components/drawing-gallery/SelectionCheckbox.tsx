@@ -25,7 +25,7 @@ export function SelectionCheckbox({
       aria-label={m.gallery_select({ name })}
       onClick={(event) => onToggle(event.shiftKey)}
       className={cn(
-        "pointer-events-auto absolute top-2 left-2 z-10 flex size-5 items-center justify-center rounded-[5px] border transition-[opacity,background-color,border-color] duration-150 outline-none focus-visible:ring-[2px] focus-visible:ring-ring/30",
+        "touch-target pointer-events-auto absolute top-2 left-2 z-10 flex size-5 items-center justify-center rounded-[5px] border transition-[opacity,background-color,border-color] duration-150 outline-none focus-visible:ring-[2px] focus-visible:ring-ring/30 pointer-coarse:top-3 pointer-coarse:left-3",
         checked
           ? // Flat: any inset top light reads as a bevel at this size
             "border-iris bg-iris text-white"

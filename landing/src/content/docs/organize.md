@@ -11,8 +11,8 @@ were last edited. **All drawings** shows them all. Drawing and folder names
 can be up to 1,000 characters.
 
 Click a folder in the sidebar to open its page. Point to it and click the arrow
-to show or hide what is in it without leaving the page. On a phone, the arrow is
-always there.
+to show or hide what is in it without leaving the page. On a touch screen, the
+arrow is always there.
 
 When you open a drawing or a folder page, from anywhere, the sidebar opens the
 folders around it and scrolls to it if it is out of view. You can close those

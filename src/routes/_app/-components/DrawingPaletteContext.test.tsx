@@ -365,6 +365,23 @@ test("Rename closes the palette into the rename dialog and saves optimistically"
   ).toBe("Sprint retro")
 })
 
+test("the Rename button saves the new name without a keyboard", async () => {
+  vi.mocked(updateDrawing).mockReturnValue(new Promise(() => {}))
+  setup([makeDrawing()])
+  openPalette()
+  fireEvent.click(screen.getByRole("option", { name: "Rename" }))
+
+  fireEvent.change(screen.getByPlaceholderText(/drawing name/i), {
+    target: { value: "Sprint retro" },
+  })
+  fireEvent.click(screen.getByRole("button", { name: "Rename" }))
+  await flush()
+
+  expect(vi.mocked(updateDrawing).mock.calls[0]?.[0]).toEqual({
+    data: { id: "d1", updateData: { name: "Sprint retro" } },
+  })
+})
+
 test("renaming to the same or an empty name saves nothing", () => {
   setup([makeDrawing()])
   openPalette()

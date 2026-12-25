@@ -134,7 +134,7 @@ export function InvitesSection() {
           aria-label={m.settings_invites_people()}
           aria-invalid={invalid !== null}
           aria-describedby="invites-hint"
-          className="block max-h-60 min-h-9 w-full resize-none rounded-md border border-transparent bg-well px-3 py-2 text-base shadow-well outline-none [field-sizing:content] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[2px] focus-visible:ring-ring/30 aria-invalid:border-destructive md:text-sm"
+          className="block max-h-60 min-h-9 pointer-coarse:min-h-10 w-full resize-none rounded-md border border-transparent bg-well px-3 py-2 text-base shadow-well outline-none [field-sizing:content] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[2px] focus-visible:ring-ring/30 aria-invalid:border-destructive md:text-sm"
         />
         <div
           id="invites-hint"
@@ -267,7 +267,7 @@ export function InvitesSection() {
                   type="button"
                   aria-describedby={`invite-${invite.id}`}
                   onClick={() => copyInviteLink(invite.token)}
-                  className="flex items-center gap-1 rounded px-1.5 py-1 text-xs text-muted-foreground transition-all hover:bg-muted hover:text-foreground"
+                  className="touch-target flex items-center gap-1 rounded px-1.5 py-1 text-xs text-muted-foreground transition-all hover:bg-muted hover:text-foreground"
                 >
                   {copied === invite.token ? (
                     <>
@@ -285,7 +285,7 @@ export function InvitesSection() {
                   type="button"
                   aria-describedby={`invite-${invite.id}`}
                   onClick={() => revokeInviteMutation({ data: invite.id })}
-                  className="rounded px-1.5 py-1 text-xs text-muted-foreground transition-all hover:bg-muted hover:text-destructive"
+                  className="touch-target rounded px-1.5 py-1 text-xs text-muted-foreground transition-all hover:bg-muted hover:text-destructive"
                 >
                   {m.settings_revoke()}
                 </button>

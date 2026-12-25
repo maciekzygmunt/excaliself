@@ -2,6 +2,7 @@ import { ParaglideMessage } from "@inlang/paraglide-js-react"
 import { Pencil } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { HintKey } from "@/components/key-hint"
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { useRenameDrawing } from "@/features/drawings/mutations"
 import { useRenameFolder } from "@/features/folders/mutations"
@@ -79,6 +80,7 @@ export function RenameDialog({
             ref={inputRef}
             value={name}
             onChange={(e) => setName(e.target.value)}
+            enterKeyHint="done"
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault()
@@ -90,17 +92,26 @@ export function RenameDialog({
                 ? m.rename_drawing_placeholder()
                 : m.rename_folder_placeholder()
             }
-            className="flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/60"
+            className="flex-1 bg-transparent text-sm text-foreground outline-none pointer-coarse:-my-2 pointer-coarse:h-10 placeholder:text-muted-foreground/60"
           />
         </div>
-        <div className="flex items-center justify-between border-t border-hairline bg-muted/40 px-4 py-2">
+        <div className="flex items-center justify-between border-t border-hairline bg-muted/40 px-4 py-2 pointer-coarse:py-1.5">
           <span className="text-xs text-muted-foreground/60">{title}</span>
-          <span className="flex items-center gap-1 text-xs text-muted-foreground/60">
+          <span className="flex items-center gap-1 text-xs text-muted-foreground/60 pointer-coarse:hidden">
             <ParaglideMessage
               message={m.rename_hint}
               markup={{ key: HintKey }}
             />
           </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-mr-3 hidden text-iris pointer-coarse:inline-flex"
+            disabled={!name.trim()}
+            onClick={submit}
+          >
+            {m.drawings_action_rename()}
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

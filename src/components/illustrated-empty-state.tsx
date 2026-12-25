@@ -51,7 +51,7 @@ export function IllustratedEmptyState({
           // The Etched keycap with the iris + — a solid iris primary was a
           // rejected round-4 variant; the accent stays on the icon.
           KEYCAP_CLASS,
-          "flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium",
+          "touch-target flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium",
         )}
       >
         <Plus className="h-3.5 w-3.5 text-iris" strokeWidth={2.5} />
@@ -61,7 +61,7 @@ export function IllustratedEmptyState({
         className={cn(
           CASCADE,
           "[--tw-animation-delay:100ms]",
-          "text-[13px] text-muted-foreground",
+          "text-[13px] text-muted-foreground pointer-coarse:hidden",
         )}
       >
         <ParaglideMessage
@@ -75,7 +75,7 @@ export function IllustratedEmptyState({
           className={cn(
             CASCADE,
             "[--tw-animation-delay:150ms]",
-            "mt-3 text-[13px] font-medium text-iris transition-colors duration-150 hover:text-iris-strong",
+            "touch-target mt-3 text-[13px] font-medium text-iris transition-colors duration-150 hover:text-iris-strong",
           )}
         >
           {m.home_empty_invite()} <span aria-hidden>→</span>

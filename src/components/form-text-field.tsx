@@ -55,7 +55,7 @@ export function FormTextField({ field, label, revealable, ...input }: Props) {
               visible ? m.auth_hide_password() : m.auth_show_password()
             }
             aria-controls={id}
-            className="absolute inset-y-0 right-[3px] my-auto grid size-[34px] cursor-pointer place-items-center rounded-[5px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-iris"
+            className="touch-target absolute inset-y-0 right-[3px] my-auto grid size-[34px] cursor-pointer place-items-center rounded-[5px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-iris"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => setVisible((shown) => !shown)}
           >

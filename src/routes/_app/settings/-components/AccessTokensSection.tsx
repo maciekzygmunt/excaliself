@@ -264,7 +264,7 @@ export function CopyBox({ label, value }: { label: string; value: string }) {
         <button
           type="button"
           onClick={() => copy(value)}
-          className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="touch-target flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           {copied ? (
             <>
