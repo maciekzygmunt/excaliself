@@ -7,6 +7,7 @@ import { SsoButtons } from "@/components/sso-buttons"
 import { Button } from "@/components/ui/button"
 import { FieldGroup } from "@/components/ui/field"
 import { getUserCount, setupAdmin } from "@/features/admin/server"
+import { ssoRedirectErrorMessage } from "@/features/auth/errors"
 import { setupFieldsSchema } from "@/features/auth/schema"
 import { getSignInOptions } from "@/features/auth/server"
 import type { SsoProvider } from "@/features/auth/sso"
@@ -40,7 +41,7 @@ function SsoSetup({ providers }: { providers: SsoProvider[] }) {
     >
       {error && (
         <p role="alert" className="mb-4 text-sm text-destructive">
-          {m.auth_login_failed()}
+          {ssoRedirectErrorMessage(error, true)}
         </p>
       )}
       <SsoButtons
