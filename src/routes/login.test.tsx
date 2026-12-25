@@ -201,6 +201,27 @@ test("a refused SSO sign-in explains itself", async () => {
   )
 })
 
+test("a used or expired SSO return link explains itself", async () => {
+  search = { error: "state_mismatch" }
+  await renderLogin()
+  expect(screen.getByRole("alert").textContent).toBe(
+    "This sign-in link is no longer valid. Try again.",
+  )
+})
+
+test("with SSO, everyone sees that a password may no longer work", async () => {
+  const hint = /Your password may no longer work/
+  await renderLogin()
+  expect(screen.queryByText(hint)).toBeNull()
+  cleanup()
+  signInOptions = {
+    ...noOptions,
+    ssoProviders: [{ id: "oidc", name: "Authentik" }],
+  }
+  await renderLogin()
+  expect(screen.getByText(hint)).toBeDefined()
+})
+
 test("SSO_ONLY leaves only the provider buttons", async () => {
   signInOptions = {
     ...noOptions,

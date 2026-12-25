@@ -19,6 +19,9 @@ const MESSAGES: Record<string, () => string> = {
   UNAUTHORIZED: m.auth_error_session_expired,
   INVALID_TOKEN: m.auth_error_invalid_token,
   TOKEN_EXPIRED: m.auth_error_invalid_token,
+  // Buttons show only configured providers, so Better Auth has not been able
+  // to load this one's settings yet. It tries again on each sign-in.
+  PROVIDER_NOT_FOUND: m.auth_sso_unreachable,
 }
 
 /**
@@ -31,4 +34,23 @@ export function authErrorMessage(error: AuthError, fallback: string): string {
   // Better Auth's rate limiter answers 429 without a code.
   if (error.status === 429) return m.auth_error_rate_limited()
   return error.message || fallback
+}
+
+// The ?error= codes we explain; others get the generic line.
+const SSO_REDIRECT_ERRORS: Record<string, () => string> = {
+  signup_not_allowed: m.auth_login_sso_no_account,
+  account_not_linked: m.auth_login_sso_not_linked,
+  // The return link was used before, or took too long.
+  state_mismatch: m.auth_login_sso_link_expired,
+  oauth_provider_not_found: m.auth_sso_unreachable,
+}
+
+/** The ?error= code Better Auth adds to the page a failed SSO sign-in ends on. */
+export function ssoRedirectErrorMessage(code: string, ssoOnly: boolean) {
+  // No password to fall back on.
+  if (ssoOnly && code === "account_not_linked")
+    return m.auth_login_sso_only_not_linked()
+  return Object.hasOwn(SSO_REDIRECT_ERRORS, code)
+    ? SSO_REDIRECT_ERRORS[code]()
+    : m.auth_login_failed()
 }

@@ -7,6 +7,7 @@ import { FormTextField } from "@/components/form-text-field"
 import { SsoButtons } from "@/components/sso-buttons"
 import { Button } from "@/components/ui/button"
 import { FieldGroup } from "@/components/ui/field"
+import { ssoRedirectErrorMessage } from "@/features/auth/errors"
 import { registerFormSchema } from "@/features/auth/schema"
 import { getSignInOptions, type SignInOptions } from "@/features/auth/server"
 import { registerWithInvite, validateInvite } from "@/features/invites/server"
@@ -69,9 +70,6 @@ function JoinPage({
   signIn: SignInOptions
 }) {
   const { token, error } = Route.useSearch()
-  const notLinked = signIn.ssoOnly
-    ? m.auth_login_sso_only_not_linked
-    : m.auth_login_sso_not_linked
   return (
     <AuthPage
       title={
@@ -83,7 +81,7 @@ function JoinPage({
     >
       {error && (
         <p role="alert" className="mb-4 text-sm text-destructive">
-          {error === "account_not_linked" ? notLinked() : m.auth_login_failed()}
+          {ssoRedirectErrorMessage(error, signIn.ssoOnly)}
         </p>
       )}
       <SsoButtons

@@ -3,6 +3,7 @@ import { AuthPage } from "@/components/auth-page"
 import { SignInForm } from "@/components/sign-in-form"
 import { SsoButtons } from "@/components/sso-buttons"
 import { demoAdmin } from "@/db/demo-content"
+import { ssoRedirectErrorMessage } from "@/features/auth/errors"
 import { getSignInOptions } from "@/features/auth/server"
 import { resolveRedirect } from "@/lib/redirects"
 import { setupMiddleware } from "@/middleware/setup"
@@ -22,23 +23,10 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 })
 
-// Better Auth's ?error= codes we explain; others get the generic line.
-const SSO_ERRORS: Record<string, () => string> = {
-  signup_not_allowed: m.auth_login_sso_no_account,
-  account_not_linked: m.auth_login_sso_not_linked,
-}
-
-// No password to fall back on.
-const SSO_ONLY_ERRORS: typeof SSO_ERRORS = {
-  ...SSO_ERRORS,
-  account_not_linked: m.auth_login_sso_only_not_linked,
-}
-
 function LoginPage() {
   const { redirect, error } = useSearch({ from: "/login" })
   const { previewMode, ssoProviders, ssoOnly, ssoAllowedDomains } =
     Route.useLoaderData()
-  const errors = ssoOnly ? SSO_ONLY_ERRORS : SSO_ERRORS
   const howToJoin = (
     <p>
       {ssoAllowedDomains.length > 0
@@ -55,9 +43,7 @@ function LoginPage() {
     <AuthPage title={m.auth_login_title()} subtitle={m.auth_login_subtitle()}>
       {error && (
         <p role="alert" className="mb-4 text-sm text-destructive">
-          {Object.hasOwn(errors, error)
-            ? errors[error]()
-            : m.auth_login_failed()}
+          {ssoRedirectErrorMessage(error, ssoOnly)}
         </p>
       )}
       <SsoButtons
@@ -80,6 +66,8 @@ function LoginPage() {
           <div className="space-y-1 pt-1 text-xs text-muted-foreground">
             {howToJoin}
             <p>{m.auth_login_forgot()}</p>
+            {/* For everyone: a hint tied to an account would reveal it. */}
+            {ssoProviders.length > 0 && <p>{m.auth_login_sso_hint()}</p>}
           </div>
         </SignInForm>
       )}
