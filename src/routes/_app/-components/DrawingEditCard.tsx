@@ -202,7 +202,7 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
   const title = m.drawing_edit_title({ client: edit.client })
 
   return (
-    <div className="pointer-events-none absolute inset-x-4 top-16 z-10 flex justify-end">
+    <div className="pointer-events-none absolute inset-x-4 top-[var(--canvas-top,4rem)] z-10 flex justify-end">
       <Card
         role="dialog"
         aria-label={m.drawing_edit_label()}

@@ -123,7 +123,7 @@ export function TrashedDrawingBanner({
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b border-destructive/15 bg-destructive/5 px-4 py-2.5"
+      className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b border-destructive/15 bg-destructive/5 px-4 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-2.5"
     >
       <span className="inline-flex items-center gap-2 text-[13px] text-foreground">
         <Trash2 aria-hidden className="h-3.5 w-3.5 text-destructive/70" />

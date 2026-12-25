@@ -56,6 +56,7 @@ function fakeApi(width = 800) {
     onScrollChange: onChange,
     onPointerDown: () => () => {},
     getAppState: () => state,
+    getViewportOffsets: () => ({ top: 48, right: 0, bottom: 100, left: 0 }),
     getSceneElementsMapIncludingDeleted: () => elements,
     setActiveTool: (activeTool: typeof state.activeTool) =>
       api.change({ activeTool }),
@@ -172,4 +173,15 @@ test.each([
   fireEvent.click(within(screen.getByRole("listitem")).getByRole("button"))
   expect(screen.getByRole("button", { name: "Close thread" })).toBeTruthy()
   expect(screen.queryByRole("complementary") !== null).toBe(open)
+})
+
+test("a card near the top opens below the phone bar", () => {
+  renderLayer([thread({ y: 10 })], fakeApi(390))
+  fireEvent.click(pin())
+  const card = screen
+    .getByRole("button", { name: "Close thread" })
+    .closest(".absolute")
+  expect((card as HTMLElement).style.transform).toBe(
+    "translate3d(8px, 56px, 0)",
+  )
 })

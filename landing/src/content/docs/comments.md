@@ -8,8 +8,8 @@ thread, and resolve it when it is done.
 
 ## Add a comment
 
-1. Click **Comments** in the top-right corner of the drawing. On a narrow
-   window, open the main menu and click **Comments**.
+1. Click **Comments** in the top-right corner of the drawing. On a phone or
+   in a narrow window, open the main menu and click **Comments**.
 2. Click **Add comment**. The cursor turns into a comment pin. On a phone, the
    panel closes to free the canvas. Click a spot on the canvas.
 3. Write your comment and press **Enter**. **Shift+Enter** adds a new line.
@@ -34,7 +34,7 @@ shape.
   it. On a phone, the panel closes to show it.
 - New comments, replies, and resolves show up live in every open tab.
 - A dot marks a thread with comments you have not read. The **Comments**
-  button counts them.
+  button counts them, on a phone the menu button.
 - You can edit or delete your own comments. A thread goes away when its last
   comment is deleted.
 

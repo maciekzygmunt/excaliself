@@ -56,6 +56,7 @@ function SidebarProvider({
   defaultOpen = true,
   open: openProp,
   onOpenChange: setOpenProp,
+  mobileQuery,
   className,
   style,
   children,
@@ -64,8 +65,10 @@ function SidebarProvider({
   defaultOpen?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /** Where the sidebar is a sheet, if not only in narrow windows. */
+  mobileQuery?: string
 }) {
-  const isMobile = useIsMobile()
+  const isMobile = useIsMobile(mobileQuery)
   const [openMobile, setOpenMobile] = React.useState(false)
 
   // This is the internal state of the sidebar.
@@ -189,7 +192,8 @@ function Sidebar({
           className="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] [&>button]:hidden"
           style={
             {
-              "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+              "--sidebar-width": `calc(${SIDEBAR_WIDTH_MOBILE} + env(safe-area-inset-left))`,
+              paddingLeft: "env(safe-area-inset-left)",
             } as React.CSSProperties
           }
           side={side}

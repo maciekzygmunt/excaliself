@@ -50,7 +50,7 @@ export function PhoneReconnecting(props: {
   unsaved: boolean
 }) {
   return (
-    <div className="pointer-events-none absolute inset-x-4 top-14 z-10 hidden justify-center [.excalidraw--mobile_&]:flex">
+    <div className="pointer-events-none absolute inset-x-4 top-[calc(var(--phone-safe-top,0px)+3.5rem)] z-10 hidden justify-center [.excalidraw--mobile_&]:flex">
       <ReconnectingIndicator {...props} />
     </div>
   )

@@ -62,6 +62,8 @@ export const Route = createFileRoute("/share/$token")({
     const image = `${site?.origin ?? ""}/og-share.png`
     return {
       meta: [
+        // Guests get Excalidraw's own controls, which don't expect a notch.
+        { name: "viewport", content: "width=device-width, initial-scale=1" },
         { name: "description", content: description },
         { property: "og:title", content: title },
         { property: "og:description", content: description },

@@ -157,7 +157,7 @@ export function useEmbeds(
       ) : (
         selectedId && (
           <Button
-            className="absolute bottom-16 left-1/2 z-10 -translate-x-1/2 [.excalidraw:has(.App-bottom-bar)~&]:bottom-30"
+            className="absolute bottom-16 left-1/2 z-10 -translate-x-1/2 [.excalidraw:has(.App-bottom-bar)~&]:bottom-[calc(7.5rem+env(safe-area-inset-bottom))]"
             size="sm"
             onClick={() => setDialog(editableEmbed(selectedId))}
           >
