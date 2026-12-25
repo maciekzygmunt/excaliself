@@ -49,10 +49,19 @@ test("logged-out page request 302s to /login with the path as ?redirect", async 
   expect(next).not.toHaveBeenCalled()
 })
 
-test("logged-out server-fn request redirects to plain /login", async () => {
+test.each([
+  ["the page that called", "/draw/abc?tab=x", "/draw/abc?tab=x"],
+  // The page before /login can still get answers there.
+  ["where /login returns", "/login?redirect=%2Fdraw%2Fabc", "/draw/abc"],
+  ["nowhere, from a plain /login", "/login", undefined],
+  ["nowhere, without a referrer", null, undefined],
+])("a logged-out server fn returns to %s", async (_, page, redirectTo) => {
   const handler = await loadHandler()
   request = new Request("http://localhost:3000/_serverFn/abc", {
-    headers: { "x-tsr-serverFn": "true" },
+    headers: {
+      "x-tsr-serverFn": "true",
+      ...(page && { referer: `http://localhost:3000${page}` }),
+    },
   })
   getSession.mockResolvedValueOnce(null)
 
@@ -61,7 +70,7 @@ test("logged-out server-fn request redirects to plain /login", async () => {
   })
   expect(redirect).toHaveBeenLastCalledWith({
     to: "/login",
-    search: { redirect: undefined },
+    search: { redirect: redirectTo },
     statusCode: 302,
   })
 })

@@ -120,14 +120,14 @@ test("a view-only member of the space edits on an edit link, not on a view one",
   expect(await joinOn("view")).toMatchObject({ identity: { canEdit: false } })
 })
 
-test("a members-only link refuses a guest", async () => {
+test("a members-only link tells a visitor with no session to sign in", async () => {
   resolveShareForRoom.mockResolvedValue({
     audience: "members",
     permission: "edit",
     drawing,
   })
 
-  expect(await resolve()).toEqual({ status: "refused" })
+  expect(await resolve()).toEqual({ status: "signin" })
 })
 
 test("a members-only link refuses a member outside Team", async () => {

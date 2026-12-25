@@ -27,7 +27,9 @@ link. Choose who can open it:
   drawing or add images.
 
 The owner of a private drawing can always edit. If you change the setting while
-people have the drawing open, it applies to them at once.
+people have the drawing open, it applies to them at once. Someone who is switched
+to viewing with edits that did not reach the server yet sees a message that those
+were not saved.
 
 ## Team drawings
 
@@ -54,6 +56,10 @@ These edits are only in the open tab. If you leave the drawing, reload the page
 or close the tab before they are sent, you are asked to confirm first. If you
 leave anyway, they are lost.
 
+If you were signed out in the meantime, a message says so. The drawing becomes
+read-only, and edits that were not sent are lost when you sign in again. Export
+the drawing first to keep them. After you sign in, you return to the same drawing.
+
 **Not saved** without **Reconnecting…** means that the server does not answer or
 does not accept an edit, for example because the drawing is over a
 [limit](#limits).
@@ -69,8 +75,12 @@ never contains the name or the content of the drawing.
 
 ## Limits
 
-- A live drawing has 25 seats. One seat is kept for the owner. A self-hoster
-  can change the number with
+- A live drawing has 25 seats. The last one is kept for someone who can edit it
+  without a link: the owner of a private drawing, or any member who can edit the
+  space of a Team or other shared drawing. When a drawing is full, members can
+  only look, and join by themselves once a seat is free. Edits that were not sent
+  yet are sent then. Someone who opens a full drawing from a share link is asked
+  to try again later. A self-hoster can change the number with
   [`LIVE_DRAWING_SEATS`](/docs/environment/#limits).
 - An image can be up to 4 MB, and a drawing can store up to 20 MB of images.
   Other people see a placeholder for an image that is refused, and you see a

@@ -110,7 +110,7 @@ export async function readSharedImage(
 
   const session = await auth.api.getSession({ headers })
   const join = await admitThroughShare(db, share, session)
-  if (join.status !== "ok") return join
+  if (join.status !== "ok") return { status: "refused" }
   const [row] = await db
     .select(imageColumns(withBytes))
     .from(drawingFiles)

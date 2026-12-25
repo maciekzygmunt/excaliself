@@ -8,6 +8,7 @@ import type {
   ExcalidrawProps,
 } from "@excalidraw/excalidraw/types"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
 import {
   MessageSquareIcon,
   PanelLeftIcon,
@@ -41,6 +42,7 @@ import {
   toastImageCapFull,
   toastImageTooLarge,
 } from "@/features/collab/use-room-files"
+import { useRoomNotices } from "@/features/collab/use-room-notices"
 import { useRenameDrawing } from "@/features/drawings/mutations"
 import {
   drawingQueryOptions,
@@ -225,18 +227,6 @@ export function DrawingCanvas({
   )
   const sceneUnreadable = roomPath !== null && unreadableRoom === roomPath
 
-  // Only a first join hits this (rejoins retry), so nothing recovers on its
-  // own: the tab is offline until reload.
-  const [fullRoom, setFullRoom] = useState<string | null>(null)
-  const handleRoomFull = useCallback(() => {
-    setFullRoom(roomPath)
-    toast.error(m.drawing_room_full_title(), {
-      id: `room-full:${drawingId}`,
-      duration: Number.POSITIVE_INFINITY,
-      description: m.drawing_room_full_description(),
-    })
-  }, [drawingId, roomPath])
-
   // Link stopped, regenerated, or drawing trashed. Trash keeps the share row,
   // so only re-reading the drawing flips this tab to read-only. If the same
   // Room is still wanted after that, the server refused it; see below.
@@ -266,7 +256,6 @@ export function DrawingCanvas({
     // Members use their session name.
     name: null,
     excalidrawAPI,
-    onRoomFull: handleRoomFull,
     onLinkDead: handleLinkDead,
     onSceneUnreadable: handleSceneUnreadable,
     storedFileIds,
@@ -275,8 +264,18 @@ export function DrawingCanvas({
   // following still work. The Room's answer wins, as it enforces it.
   const canEditSpace = useCanEditSpace()
   const canEdit = !readOnly && (room.canEdit ?? canEditSpace(space))
+  const canDraw = canEdit && !room.shutOut
   // Only the space's permission: a trashed drawing has its own banner.
   const viewOnly = !readOnly && inSharedSpace && !canEdit
+  const navigate = useNavigate()
+  useRoomNotices(room, () => {
+    void navigate({
+      to: "/login",
+      search: { redirect: `/draw/${drawingId}` },
+      // The notice said that unsaved edits are lost.
+      ignoreBlocker: true,
+    })
+  })
   useRefreshLiveOnRoster(room.others)
   const followStatusFrame = useFollowStatusFrame(room)
   // Autosave stays live until the share query answers; the server refuses the
@@ -465,7 +464,7 @@ export function DrawingCanvas({
     ((autoSavePaused || reloadStuck) && !isLive) ||
     roomRefused ||
     sceneUnreadable ||
-    (roomPath !== null && fullRoom === roomPath)
+    room.shutOut
 
   const retrying = !isLive && saveFailed
   useEffect(() => {
@@ -485,9 +484,8 @@ export function DrawingCanvas({
   const deviceHolds = device.holdsLatest
   const isUnsavedInRoom = room.isUnsaved
   const isAtRisk = useCallback(
-    () =>
-      isLive ? canEdit && isUnsavedInRoom() : isUnsaved() && !deviceHolds(),
-    [isLive, canEdit, isUnsavedInRoom, isUnsaved, deviceHolds],
+    () => (isLive ? isUnsavedInRoom() : isUnsaved() && !deviceHolds()),
+    [isLive, isUnsavedInRoom, isUnsaved, deviceHolds],
   )
   const flushRoomScene = room.flushScene
   const saveBeforeLeaving = useCallback(async () => {
@@ -561,7 +559,7 @@ export function DrawingCanvas({
     ],
   )
 
-  const embeds = useEmbeds(excalidrawAPI, !canEdit)
+  const embeds = useEmbeds(excalidrawAPI, !canDraw)
   const embedsMenu = embeds.menu
   const connectionStatus = room.connectionStatus
   const unsaved = canEdit && room.unsaved
@@ -786,7 +784,7 @@ export function DrawingCanvas({
         readOnly
           ? "[--phone-safe-top:0px]"
           : "[--phone-safe-top:env(safe-area-inset-top,0px)]",
-        !canEdit && READ_ONLY_CLASS,
+        !canDraw && READ_ONLY_CLASS,
       )}
     >
       <Excalidraw
@@ -802,7 +800,7 @@ export function DrawingCanvas({
         // Shift+Alt+D shortcut; `toggleTheme: false` pins that down.
         theme={canvasTheme}
         langCode={getLocale()}
-        viewModeEnabled={canEdit ? undefined : true}
+        viewModeEnabled={canDraw ? undefined : true}
         onChange={handleSceneChange}
         onPointerUpdate={readOnly ? undefined : room.onPointerUpdate}
         onScrollChange={readOnly ? undefined : room.onScrollChange}
@@ -832,14 +830,19 @@ export function DrawingCanvas({
         panelOpen={commentsOpen}
         onPanelOpenChange={setCommentsOpen}
       />
-      {canEdit && (
+      {canDraw && (
         <DrawingEditCard
           drawingId={drawingId}
           excalidrawAPI={excalidrawAPI}
           theme={canvasTheme}
         />
       )}
-      <UnsavedChangesDialog isUnsaved={isAtRisk} save={saveBeforeLeaving} />
+      <UnsavedChangesDialog
+        isUnsaved={isAtRisk}
+        save={saveBeforeLeaving}
+        // Away from the Room: its next answer says if the session ended.
+        refuseLogin={isLive && connectionStatus !== "connected"}
+      />
       {canEdit && shareMounted && (
         <ShareDialog
           drawingId={drawingId}

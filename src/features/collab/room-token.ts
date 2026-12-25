@@ -16,8 +16,10 @@ import type { ParticipantIdentity } from "./room-session"
 
 export type RoomJoin =
   | { status: "ok"; roomId: string; identity: ParticipantIdentity }
-  /** Every refusal reason, so nothing tells whether the drawing exists. */
+  /** Every other refusal, so nothing tells whether the drawing exists. */
   | { status: "refused" }
+  /** No session. By id it says nothing of the drawing; a link's page says it too. */
+  | { status: "signin" }
 
 export async function resolveRoomForToken(
   db: Db,
@@ -47,8 +49,9 @@ export async function admitThroughShare(
   const visitor =
     user === null ? "anonymous" : spaces.has(TEAM_SPACE) ? "team" : "other"
   const viewer = hasDirectAccess ? "direct" : visitor
-  if (resolveShareAccess({ share, viewer }) !== "ok")
-    return { status: "refused" }
+  const access = resolveShareAccess({ share, viewer })
+  if (access !== "ok")
+    return { status: access === "signin" ? "signin" : "refused" }
 
   return {
     status: "ok",

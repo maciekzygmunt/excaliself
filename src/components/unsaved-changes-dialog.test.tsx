@@ -25,7 +25,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-async function open(isUnsaved: () => boolean, save: () => Promise<void>) {
+async function open(
+  isUnsaved: () => boolean,
+  save: () => Promise<void>,
+  refuseLogin = false,
+) {
   window.history.replaceState(null, "", "/drawing")
   const root = createRootRoute({ component: Outlet })
   const router = createRouter({
@@ -34,13 +38,22 @@ async function open(isUnsaved: () => boolean, save: () => Promise<void>) {
         getParentRoute: () => root,
         path: "/drawing",
         component: () => (
-          <UnsavedChangesDialog isUnsaved={isUnsaved} save={save} />
+          <UnsavedChangesDialog
+            isUnsaved={isUnsaved}
+            save={save}
+            refuseLogin={refuseLogin}
+          />
         ),
       }),
       createRoute({
         getParentRoute: () => root,
         path: "/home",
         component: () => "Home",
+      }),
+      createRoute({
+        getParentRoute: () => root,
+        path: "/login",
+        component: () => "Login",
       }),
     ]),
     history: createBrowserHistory(),
@@ -101,6 +114,26 @@ test("a saved drawing is left without a save or a prompt", async () => {
   await leave()
   expect(await screen.findByText("Home")).toBeTruthy()
   expect(save).not.toHaveBeenCalled()
+})
+
+test("an ended session's redirect is refused without asking, unlike other pages", async () => {
+  router = await open(
+    () => true,
+    () => Promise.reject(new Error("signed out")),
+    true,
+  )
+  const toLogin = (ignoreBlocker: boolean) =>
+    act(async () => router.history.push("/login", {}, { ignoreBlocker }))
+
+  await toLogin(false)
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+  expect(screen.queryByText("Login")).toBeNull()
+
+  await leave()
+  fireEvent.click(await screen.findByRole("button", { name: "Stay" }))
+
+  await toLogin(true)
+  expect(await screen.findByText("Login")).toBeTruthy()
 })
 
 test("asks when the save hangs", async () => {

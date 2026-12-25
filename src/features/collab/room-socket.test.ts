@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest"
 import { INBOUND_FRAME_BURST } from "@/features/collab/inbound-budget"
 import { listUpdates } from "@/features/list-updates/hub"
+import { SIGNED_OUT_CLOSE_CODE } from "@/features/list-updates/protocol"
 import { FAILED_TOKEN_LOOKUPS_PER_MINUTE } from "@/features/shares/token-rate-limit"
 import { LINK_DEAD_CLOSE_CODE, LINK_DEAD_CLOSE_REASON } from "./protocol"
 import type { RoomJoin } from "./room-token"
@@ -154,6 +155,19 @@ test("a socket that lost access during the handshake is never seated", async () 
     LINK_DEAD_CLOSE_CODE,
     LINK_DEAD_CLOSE_REASON,
   )
+})
+
+test("a socket without a session hears that, also when it ended mid-handshake", async () => {
+  const entry = socket({ status: "signin" }, false) as Upgrade & Open
+  const { context } = (await entry.upgrade(from("203.0.113.46"))) as {
+    context: unknown
+  }
+  const peers = [{ context, close: vi.fn() }, recheckedPeer("203.0.113.46")]
+
+  for (const peer of peers) {
+    await entry.open(peer)
+    expect(peer.close).toHaveBeenCalledWith(SIGNED_OUT_CLOSE_CODE, "Signed out")
+  }
 })
 
 test("access that changes again during the recheck is read once more", async () => {

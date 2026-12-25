@@ -24,7 +24,8 @@ export async function resolveRoomForDrawing(
 ): Promise<RoomJoin> {
   // Session first, so a visitor with none costs the db nothing.
   const session = await auth.api.getSession({ headers })
-  if (!session || !drawingId) return { status: "refused" }
+  if (!session) return { status: "signin" }
+  if (!drawingId) return { status: "refused" }
   const { user } = session
 
   const [[drawing], spaces] = await Promise.all([

@@ -1,5 +1,5 @@
 import { useBlocker } from "@tanstack/react-router"
-import { useCallback } from "react"
+import { useCallback, useEffect } from "react"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -22,10 +22,16 @@ const SAVE_WAIT_MS = 2000
 export function UnsavedChangesDialog({
   isUnsaved,
   save,
+  refuseLogin = false,
 }: {
   isUnsaved: () => boolean
   /** Rejects when the edits couldn't be saved. */
   save: () => Promise<void>
+  /**
+   * Stays, without asking, when a request of an ended session redirects to
+   * /login. The Room's own notice says so and offers to sign in.
+   */
+  refuseLogin?: boolean
 }) {
   const shouldBlockFn = useCallback(
     async ({
@@ -55,9 +61,17 @@ export function UnsavedChangesDialog({
     withResolver: true,
   })
 
+  const refused =
+    refuseLogin &&
+    blocker.status === "blocked" &&
+    blocker.next.pathname === "/login"
+  useEffect(() => {
+    if (refused) blocker.reset?.()
+  }, [refused, blocker])
+
   return (
     <AlertDialog
-      open={blocker.status === "blocked"}
+      open={blocker.status === "blocked" && !refused}
       onOpenChange={(open) => {
         if (!open) blocker.reset?.()
       }}
