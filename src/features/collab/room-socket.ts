@@ -26,7 +26,10 @@ import {
 import type { RoomJoin } from "@/features/collab/room-token"
 import { listUpdates } from "@/features/list-updates/hub"
 import { notifySpaces } from "@/features/list-updates/notify"
-import { LIVE_CHANGED } from "@/features/list-updates/protocol"
+import {
+  LIVE_CHANGED,
+  SIGNED_OUT_CLOSE_CODE,
+} from "@/features/list-updates/protocol"
 import { spendFailedTokenLookup } from "@/features/shares/token-rate-limit"
 import { socketIpOf } from "@/lib/client-ip"
 import { fromOwnOrigin } from "@/lib/same-origin"
@@ -60,6 +63,15 @@ function roomContextOf(peer: { context: Record<string, unknown> }) {
   }>
   return roomId && identity ? { roomId, identity, accessEpoch } : null
 }
+
+/** Both codes are final: the client stops dialing. */
+const refuse = (
+  peer: { close: (code: number, reason: string) => void },
+  signedOut: boolean,
+) =>
+  signedOut
+    ? peer.close(SIGNED_OUT_CLOSE_CODE, "Signed out")
+    : peer.close(LINK_DEAD_CLOSE_CODE, LINK_DEAD_CLOSE_REASON)
 
 /** Per seated socket. A Room ended by the server leaves the registry before its sockets close. */
 const seatedIn = new WeakMap<object, Room>()
@@ -103,7 +115,9 @@ export const defineRoomSocket = (
           throw new Response("Too Many Requests", { status: 429 })
         // Accept and close in `open`: a refused handshake is an opaque 1006
         // the client can't tell from an outage, so it would retry forever.
-        return
+        return join.status === "signin"
+          ? { context: { signedOut: true } }
+          : undefined
       }
 
       return {
@@ -118,10 +132,8 @@ export const defineRoomSocket = (
 
     // Frames keep their order: all queue behind the same Room load promise.
     async open(peer) {
-      // The one close the client's reconnect loop treats as final.
       const context = roomContextOf(peer)
-      if (!context)
-        return peer.close(LINK_DEAD_CLOSE_CODE, LINK_DEAD_CLOSE_REASON)
+      if (!context) return refuse(peer, peer.context.signedOut === true)
 
       const { roomId } = context
       const seat = async () => {
@@ -129,7 +141,8 @@ export const defineRoomSocket = (
         while (accessEpoch !== rooms.accessEpoch) {
           accessEpoch = rooms.accessEpoch
           const join = await resolve(peer.request)
-          if (join.status !== "ok" || join.roomId !== roomId) return "dead"
+          if (join.status !== "ok") return join.status
+          if (join.roomId !== roomId) return "refused"
           identity = join.identity
         }
         // Nothing awaits between that check and the seat, so any later change
@@ -146,8 +159,8 @@ export const defineRoomSocket = (
       const seating = seat().catch(() => "failed" as const)
       seatings.set(peer, seating)
       const seated = await seating
-      if (seated === "dead")
-        return peer.close(LINK_DEAD_CLOSE_CODE, LINK_DEAD_CLOSE_REASON)
+      if (seated === "refused" || seated === "signin")
+        return refuse(peer, seated === "signin")
       // The client retries on this one.
       if (seated === "failed") return peer.close(1011, "Access unavailable")
       // The cap is checked here, not at the upgrade: a refused handshake

@@ -354,7 +354,7 @@ function broadcastRoster(peer: RoomPeer, room: Room) {
 
 /**
  * Stops a script holding sockets open, not real sessions. The last seat is
- * the owner's. The default of `LIVE_DRAWING_SEATS`.
+ * for someone who can edit; see `joinRoom`. The default of `LIVE_DRAWING_SEATS`.
  */
 export const MAX_ROOM_PARTICIPANTS = 25
 

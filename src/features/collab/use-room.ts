@@ -16,6 +16,7 @@ import type {
   UserToFollow,
 } from "@excalidraw/excalidraw/types"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { SIGNED_OUT_CLOSE_CODE } from "@/features/list-updates/protocol"
 import { createReconnectBackoff } from "@/lib/socket/backoff"
 import { createHeartbeat, type Heartbeat } from "@/lib/socket/heartbeat"
 import { toCollaborators } from "./collaborators"
@@ -66,7 +67,14 @@ type CanvasMessage = Extract<
 type PointerMove = Omit<PointerUpdate, "selectedElementIds">
 
 /** Only `reconnecting` shows an indicator; the first dial is under the page loader. */
-export type ConnectionStatus = "connecting" | "connected" | "reconnecting"
+export type ConnectionStatus =
+  | "connecting"
+  | "connected"
+  | "reconnecting"
+  /** Waiting for a seat: still dialing, and joins once there is one. */
+  | "full"
+  /** Final. */
+  | "signed-out"
 
 /** What the presence chrome reads from a room. */
 export type RoomPresence = Pick<
@@ -82,8 +90,8 @@ export function useRoom(options: {
   /** Guest display name; null for members, whose name the server takes from the session. */
   name: string | null
   excalidrawAPI: ExcalidrawImperativeAPI | null
-  /** The room turned this tab away at its participant cap. */
-  onRoomFull: () => void
+  /** The first join found no seat. Without this, the tab waits for one. */
+  onRoomFull?: () => void
   /**
    * The room refused this tab (link dead, drawing trashed); the socket stops
    * and the page re-resolves. `trashedBy` names who trashed it, for members
@@ -113,6 +121,8 @@ export function useRoom(options: {
   // From the last join; kept across reconnects so the canvas doesn't flicker.
   const [canEdit, setCanEdit] = useState<boolean | null>(null)
   const [unsaved, setUnsaved] = useState(false)
+  const [lostSession, setLostSession] = useState(false)
+  const wasMemberRef = useRef(false)
 
   const socketRef = useRef<WebSocket | null>(null)
   const broadcasterRef = useRef(createSceneBroadcaster())
@@ -197,7 +207,8 @@ export function useRoom(options: {
     source,
     excalidrawAPI,
     storedFileIds,
-    reconnecting: connectionStatus === "reconnecting",
+    reconnecting:
+      connectionStatus !== "connecting" && connectionStatus !== "connected",
   })
   const { uploadPending, fetchMissing, flushUploads, imagesLoaded } = files
 
@@ -398,7 +409,10 @@ export function useRoom(options: {
         forgetConnection()
       }
       const redial = (delay: number) => {
-        setConnectionStatus("reconnecting")
+        // Still full, as far as anyone knows, until a join lands.
+        setConnectionStatus((status) =>
+          status === "full" ? status : "reconnecting",
+        )
         retryTimer = setTimeout(connect, delay)
       }
 
@@ -425,18 +439,25 @@ export function useRoom(options: {
             settleFlushes()
             return
 
-          case "ROOM_JOINED":
+          case "ROOM_JOINED": {
+            const { connectionId, participants, canEdit } = message.payload
             // Not on `open`: a server that accepts and then drops the socket
             // must not reset the backoff.
             backoff.reset()
             everJoined = true
             setConnectionStatus("connected")
             setUnsaved(false)
-            selfConnectionIdRef.current = message.payload.connectionId
-            setSelfConnectionId(message.payload.connectionId)
-            setRoster(message.payload.participants)
-            setCanEdit(message.payload.canEdit)
+            selfConnectionIdRef.current = connectionId
+            setSelfConnectionId(connectionId)
+            setRoster(participants)
+            setCanEdit(canEdit)
+            const isGuest = participants.some(
+              (p) => p.connectionId === connectionId && p.isGuest,
+            )
+            if (!isGuest) wasMemberRef.current = true
+            setLostSession(isGuest && wasMemberRef.current)
             return
+          }
 
           case "PARTICIPANTS":
             setRoster(message.payload.participants)
@@ -463,10 +484,16 @@ export function useRoom(options: {
         if (disposed || socketRef.current !== socket) return
         disconnected()
 
-        // Terminal only before the first join; a rejoining tab may beat the
-        // server's release of its old seat and must keep its canvas.
-        if (event.code === ROOM_FULL_CLOSE_CODE && !everJoined) {
-          onRoomFullRef.current()
+        if (event.code === ROOM_FULL_CLOSE_CODE) {
+          // A tab that was in keeps its canvas and the edits on it.
+          if (!everJoined && onRoomFullRef.current) {
+            onRoomFullRef.current()
+            return
+          }
+          setConnectionStatus("full")
+        }
+        if (event.code === SIGNED_OUT_CLOSE_CODE) {
+          setConnectionStatus("signed-out")
           return
         }
         if (event.code === LINK_DEAD_CLOSE_CODE) {
@@ -576,6 +603,8 @@ export function useRoom(options: {
     [followedParticipant],
   )
 
+  const shutOut =
+    connectionStatus === "full" || connectionStatus === "signed-out"
   const { onScrollChange, toggleFollow, stopFollowing } = follow
   // Stable, so the canvas's memoized chrome can depend on it.
   return useMemo(
@@ -583,8 +612,12 @@ export function useRoom(options: {
       self,
       others,
       connectionStatus,
-      /** Null until the first join. */
+      /** No seat or no session, so the canvas is read-only. */
+      shutOut,
+      /** Null until the first join. Stays true while shut out. */
       canEdit,
+      /** The session ended, and an open link let this tab back in as a guest. */
+      lostSession,
       /** For the status: `isUnsaved`, once the Room's answer is late. */
       unsaved,
       isUnsaved,
@@ -604,7 +637,9 @@ export function useRoom(options: {
       self,
       others,
       connectionStatus,
+      shutOut,
       canEdit,
+      lostSession,
       unsaved,
       isUnsaved,
       saving,

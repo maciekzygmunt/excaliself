@@ -19,11 +19,15 @@ export const authMiddleware = createMiddleware().server(async ({ next }) => {
   })
 })
 
-// Server-fn calls hit RPC URLs, not pages — there's nothing to return the
-// user to, so only page requests carry a ?redirect back to /login.
+// The page to come back to after /login, which checks the path. A server-fn
+// call hits an RPC URL, so its page is the referrer.
 function returnPath(): string | undefined {
-  const request = getRequest()
-  if (request.headers.get("x-tsr-serverFn") === "true") return undefined
-  const url = new URL(request.url)
-  return url.pathname + url.search
+  const { headers, url } = getRequest()
+  const page =
+    headers.get("x-tsr-serverFn") === "true" ? headers.get("referer") : url
+  if (!page || !URL.canParse(page)) return undefined
+  const { pathname, search, searchParams } = new URL(page)
+  // A late answer to the page before /login: keep where that one returns.
+  if (pathname === "/login") return searchParams.get("redirect") ?? undefined
+  return pathname + search
 }

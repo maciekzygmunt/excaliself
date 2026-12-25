@@ -26,6 +26,7 @@ import {
 } from "@/features/collab/guest-identity"
 import { roomPathForToken } from "@/features/collab/room-url"
 import { useRoom } from "@/features/collab/use-room"
+import { useRoomNotices } from "@/features/collab/use-room-notices"
 import { buildInitialSceneData } from "@/features/drawings/scene"
 import { useDrawingViewport } from "@/features/drawings/use-drawing-viewport"
 import { useEmbeds } from "@/features/embeds/use-embeds"
@@ -130,15 +131,23 @@ export function SharedCanvas({
   // Guests show the local name so the server's stand-in pseudonym never flashes.
   const shownName = isGuest ? name : (room.self?.name ?? name)
   const canEdit = room.canEdit ?? permission === "edit"
-  const embeds = useEmbeds(excalidrawAPI, !canEdit)
+  const canDraw = canEdit && !room.shutOut
+  const navigate = useNavigate()
+  useRoomNotices(room, () => {
+    // The page checks the link again, and shows the sign-in form in place. A
+    // link that still opens without a session has no such form.
+    if (!room.lostSession) return onLinkDead()
+    void navigate({
+      to: "/login",
+      search: { redirect: `/share/${token}` },
+      // The notice said that unsaved edits are lost.
+      ignoreBlocker: true,
+    })
+  })
+  const embeds = useEmbeds(excalidrawAPI, !canDraw)
   const embedsMenu = embeds.menu
   const connectionStatus = room.connectionStatus
   const unsaved = canEdit && room.unsaved
-  const isUnsavedInRoom = room.isUnsaved
-  const isAtRisk = useCallback(
-    () => canEdit && isUnsavedInRoom(),
-    [canEdit, isUnsavedInRoom],
-  )
   const guestColor = room.self?.color ?? null
 
   // Excalidraw skips a render only when every prop is the one it had, its
@@ -226,7 +235,7 @@ export function SharedCanvas({
       ref={embeds.canvasRef}
       className={cn(
         "@container/canvas relative isolate h-dvh w-full",
-        !canEdit && VIEW_ONLY_CLASS,
+        !canDraw && VIEW_ONLY_CLASS,
       )}
     >
       <Excalidraw
@@ -237,7 +246,7 @@ export function SharedCanvas({
         onExcalidrawAPI={setExcalidrawAPI}
         theme="light"
         // Undefined, not false, keeps Excalidraw's own view-mode toggle.
-        viewModeEnabled={canEdit ? undefined : true}
+        viewModeEnabled={canDraw ? undefined : true}
         langCode={getLocale()}
         onChange={handleSceneChange}
         // "Save to file" waits for images still loading.
@@ -253,7 +262,7 @@ export function SharedCanvas({
         {canvasChildren}
       </Excalidraw>
       {embeds.controls}
-      <UnsavedChangesDialog isUnsaved={isAtRisk} save={room.flushScene} />
+      <UnsavedChangesDialog isUnsaved={room.isUnsaved} save={room.flushScene} />
     </div>
   )
 }

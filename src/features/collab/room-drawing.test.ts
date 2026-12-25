@@ -97,12 +97,12 @@ test("a missing drawing is refused", async () => {
   expect(await resolve(null)).toEqual(REFUSED)
 })
 
-test("no session is refused without a lookup", async () => {
+test("no session is told to sign in, without a lookup", async () => {
   getSession.mockResolvedValue(null)
   const { db, where } = dbWith(teamDrawing)
 
-  expect(await resolveRoomForDrawing(db, "drawing-1", new Headers())).toEqual(
-    REFUSED,
-  )
+  expect(await resolveRoomForDrawing(db, "drawing-1", new Headers())).toEqual({
+    status: "signin",
+  })
   expect(where).not.toHaveBeenCalled()
 })
