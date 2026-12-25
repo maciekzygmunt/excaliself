@@ -239,7 +239,7 @@ function DeleteForeverTrigger({
     <button
       type="button"
       aria-label={m.trash_delete_forever_named({ name: label })}
-      className="shrink-0 rounded-md p-1.5 text-muted-foreground/40 transition-colors duration-150 hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive focus-visible:outline-none"
+      className="touch-target shrink-0 rounded-md p-1.5 text-muted-foreground/40 transition-colors duration-150 hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive focus-visible:outline-none pointer-coarse:px-[15px]"
       {...props}
     >
       <Trash2 className="h-3.5 w-3.5" />
@@ -319,7 +319,7 @@ function CardFooter({
             type="button"
             aria-label={restoreLabel}
             onClick={onRestore}
-            className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-iris transition-colors duration-150 hover:bg-iris-muted hover:text-iris-strong focus-visible:bg-iris-muted focus-visible:outline-none"
+            className="touch-target shrink-0 rounded-md px-2 py-1 text-xs font-medium text-iris transition-colors duration-150 hover:bg-iris-muted hover:text-iris-strong focus-visible:bg-iris-muted focus-visible:outline-none"
           >
             {m.trash_restore()}
           </button>

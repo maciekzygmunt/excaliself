@@ -193,7 +193,7 @@ export function ImportSection() {
                       href={KEY_DOCS_URL}
                       target="_blank"
                       rel="noreferrer"
-                      className="underline underline-offset-2 hover:text-foreground"
+                      className="touch-target underline underline-offset-2 hover:text-foreground"
                     >
                       {children}
                     </a>

@@ -129,7 +129,7 @@ export function FolderFilter({
             aria-label={m.gallery_filter_label()}
             className="w-80 max-w-(--available-width) origin-(--transform-origin) overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-popover outline-none ease-enter data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
           >
-            <div className="flex h-9 items-center gap-2 border-b border-hairline px-3">
+            <div className="flex h-9 items-center gap-2 border-b pointer-coarse:h-11 border-hairline px-3">
               <Search
                 aria-hidden
                 className="size-3.5 shrink-0 text-muted-foreground"
@@ -137,7 +137,7 @@ export function FolderFilter({
               <Combobox.Input
                 aria-label={m.palette_search_folders()}
                 placeholder={m.palette_search_folders()}
-                className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/60 md:text-[13px]"
+                className="min-w-0 flex-1 self-stretch bg-transparent text-base outline-none placeholder:text-muted-foreground/60 md:text-[13px]"
               />
             </div>
             <Combobox.Empty>
@@ -152,7 +152,7 @@ export function FolderFilter({
                   value={option}
                   aria-label={pathOf(option)}
                   title={pathOf(option)}
-                  className="flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-[13px] outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                  className="flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-[13px] pointer-coarse:min-h-11 outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                   style={
                     searching
                       ? undefined

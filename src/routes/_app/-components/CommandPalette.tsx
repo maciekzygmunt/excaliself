@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import fuzzysort from "fuzzysort"
 import {
+  ArrowLeft,
   File,
   Folder,
   FolderX,
@@ -29,6 +30,7 @@ import {
 import { sortDrawings } from "@/components/drawing-gallery/browse"
 import { HintKey } from "@/components/key-hint"
 import { SpaceLabel } from "@/components/space-label"
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import type { Space } from "@/db/schema"
 import { currentUserQueryOptions } from "@/features/account/queries"
@@ -370,6 +372,13 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
     q,
   ])
 
+  const closeFolderPicker = () => {
+    setFolderPicker(null)
+    setQuery("")
+    resetList()
+    inputRef.current?.focus()
+  }
+
   const select = async (row: PaletteRow) => {
     if (row.kind === "context" && row.pickFolder) {
       // The one row that doesn't close the palette: swap to the picker with a
@@ -441,8 +450,7 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
       // Backspace with nothing left to delete steps out of the nested picker
       // back to the main list (spec §4.1); Esc still closes the palette
       e.preventDefault()
-      setFolderPicker(null)
-      resetList()
+      closeFolderPicker()
     }
   }
 
@@ -476,14 +484,14 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
           placeholder={
             folderPicker ? m.palette_search_folders() : m.palette_search()
           }
-          className="flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/60"
+          className="flex-1 bg-transparent text-sm text-foreground outline-none pointer-coarse:-my-2.5 pointer-coarse:h-11 placeholder:text-muted-foreground/60"
         />
       </div>
       <div
         id="command-palette-list"
         role="listbox"
         aria-label={m.palette_results()}
-        className="scrollbar-subtle max-h-80 overflow-y-auto p-1.5"
+        className="scrollbar-subtle max-h-80 overflow-y-auto p-1.5 pointer-coarse:max-h-[min(20rem,calc(70dvh-7rem))]"
       >
         {rows.length > 0 ? (
           sections.map((section) => (
@@ -509,7 +517,16 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
           </p>
         )}
       </div>
-      <div className="flex items-center gap-3 border-t border-hairline bg-muted/40 px-4 py-2 text-xs text-muted-foreground/60">
+      {folderPicker && (
+        // The keys below don't show on touch screens.
+        <div className="hidden border-t border-hairline bg-muted/40 px-1.5 pointer-coarse:block">
+          <Button variant="ghost" size="sm" onClick={closeFolderPicker}>
+            <ArrowLeft />
+            {m.drawing_back()}
+          </Button>
+        </div>
+      )}
+      <div className="flex items-center gap-3 border-t border-hairline bg-muted/40 px-4 py-2 text-xs text-muted-foreground/60 pointer-coarse:hidden">
         <span className="flex items-center gap-1">
           <ParaglideMessage
             message={m.palette_hint_navigate}
@@ -567,7 +584,7 @@ const PaletteRowButton = memo(function PaletteRowButton({
       className={cn(
         // scroll-my keeps keyboard scrollIntoView from
         // flushing the row against the scrollport edge
-        "flex w-full scroll-my-1.5 items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px]",
+        "flex w-full scroll-my-1.5 items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] pointer-coarse:min-h-11",
         destructive ? "text-destructive" : "text-foreground",
         isActive && "bg-iris-muted",
       )}

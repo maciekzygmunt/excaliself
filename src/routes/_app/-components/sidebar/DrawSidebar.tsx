@@ -119,7 +119,9 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
           {showRail && activeSpace && (
             <SpaceRail activeSpace={activeSpace} spaces={spaces} />
           )}
-          <div className="flex min-w-0 flex-1 flex-col">
+          {/* A phone held sideways has no room for the list between the pinned
+          parts, so there the whole column scrolls and the list keeps 4 rows. */}
+          <div className="flex min-w-0 flex-1 flex-col pointer-coarse:overflow-x-hidden pointer-coarse:overflow-y-auto pointer-coarse:[scrollbar-width:none]">
             <SidebarHeader className="gap-0 px-2 pt-2 pb-0.5">
               {/* The link's and toggle's click-target padding is pulled out of
               the layout flow (-my) so the header keeps the mockup's height. */}
@@ -130,7 +132,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
                     showRail && activeSpace ? { space: activeSpace } : undefined
                   }
                   title={showRail ? label : undefined}
-                  className="-mx-1 -my-0.5 flex min-w-0 items-center gap-2.5 rounded-md px-1 py-0.5 focus-visible:bg-sidebar-accent focus-visible:outline-none"
+                  className="touch-target -mx-1 -my-0.5 flex min-w-0 items-center gap-2.5 rounded-md px-1 py-0.5 focus-visible:bg-sidebar-accent focus-visible:outline-none"
                 >
                   <Mark className="h-5 w-auto shrink-0 text-iris" />
                   <span className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">
@@ -151,7 +153,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
                 }}
                 className={cn(
                   KEYCAP_CLASS,
-                  "flex w-full items-center justify-center gap-1.5 py-2 text-[13px] font-medium",
+                  "flex w-full items-center justify-center gap-1.5 py-2 text-[13px] font-medium pointer-coarse:min-h-11",
                 )}
               >
                 <Plus className="h-3 w-3 text-iris" strokeWidth={2.5} />
@@ -170,7 +172,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
                   setOpenMobile(false)
                   openCommandPalette()
                 }}
-                className="flex w-full items-center gap-2 rounded-md bg-well px-2.5 py-2 text-[13px] text-muted-foreground/70 shadow-well transition-colors hover:bg-well-hover hover:text-muted-foreground focus-visible:bg-well-hover focus-visible:outline-none"
+                className="flex w-full items-center gap-2 rounded-md bg-well px-2.5 py-2 text-[13px] pointer-coarse:min-h-11 text-muted-foreground/70 shadow-well transition-colors hover:bg-well-hover hover:text-muted-foreground focus-visible:bg-well-hover focus-visible:outline-none"
               >
                 <Search
                   className="h-3.25 w-3.25 shrink-0 text-muted-foreground/50"
@@ -202,7 +204,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
               />
             ) : (
               // Solo instance: today's sidebar, one scroll region, no track.
-              <SidebarContent className="gap-0 pt-0.5 [scrollbar-width:none]">
+              <SidebarContent className="gap-0 pt-0.5 [scrollbar-width:none] pointer-coarse:min-h-44">
                 <SpaceBody
                   space={PRIVATE_SPACE}
                   drawings={drawings}
@@ -244,7 +246,7 @@ function SidebarToggle() {
       type="button"
       onClick={toggleSidebar}
       aria-label={m.sidebar_toggle()}
-      className="-m-1.5 ml-auto shrink-0 rounded-md p-1.5 text-muted-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-muted-foreground focus-visible:bg-sidebar-accent focus-visible:outline-none"
+      className="touch-target -m-1.5 ml-auto shrink-0 rounded-md p-1.5 text-muted-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-muted-foreground focus-visible:bg-sidebar-accent focus-visible:outline-none"
     >
       <PanelLeft className="h-3.5 w-3.5" />
     </button>
@@ -274,7 +276,10 @@ function SpaceTrack({
   )
 
   return (
-    <div className="relative min-h-0 flex-1 overflow-hidden" onWheel={onWheel}>
+    <div
+      className="relative min-h-0 flex-1 overflow-hidden pointer-coarse:min-h-44"
+      onWheel={onWheel}
+    >
       <div
         className={cn(
           "flex h-full w-[200%]",
@@ -397,7 +402,7 @@ function SpaceBody({
     <>
       <StarredSection drawings={drawings} activeId={activeId} live={live} />
 
-      <div className="flex items-center justify-between pt-2 pb-0.5 pr-3 pl-4">
+      <div className="flex items-center justify-between pt-2 pb-0.5 pr-3 pl-4 pointer-coarse:py-0">
         <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
           {m.sidebar_drawings()}
         </span>
@@ -454,7 +459,7 @@ function CreateMenu({
         render={
           <button
             type="button"
-            className="-m-1 rounded-md p-1 text-muted-foreground/40 transition-colors hover:bg-sidebar-accent hover:text-muted-foreground focus-visible:bg-sidebar-accent focus-visible:text-muted-foreground focus-visible:outline-none"
+            className="-m-1 rounded-md p-1 text-muted-foreground/40 transition-colors hover:bg-sidebar-accent hover:text-muted-foreground focus-visible:bg-sidebar-accent focus-visible:text-muted-foreground focus-visible:outline-none pointer-coarse:m-0 pointer-coarse:-mr-3 pointer-coarse:grid pointer-coarse:size-11 pointer-coarse:place-items-center"
           />
         }
       >

@@ -22,7 +22,7 @@ export function FilterChip({
   return (
     <span
       className={cn(
-        "inline-flex h-8 min-w-0 items-center rounded-md border text-[13px] transition-colors duration-150",
+        "inline-flex h-8 min-w-0 pointer-coarse:h-11 items-center rounded-md border text-[13px] transition-colors duration-150",
         active
           ? "border-transparent bg-iris-muted font-medium text-iris-strong shadow-row-active"
           : "border-border text-muted-foreground hover:text-foreground",
@@ -34,7 +34,7 @@ export function FilterChip({
           type="button"
           aria-label={m.settings_members_filter_clear({ filter: label })}
           onClick={onClear}
-          className="flex h-full shrink-0 items-center rounded-r-md pr-2 opacity-70 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-full shrink-0 items-center rounded-r-md pr-2 opacity-70 pointer-coarse:w-11 pointer-coarse:justify-center pointer-coarse:pr-0 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="size-3.5" />
         </button>

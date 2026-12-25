@@ -95,7 +95,7 @@ function NameField({
   return (
     // Auto-width: the invisible ::after carries the same text under the input.
     <div
-      className="relative min-w-0 text-[0.8125rem] font-medium after:invisible after:block after:min-w-14 after:max-w-40 after:truncate after:whitespace-pre after:content-[attr(data-value)]"
+      className="relative min-w-0 text-[0.8125rem] font-medium pointer-coarse:text-base pointer-coarse:leading-11 after:invisible after:block after:min-w-14 after:max-w-40 after:truncate after:whitespace-pre after:content-[attr(data-value)]"
       data-value={draft}
     >
       <input

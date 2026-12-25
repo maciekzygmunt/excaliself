@@ -34,7 +34,7 @@ export function SidebarUserMenu({ user }: { user: SidebarUser }) {
         render={
           <button
             type="button"
-            className="flex w-full items-center gap-2 rounded-md px-2 pt-1.5 pb-1 transition-colors hover:bg-sidebar-accent focus-visible:bg-sidebar-accent focus-visible:outline-none"
+            className="flex w-full items-center gap-2 rounded-md px-2 pt-1.5 pb-1 pointer-coarse:min-h-11 transition-colors hover:bg-sidebar-accent focus-visible:bg-sidebar-accent focus-visible:outline-none"
           />
         }
       >

@@ -689,6 +689,16 @@ test("Backspace on empty input steps back to the main list", () => {
   expect(onOpenChange).not.toHaveBeenCalled()
 })
 
+test("the Back button leaves the picker, even with a query typed", () => {
+  const input = enterPicker()
+  fireEvent.change(input, { target: { value: "spr" } })
+  fireEvent.click(screen.getByRole("button", { name: "Back" }))
+  // A leaked query would filter the main list down to nothing
+  expect(screen.getByRole("option", { name: "Move to folder…" })).toBeDefined()
+  expect(document.activeElement).toBe(input)
+  expect(onOpenChange).not.toHaveBeenCalled()
+})
+
 test("Backspace with a query keeps the picker open", () => {
   const input = enterPicker()
   fireEvent.change(input, { target: { value: "a" } })

@@ -190,7 +190,7 @@ export function SharedCanvas({
               color={guestColor}
               editable={isGuest}
               onNameChange={handleNameChange}
-              className="h-9 w-full max-w-none bg-transparent px-2 shadow-none"
+              className="h-9 w-full max-w-none pointer-coarse:h-11 bg-transparent px-2 shadow-none"
             />
             <MainMenu.Separator />
           </div>

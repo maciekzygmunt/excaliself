@@ -203,7 +203,7 @@ function folderContext(id: string, folders: Folder[], drawings: Drawing[]) {
 }
 
 const CRUMB =
-  "truncate rounded-md px-1.5 py-1 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:max-w-60 max-md:py-3 max-md:leading-5"
+  "truncate rounded-md px-1.5 py-1 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:max-w-60 max-md:py-3 max-md:leading-5 pointer-coarse:py-3 pointer-coarse:leading-5"
 
 /**
  * The path to the folder, then its name. One row on desktop. On phones the name
@@ -229,8 +229,12 @@ function FolderPath({ folder, path }: { folder: Folder; path: Folder[] }) {
       listRef.current.scrollLeft = listRef.current.scrollWidth
   }, [])
   return (
-    <div className="min-w-0 text-sm max-md:w-full md:-ml-1.5 md:flex md:items-center">
-      <nav aria-label={m.folder_path()} className="max-md:-mx-4 md:contents">
+    // On touch, a collapsed sidebar's reopen button needs the corner to itself.
+    <div className="min-w-0 text-sm max-md:w-full md:-ml-1.5 md:flex md:items-center pointer-coarse:md:group-has-[[data-collapsible=offcanvas]]/sidebar-wrapper:pl-6">
+      <nav
+        aria-label={m.folder_path()}
+        className="max-md:-mx-4 md:contents pointer-coarse:max-md:relative"
+      >
         <ol
           ref={listRef}
           className={cn(

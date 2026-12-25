@@ -277,6 +277,16 @@ code {
   }
 }
 
+/* iOS zooms the page into a field with smaller text, and stays there.
+   Unlayered, so it beats the text size a field sets for itself. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
 /* On phones, toasts sit above the floating buttons or the selection bar.
    Unlayered, as Sonner's own sheet is. */
 @media (width < 48rem) {
@@ -287,6 +297,23 @@ code {
 }
 
 @layer components {
+  /* A small control's tap area on touch screens: 44 px, centered on it. The
+     control looks the same. Its neighbors need centers 44 px away. */
+  .touch-target {
+    @media (pointer: coarse) {
+      position: relative;
+      &::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, 44px);
+        height: max(100%, 44px);
+        translate: -50% -50%;
+      }
+    }
+  }
+
   /* The <canvas> gets its pixel size from Excalidraw state (ResizeObserver →
      setState), so it trails the sidebar's animated width by a frame or two.
      Excalidraw's root is transparent, so that lag showed as a strip of the
@@ -485,8 +512,10 @@ code {
     &::placeholder {
       color: #767680;
     }
-    &:hover {
-      border-color: var(--keycap-border-hover);
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--keycap-border-hover);
+      }
     }
     &:focus {
       background: var(--panel);

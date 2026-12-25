@@ -71,7 +71,10 @@ export const DrawingItem = memo(function DrawingItem({
         )}
       />
       {rename.isRenaming ? (
-        <Input {...rename.inputProps} className="h-5 rounded px-1 text-sm" />
+        <Input
+          {...rename.inputProps}
+          className="h-5 rounded px-1 text-sm pointer-coarse:-my-1.5"
+        />
       ) : (
         <>
           <span className="truncate transition-colors">{drawing.name}</span>
@@ -115,9 +118,9 @@ export const DrawingItem = memo(function DrawingItem({
         className={cn(
           // Always reserve the row action's slot so long names and the live
           // chip never run under it when it's revealed.
-          "h-auto cursor-pointer gap-1.5 px-2 py-1.5 pr-7! text-[13px] active:cursor-grabbing [&>svg]:size-auto",
+          "h-auto cursor-pointer gap-1.5 px-2 py-1.5 pr-7! text-[13px] pointer-coarse:pr-9! active:cursor-grabbing [&>svg]:size-auto",
           "data-[active=true]:bg-iris-muted data-[active=true]:font-medium data-[active=true]:text-iris-strong data-[active=true]:shadow-row-active",
-          rename.isRenaming && "pr-3!",
+          rename.isRenaming && "pr-3! pointer-coarse:pr-3!",
         )}
       >
         {content}

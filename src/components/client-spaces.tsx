@@ -42,7 +42,7 @@ export function ClientSpacesChoice({
         ].map(({ all, label }) => (
           <label
             key={label}
-            className="relative flex cursor-pointer items-center justify-center rounded-[5px] border border-transparent px-2 py-1.5 text-center text-[13px] text-muted-foreground transition-colors hover:text-foreground has-checked:border-keycap-border has-checked:bg-gradient-to-b has-checked:from-keycap-from has-checked:to-keycap-to has-checked:font-medium has-checked:text-foreground has-checked:shadow-keycap has-focus-visible:ring-2 has-focus-visible:ring-ring/30"
+            className="relative flex cursor-pointer items-center justify-center rounded-[5px] border border-transparent px-2 py-1.5 text-center text-[13px] pointer-coarse:min-h-11 text-muted-foreground transition-colors hover:text-foreground has-checked:border-keycap-border has-checked:bg-gradient-to-b has-checked:from-keycap-from has-checked:to-keycap-to has-checked:font-medium has-checked:text-foreground has-checked:shadow-keycap has-focus-visible:ring-2 has-focus-visible:ring-ring/30"
           >
             <input
               type="radio"
@@ -65,7 +65,7 @@ export function ClientSpacesChoice({
             return (
               <label
                 key={id}
-                className="relative flex h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-border px-2.5 text-[13px] text-foreground transition-colors hover:bg-accent has-checked:border-iris has-checked:bg-iris-muted has-checked:text-iris-strong has-focus-visible:ring-2 has-focus-visible:ring-ring/30"
+                className="relative flex h-8 max-w-full pointer-coarse:h-11 cursor-pointer items-center gap-1.5 rounded-md border border-border px-2.5 text-[13px] text-foreground transition-colors hover:bg-accent has-checked:border-iris has-checked:bg-iris-muted has-checked:text-iris-strong has-focus-visible:ring-2 has-focus-visible:ring-ring/30"
               >
                 <input
                   type="checkbox"

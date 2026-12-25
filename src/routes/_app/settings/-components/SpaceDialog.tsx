@@ -171,7 +171,7 @@ export function SpaceDialog({
       <DialogContent inert={!open} className="gap-0 p-0 sm:max-w-xl">
         <form
           onSubmit={onSubmit}
-          className="flex h-[min(680px,calc(100dvh-4rem))] flex-col"
+          className="flex h-[min(680px,calc(100dvh-4rem))] min-w-0 flex-col"
         >
           <DialogTitle className="sr-only">
             {space ? m.settings_spaces_edit() : m.settings_spaces_new()}
@@ -267,7 +267,7 @@ export function SpaceDialog({
             />
           </div>
 
-          <div className="flex h-9 shrink-0 items-center justify-between border-y border-hairline bg-muted/40 pr-3 pl-5 text-xs text-muted-foreground">
+          <div className="flex h-9 shrink-0 items-center pointer-coarse:h-11 justify-between border-y border-hairline bg-muted/40 pr-3 pl-5 text-xs text-muted-foreground">
             <span className="tabular-nums">
               {m.settings_spaces_people({ count: shown.length })}
             </span>
@@ -277,7 +277,7 @@ export function SpaceDialog({
                 render={
                   <button
                     type="button"
-                    className="h-7 rounded-md px-2 font-medium text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+                    className="touch-target h-7 rounded-md px-2 font-medium text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
                   />
                 }
               >
@@ -334,7 +334,7 @@ export function SpaceDialog({
                   <button
                     type="button"
                     onClick={() => setTab("everyone")}
-                    className="mx-auto mt-2 block font-medium text-iris hover:text-iris-strong"
+                    className="touch-target mx-auto mt-2 block font-medium text-iris hover:text-iris-strong"
                   >
                     {m.settings_spaces_search_everyone()}
                   </button>
@@ -343,7 +343,7 @@ export function SpaceDialog({
             )}
           </ul>
 
-          <div className="flex min-h-15 shrink-0 items-center justify-between gap-3 border-t border-border px-5 py-3">
+          <div className="flex min-h-15 shrink-0 items-center justify-between gap-3 border-t border-border px-5 py-3 pointer-coarse:max-sm:flex-wrap">
             {changed.length > 0 ? (
               <button
                 type="button"
@@ -351,7 +351,7 @@ export function SpaceDialog({
                   setQuery("")
                   setTab("changed")
                 }}
-                className="flex flex-wrap gap-x-2 text-left text-xs font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+                className="touch-target flex flex-wrap gap-x-2 text-left text-xs font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
               >
                 {added > 0 && (
                   <span>{m.settings_spaces_count_added({ count: added })}</span>
@@ -374,7 +374,7 @@ export function SpaceDialog({
                 {m.settings_spaces_admins_always({ count: adminCount })}
               </p>
             )}
-            <div className="flex shrink-0 gap-2">
+            <div className="ml-auto flex shrink-0 gap-2">
               <Button
                 type="button"
                 size="sm"
@@ -427,16 +427,18 @@ function MemberRow({
       </span>
       {from !== permission && (
         <span className="flex shrink-0 animate-in items-center gap-1 text-xs text-iris-strong duration-150 fade-in-0 slide-in-from-right-1 motion-reduce:animate-none">
-          {from === undefined
-            ? m.settings_spaces_was_out()
-            : from === "edit"
-              ? m.settings_spaces_was_edit()
-              : m.settings_spaces_was_view()}
+          <span className="pointer-coarse:max-sm:sr-only">
+            {from === undefined
+              ? m.settings_spaces_was_out()
+              : from === "edit"
+                ? m.settings_spaces_was_edit()
+                : m.settings_spaces_was_view()}
+          </span>
           <button
             type="button"
             aria-label={m.settings_spaces_undo_for({ name })}
             onClick={() => onChange(from)}
-            className="flex size-6 items-center justify-center rounded-md outline-none hover:bg-iris-muted focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex size-6 pointer-coarse:size-11 items-center justify-center rounded-md outline-none hover:bg-iris-muted focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Undo2 className="size-3.5" />
           </button>
@@ -449,7 +451,7 @@ function MemberRow({
               <button
                 type="button"
                 aria-label={`${m.settings_spaces_permission_for({ name })}: ${PERMISSION_LABELS[permission]()}`}
-                className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent"
+                className="flex h-7 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent"
               />
             }
           >
@@ -529,7 +531,7 @@ function IconPicker({
               aria-current={key === icon}
               onClick={() => onChange(key)}
               className={cn(
-                "size-8 justify-center p-0",
+                "size-8 justify-center p-0 pointer-coarse:size-11",
                 key === icon && "bg-iris-muted",
               )}
             >

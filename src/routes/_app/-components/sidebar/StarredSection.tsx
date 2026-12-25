@@ -68,7 +68,7 @@ const StarredItem = memo(function StarredItem({
         className={cn(
           // Always reserve the unstar action's slot so long names and the
           // live chip never run under it when it's revealed.
-          "h-auto cursor-pointer gap-1.5 px-2 py-1.5 pr-7! text-[13px] [&>svg]:size-auto",
+          "h-auto cursor-pointer gap-1.5 px-2 py-1.5 pr-7! text-[13px] pointer-coarse:pr-9! [&>svg]:size-auto",
           "data-[active=true]:bg-iris-muted data-[active=true]:font-medium data-[active=true]:text-iris-strong data-[active=true]:shadow-row-active",
         )}
       >
@@ -88,7 +88,7 @@ const StarredItem = memo(function StarredItem({
 
       <SidebarMenuAction
         aria-label={m.sidebar_unstar_named({ name: drawing.name })}
-        className="text-muted-foreground/30 md:opacity-0 group-hover/starred-row:opacity-100 group-focus-within/starred-row:opacity-100 [&>svg]:size-auto"
+        className="text-muted-foreground/30 md:pointer-fine:opacity-0 group-hover/starred-row:opacity-100 group-focus-within/starred-row:opacity-100 [&>svg]:size-auto"
         onClick={() =>
           starMutation.mutate({ data: { id: drawing.id, starred: false } })
         }

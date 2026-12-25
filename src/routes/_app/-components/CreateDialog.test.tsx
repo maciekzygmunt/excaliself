@@ -98,6 +98,29 @@ test("typing a name and pressing Enter creates the drawing and navigates to its 
   )
 })
 
+test("the Create button creates the drawing without a keyboard", async () => {
+  vi.mocked(createDrawing).mockResolvedValue(NEW_DRAWING_ID)
+
+  render(
+    <CreateDialog open onOpenChange={vi.fn()} target={{ kind: "drawing" }} />,
+    { wrapper },
+  )
+
+  const create = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Create",
+  })
+  expect(create.disabled).toBe(true)
+  fireEvent.change(screen.getByPlaceholderText(/drawing name/i), {
+    target: { value: "Retro board" },
+  })
+  fireEvent.click(create)
+
+  await waitFor(() => expect(createDrawing).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(createDrawing).mock.calls[0]?.[0]).toEqual({
+    data: { name: "Retro board", folderId: null, space: "private" },
+  })
+})
+
 test("folder-invoked dialog shows its scope and creates the drawing in that folder", async () => {
   vi.mocked(createDrawing).mockResolvedValue(
     "22222222-2222-2222-2222-222222222222",
