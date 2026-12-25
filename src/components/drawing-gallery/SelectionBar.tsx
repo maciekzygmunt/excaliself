@@ -126,7 +126,7 @@ export function SelectionBar({
         <div
           role="region"
           aria-label={m.gallery_selection_label()}
-          className="pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl border border-border bg-panel p-1 shadow-panel animate-in fade-in-0 slide-in-from-bottom-2 duration-150 pointer-coarse:max-sm:gap-0 pointer-coarse:max-sm:p-0.5 pointer-coarse:max-sm:[&>button]:w-11 pointer-coarse:max-sm:[&>button]:min-w-0 pointer-coarse:max-sm:[&>button]:shrink"
+          className="pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl border border-border bg-panel p-1 shadow-panel animate-in fade-in-0 slide-in-from-bottom-2 duration-150 pointer-coarse:max-sm:gap-0 pointer-coarse:max-sm:p-0.5 pointer-coarse:max-sm:[&>button]:w-11 pointer-coarse:max-sm:[&>button]:min-w-0 pointer-coarse:max-sm:[&>button]:shrink pointer-coarse:max-sm:[&>button]:after:w-full"
         >
           <Button
             variant="ghost"

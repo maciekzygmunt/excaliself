@@ -47,7 +47,7 @@ export function ButtonDestinations({
           {!buttons.length ? m.embed_buttons_hint() : m.embed_target_hint()}
         </p>
       ) : (
-        <div className="grid max-h-32 grid-cols-1 gap-2 overflow-auto">
+        <div className="grid max-h-32 grid-cols-1 gap-2 overflow-auto pointer-coarse:py-0.5 pointer-coarse:pr-1">
           {compact && (
             <select
               aria-label={m.embed_button()}

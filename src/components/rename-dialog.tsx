@@ -95,7 +95,7 @@ export function RenameDialog({
             className="flex-1 bg-transparent text-sm text-foreground outline-none pointer-coarse:-my-2 pointer-coarse:h-10 placeholder:text-muted-foreground/60"
           />
         </div>
-        <div className="flex items-center justify-between border-t border-hairline bg-muted/40 px-4 py-2 pointer-coarse:py-1">
+        <div className="flex items-center justify-between border-t border-hairline bg-muted/40 px-4 py-2 pointer-coarse:py-1.5">
           <span className="text-xs text-muted-foreground/60">{title}</span>
           <span className="flex items-center gap-1 text-xs text-muted-foreground/60 pointer-coarse:hidden">
             <ParaglideMessage

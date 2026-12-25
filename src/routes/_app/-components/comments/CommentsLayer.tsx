@@ -608,7 +608,7 @@ function CommentsPanel({
             <Kbd>C</Kbd>
           </Button>
         )}
-        <label className="touch-target ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+        <label className="touch-target ml-auto flex cursor-pointer items-center gap-1.5 text-xs pointer-coarse:min-h-7 text-muted-foreground">
           <input
             type="checkbox"
             checked={showResolved}

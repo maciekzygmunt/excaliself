@@ -519,7 +519,7 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
       </div>
       {folderPicker && (
         // The keys below don't show on touch screens.
-        <div className="hidden border-t border-hairline bg-muted/40 px-1.5 py-1 pointer-coarse:block">
+        <div className="hidden border-t border-hairline bg-muted/40 p-1.5 pointer-coarse:block">
           <Button variant="ghost" size="sm" onClick={closeFolderPicker}>
             <ArrowLeft />
             {m.drawing_back()}
