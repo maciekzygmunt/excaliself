@@ -126,7 +126,7 @@ function MemberLinkRow({ url, space }: { url: string; space: string }) {
         <span className="text-[13px] font-medium text-foreground">
           {m.share_members_have_access()}
         </span>
-        <span className="text-xs text-muted-foreground">
+        <span className="text-xs wrap-anywhere text-muted-foreground">
           {m.share_members_find_in_team({ space })}
         </span>
       </span>

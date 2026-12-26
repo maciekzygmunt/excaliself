@@ -161,7 +161,7 @@ export function InvitesSection() {
               <SelectTrigger
                 size="sm"
                 aria-label={m.settings_invites_joins()}
-                className="h-7 max-w-40 text-xs"
+                className="h-7 max-w-40 text-xs *:data-[slot=select-value]:block *:data-[slot=select-value]:truncate"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -245,7 +245,7 @@ export function InvitesSection() {
                 >
                   {invite.label ?? m.settings_invites_unnamed()}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs wrap-anywhere text-muted-foreground">
                   {m.settings_invites_expires({
                     date: new Date(invite.expiresAt).toLocaleDateString(
                       getLocale(),

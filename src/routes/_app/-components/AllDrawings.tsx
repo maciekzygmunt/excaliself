@@ -143,10 +143,12 @@ export function AllDrawings({ isAdmin }: { isAdmin: boolean }) {
                 }
               />
             ) : space && isSharedSpace(space) ? (
-              <TeamEmpty
-                space={spaceInfo(space).label}
-                onCreate={canEdit ? openCreateDrawingDialog : null}
-              />
+              <div className="wrap-anywhere">
+                <TeamEmpty
+                  space={spaceInfo(space).label}
+                  onCreate={canEdit ? openCreateDrawingDialog : null}
+                />
+              </div>
             ) : (
               <IllustratedEmptyState
                 isAdmin={isAdmin}

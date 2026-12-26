@@ -294,11 +294,18 @@ function FilterMenu<T extends string>({
         <DropdownMenuTrigger
           render={<button type="button" className={FILTER_TRIGGER_CLASS} />}
         >
-          {active?.icon && <active.icon aria-hidden className="size-3.5" />}
-          {active ? active.label : label}
+          {active?.icon && (
+            <active.icon aria-hidden className="size-3.5 shrink-0" />
+          )}
+          <span title={active?.label} className="truncate">
+            {active ? active.label : label}
+          </span>
           {!active && <ChevronDown className="size-3.5 opacity-60" />}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-44">
+        <DropdownMenuContent
+          align="start"
+          className="max-w-(--available-width) min-w-44 wrap-anywhere"
+        >
           {options.map((option) => (
             <DropdownMenuItem
               key={option.value}

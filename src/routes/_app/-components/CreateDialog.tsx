@@ -163,7 +163,7 @@ export function CreateDialog({
               {m.create_in_folder({ name: folder.name })}
             </span>
           ) : shownSpace ? (
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-xs wrap-anywhere text-muted-foreground">
               <shownInfo.icon className="h-3 w-3 shrink-0 text-iris" />
               {isSharedSpace(shownSpace)
                 ? m.create_in_team({ space: shownInfo.label })

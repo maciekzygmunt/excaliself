@@ -96,10 +96,12 @@ export function Home({ isAdmin }: { isAdmin: boolean }) {
           selectable
           empty={
             space && isSharedSpace(space) ? (
-              <TeamEmpty
-                space={spaceInfo(space).label}
-                onCreate={canEdit ? openCreateDrawingDialog : null}
-              />
+              <div className="wrap-anywhere">
+                <TeamEmpty
+                  space={spaceInfo(space).label}
+                  onCreate={canEdit ? openCreateDrawingDialog : null}
+                />
+              </div>
             ) : (
               <IllustratedEmptyState
                 isAdmin={isAdmin}

@@ -86,7 +86,9 @@ export function ClientSpacesChoice({
                     !picked && "text-muted-foreground",
                   )}
                 />
-                <span className="truncate">{label}</span>
+                <span title={label} className="truncate">
+                  {label}
+                </span>
               </label>
             )
           })}

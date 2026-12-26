@@ -198,7 +198,7 @@ function TrashSection({
   children: React.ReactNode
 }) {
   return (
-    <section aria-label={label} className={className}>
+    <section aria-label={label} className={cn("wrap-anywhere", className)}>
       <div className="flex min-h-8 items-center justify-between pb-3">
         <h2 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <Icon className="h-3 w-3" strokeWidth={2.25} />

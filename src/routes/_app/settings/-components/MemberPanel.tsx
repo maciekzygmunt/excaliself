@@ -167,6 +167,7 @@ export function MemberPanel({
                   strokeWidth={2}
                 />
                 <span
+                  title={label}
                   className={cn(
                     "min-w-0 flex-1 truncate text-[13px] transition-colors",
                     permission ? "text-foreground" : "text-muted-foreground",

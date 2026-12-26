@@ -109,7 +109,10 @@ function SpaceRow({
     >
       <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={2} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm text-foreground">
+        <span
+          title={sharedSpaceName(space)}
+          className="block truncate text-sm text-foreground"
+        >
           {sharedSpaceName(space)}
         </span>
         <span className="block text-xs text-muted-foreground tabular-nums">

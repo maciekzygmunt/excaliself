@@ -87,7 +87,7 @@ function AppShellLayout() {
             <CommandPaletteProvider>
               <DrawSidebar user={{ ...user, isAdmin: user.role === "admin" }} />
               {/* The Etched panel look lives in the SidebarInset primitive. */}
-              <SidebarInset className="overflow-clip">
+              <SidebarInset className="min-w-0 overflow-clip">
                 <SidebarReopenButton />
                 <PhoneHeader />
                 <OpenPage />

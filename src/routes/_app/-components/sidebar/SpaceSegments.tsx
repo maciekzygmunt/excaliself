@@ -125,6 +125,8 @@ function SpaceButton({
       ref={rail && active ? revealSpace : undefined}
       type="button"
       onClick={() => setActiveSpace(space)}
+      // The rail has a tooltip.
+      title={rail ? undefined : label}
       aria-pressed={active}
       onDragOver={(e) => {
         onDragOver(target)(e)

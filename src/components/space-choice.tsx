@@ -35,7 +35,7 @@ export function SpaceChoice({
               className="size-4 shrink-0 text-muted-foreground"
               strokeWidth={2.25}
             />
-            <span className="truncate">{sharedSpaceName(space)}</span>
+            <span className="min-w-0">{sharedSpaceName(space)}</span>
           </label>
         )
       })}

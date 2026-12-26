@@ -28,7 +28,7 @@ export function PageTitle({
       {space && (
         <SpaceLabel
           space={space}
-          className="min-h-7 gap-1.5 text-[13px] wrap-anywhere text-muted-foreground md:hidden [&_svg]:shrink-0"
+          className="min-h-7 max-w-none gap-1.5 text-[13px] wrap-anywhere text-muted-foreground md:hidden [&_span]:whitespace-normal"
         />
       )}
       <h1

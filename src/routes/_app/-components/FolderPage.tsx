@@ -203,11 +203,14 @@ function folderContext(id: string, folders: Folder[], drawings: Drawing[]) {
 }
 
 const CRUMB =
-  "truncate rounded-md px-1.5 py-1 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:max-w-60 max-md:py-3 max-md:leading-5 pointer-coarse:py-3 pointer-coarse:leading-5"
+  "truncate rounded-md px-1.5 py-1 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-w-60 max-md:py-3 max-md:leading-5 pointer-coarse:py-3 pointer-coarse:leading-5"
 
 /**
  * The path to the folder, then its name. One row on desktop. On phones the name
  * is the large page title, under a path that scrolls sideways.
+ *
+ * On desktop a long path is shortened. The folder's own name keeps up to half
+ * the row.
  */
 function FolderPath({ folder, path }: { folder: Folder; path: Folder[] }) {
   const { activeSpace } = useActiveSpace()
@@ -231,7 +234,7 @@ function FolderPath({ folder, path }: { folder: Folder; path: Folder[] }) {
   return (
     // Clear of a collapsed sidebar's reopen button, until the page is wide
     // enough to leave it the corner.
-    <div className="min-w-0 text-sm max-md:w-full md:-ml-1.5 md:flex md:min-h-8 md:items-center pointer-coarse:md:-my-1.5 md:max-xl:group-has-[[data-collapsible=offcanvas]]/sidebar-wrapper:pl-6">
+    <div className="min-w-0 text-sm max-md:w-full md:-ml-1.5 md:flex md:grow md:min-h-8 md:items-center pointer-coarse:md:-my-1.5 md:max-xl:group-has-[[data-collapsible=offcanvas]]/sidebar-wrapper:pl-6">
       <nav
         aria-label={m.folder_path()}
         className="max-md:-mx-4 md:contents pointer-coarse:max-md:relative"
@@ -244,9 +247,11 @@ function FolderPath({ folder, path }: { folder: Folder; path: Folder[] }) {
               "max-md:mask-[linear-gradient(90deg,transparent,#000_32px)]",
           )}
         >
-          <li className="flex shrink-0 items-center">
+          {/* At least its icon. */}
+          <li className="flex min-w-6.5 items-center max-md:shrink-0">
             <Link
               to="/drawings"
+              title={root.label}
               search={activeSpace ? { space: folder.space } : undefined}
               className={cn(CRUMB, "flex items-center gap-1.5")}
             >
@@ -263,6 +268,7 @@ function FolderPath({ folder, path }: { folder: Folder; path: Folder[] }) {
               <Link
                 to="/folder/$id"
                 params={{ id: parent.id }}
+                title={parent.name}
                 className={CRUMB}
               >
                 {parent.name}
@@ -271,9 +277,15 @@ function FolderPath({ folder, path }: { folder: Folder; path: Folder[] }) {
           ))}
         </ol>
       </nav>
-      <div className="flex min-w-0 items-center max-md:-mt-1.5">
+      <div
+        className={cn(
+          "flex min-w-0 items-center max-md:-mt-1.5",
+          path.length > 0 && "md:max-w-1/2 md:shrink-0",
+        )}
+      >
         <span className="max-md:hidden">{separator}</span>
         <h1
+          title={folder.name}
           className={cn(
             "font-semibold tracking-[-0.01em] text-foreground md:truncate md:px-1.5",
             PHONE_TITLE_CLASS,

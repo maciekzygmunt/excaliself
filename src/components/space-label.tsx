@@ -42,18 +42,23 @@ export const moveTargets = (spaces: SharedSpace[], source: Space) =>
       )
     : []
 
+/** The longest space name a menu or the selection bar has room for. */
+const MOVE_LABEL_NAME_MAX = 12
+
 /**
  * The menu label for a move out of `source`: the space's name when there is
- * one. Null when there is nowhere to move, or no one source (a selection
- * across spaces), so no entry point shows.
+ * one and it is short; the confirm names it in full. Null when there is nowhere
+ * to move, or no one source (a selection across spaces), so no entry point
+ * shows.
  */
 export function useMoveLabel(source: Space | undefined): string | null {
   const spaces = useSharedSpaces()
   if (source === undefined) return null
   const targets = moveTargets(spaces, source)
   if (targets.length === 0) return null
-  return targets.length === 1
-    ? m.move_to_space({ space: sharedSpaceName(targets[0]) })
+  const name = targets.length === 1 ? sharedSpaceName(targets[0]) : null
+  return name && name.length <= MOVE_LABEL_NAME_MAX
+    ? m.move_to_space({ space: name })
     : m.move_to_a_space()
 }
 
@@ -76,7 +81,10 @@ export function useSpaceInfo(): (space: Space) => SpaceInfo {
   )
 }
 
-/** Which space a search result lives in. Meta text, inheriting its color. */
+/**
+ * Which space a search result lives in. Meta text, inheriting its color. A long
+ * name is cut at half the width, which leaves room for the result's own.
+ */
 export function SpaceLabel({
   space,
   className,
@@ -86,9 +94,13 @@ export function SpaceLabel({
 }) {
   const { label, icon: Icon } = useSpaceInfo()(space)
   return (
-    <span className={cn("flex shrink-0 items-center gap-1", className)}>
-      <Icon aria-hidden className="h-3 w-3" strokeWidth={2.25} />
-      {label}
+    <span
+      className={cn("flex max-w-1/2 shrink-0 items-center gap-1", className)}
+    >
+      <Icon aria-hidden className="h-3 w-3 shrink-0" strokeWidth={2.25} />
+      <span title={label} className="truncate">
+        {label}
+      </span>
     </span>
   )
 }
