@@ -30,7 +30,7 @@ export function SidebarReopenButton({
   // Geometry constraint: pages start their content at px-6 py-8 (24px/32px),
   // and on narrow viewports the heading hugs that edge. The 28px button must
   // end above y=32 so it never paints over the heading — 6px offsets keep it
-  // clear.
+  // clear. The folder page's path is taller, so it moves aside instead.
   return (
     <button
       type="button"

@@ -91,7 +91,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
     >
       <div
         className={cn(
-          "mx-auto flex min-h-full w-full max-w-6xl flex-col px-6 py-6",
+          "mx-auto flex min-h-full w-full max-w-6xl flex-col px-6 pt-6.5 pb-6",
           PHONE_PAGE_CLASS,
         )}
       >
@@ -229,8 +229,9 @@ function FolderPath({ folder, path }: { folder: Folder; path: Folder[] }) {
       listRef.current.scrollLeft = listRef.current.scrollWidth
   }, [])
   return (
-    // On touch, a collapsed sidebar's reopen button needs the corner to itself.
-    <div className="min-w-0 text-sm max-md:w-full md:-ml-1.5 md:flex md:items-center pointer-coarse:md:group-has-[[data-collapsible=offcanvas]]/sidebar-wrapper:pl-6">
+    // Clear of a collapsed sidebar's reopen button, until the page is wide
+    // enough to leave it the corner.
+    <div className="min-w-0 text-sm max-md:w-full md:-ml-1.5 md:flex md:min-h-8 md:items-center pointer-coarse:md:-my-1.5 md:max-xl:group-has-[[data-collapsible=offcanvas]]/sidebar-wrapper:pl-6">
       <nav
         aria-label={m.folder_path()}
         className="max-md:-mx-4 md:contents pointer-coarse:max-md:relative"
