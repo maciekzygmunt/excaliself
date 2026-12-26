@@ -11,6 +11,7 @@ import { AuthPage } from "@/components/auth-page"
 import { FormTextField } from "@/components/form-text-field"
 import { Button } from "@/components/ui/button"
 import { FieldError, FieldGroup } from "@/components/ui/field"
+import { isUnreachable, serverErrorMessage } from "@/features/auth/errors"
 import { newPasswordFormSchema } from "@/features/auth/schema"
 import {
   resetPasswordWithToken,
@@ -68,9 +69,13 @@ function SetNewPasswordPage({ email }: { email: string }) {
   // the app — no bounce through /login.
   const { mutateAsync: resetPassword } = useMutation({
     mutationFn: resetPasswordWithToken,
+    // Offline, fail at once instead of waiting without a word.
+    networkMode: "always",
     onSuccess: () => navigate({ to: "/" }),
     onError: (err) => {
-      setError(err instanceof Error ? err.message : m.auth_reset_failed())
+      setError(serverErrorMessage(err, m.auth_reset_failed()))
+      // Checking the link would fail too, and replace the form.
+      if (isUnreachable(err)) return
       // The link may have died since the page loaded (revoked, regenerated,
       // or used in another tab) — revalidate so a dead link flips to the
       // explanation state instead of leaving a form that can never succeed.

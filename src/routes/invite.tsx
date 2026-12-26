@@ -7,7 +7,10 @@ import { FormTextField } from "@/components/form-text-field"
 import { SsoButtons } from "@/components/sso-buttons"
 import { Button } from "@/components/ui/button"
 import { FieldError, FieldGroup } from "@/components/ui/field"
-import { ssoRedirectErrorMessage } from "@/features/auth/errors"
+import {
+  serverErrorMessage,
+  ssoRedirectErrorMessage,
+} from "@/features/auth/errors"
 import { registerFormSchema } from "@/features/auth/schema"
 import { getSignInOptions, type SignInOptions } from "@/features/auth/server"
 import { registerWithInvite, validateInvite } from "@/features/invites/server"
@@ -100,10 +103,10 @@ function RegisterForm({ token }: { token: string }) {
   // success goes straight to Home — no bounce through /login.
   const { mutateAsync: register } = useMutation({
     mutationFn: registerWithInvite,
+    // Offline, fail at once instead of waiting without a word.
+    networkMode: "always",
     onSuccess: () => navigate({ to: "/" }),
-    onError: (err) => {
-      setError(err instanceof Error ? err.message : m.auth_invite_failed())
-    },
+    onError: (err) => setError(serverErrorMessage(err, m.auth_invite_failed())),
   })
 
   // Credentials only — no name field: members go by their email prefix

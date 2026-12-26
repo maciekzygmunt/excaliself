@@ -2,7 +2,7 @@ import { KeyRound } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
-import { authErrorMessage } from "@/features/auth/errors"
+import { authErrorMessage, serverUnreachable } from "@/features/auth/errors"
 import type { SsoProvider } from "@/features/auth/sso"
 import { authClient } from "@/lib/auth-client"
 import { m } from "@/paraglide/messages"
@@ -39,12 +39,14 @@ export function SsoButtons({
   const signIn = async (provider: SsoProvider["id"]) => {
     setPending(provider)
     setError(undefined)
-    const { error } = await authClient.signIn.social({
-      provider,
-      callbackURL,
-      errorCallbackURL,
-      ...(inviteToken && { additionalData: { inviteToken } }),
-    })
+    const { error } = await authClient.signIn
+      .social({
+        provider,
+        callbackURL,
+        errorCallbackURL,
+        ...(inviteToken && { additionalData: { inviteToken } }),
+      })
+      .catch(serverUnreachable)
     if (error) {
       setPending(null)
       setError(authErrorMessage(error, m.auth_sso_failed()))

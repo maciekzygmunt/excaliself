@@ -7,7 +7,10 @@ import { SsoButtons } from "@/components/sso-buttons"
 import { Button } from "@/components/ui/button"
 import { FieldError, FieldGroup } from "@/components/ui/field"
 import { getUserCount, setupAdmin } from "@/features/admin/server"
-import { ssoRedirectErrorMessage } from "@/features/auth/errors"
+import {
+  serverErrorMessage,
+  ssoRedirectErrorMessage,
+} from "@/features/auth/errors"
 import { setupFieldsSchema } from "@/features/auth/schema"
 import { getSignInOptions } from "@/features/auth/server"
 import type { SsoProvider } from "@/features/auth/sso"
@@ -62,7 +65,7 @@ function PasswordSetup() {
         // cookie rides back on this same request.
         await setupAdmin({ data: value })
       } catch (err) {
-        setError(err instanceof Error ? err.message : m.auth_setup_failed())
+        setError(serverErrorMessage(err, m.auth_setup_failed()))
         return
       }
       navigate({ to: "/" })

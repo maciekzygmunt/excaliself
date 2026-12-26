@@ -1093,6 +1093,7 @@
   "auth_error_session_expired": "Deine Sitzung ist abgelaufen. Melde dich erneut an und versuch es dann noch einmal.",
   "auth_error_invalid_token": "Dieser Link ist ungültig oder abgelaufen.",
   "auth_error_rate_limited": "Zu viele Versuche. Warte bis zu einer Minute und versuch es dann noch einmal.",
+  "auth_error_unreachable": "Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuch es noch einmal.",
   "auth_invite_error_invalid_link": "Ungültiger oder abgelaufener Einladungslink",
   "auth_reset_error_invalid_link": "Ungültiger oder abgelaufener Link zum Zurücksetzen",
   "oauth_page_title": "App verbinden",

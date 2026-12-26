@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react"
 import { FormTextField } from "@/components/form-text-field"
 import { Button } from "@/components/ui/button"
 import { FieldError, FieldGroup } from "@/components/ui/field"
-import { authErrorMessage } from "@/features/auth/errors"
+import { authErrorMessage, serverUnreachable } from "@/features/auth/errors"
 import { signInFormSchema } from "@/features/auth/schema"
 import { authClient } from "@/lib/auth-client"
 import { m } from "@/paraglide/messages"
@@ -21,7 +21,9 @@ export function SignInForm({ onSignedIn, children }: Props) {
     defaultValues: { email: "", password: "" },
     validators: { onSubmit: signInFormSchema },
     onSubmit: async ({ value }) => {
-      const result = await authClient.signIn.email(value)
+      const result = await authClient.signIn
+        .email(value)
+        .catch(serverUnreachable)
       if (result.error) {
         setError(authErrorMessage(result.error, m.auth_login_failed()))
         return

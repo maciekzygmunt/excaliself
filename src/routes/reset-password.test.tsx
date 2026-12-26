@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query"
 import {
   cleanup,
   fireEvent,
@@ -7,7 +11,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import type { ReactNode } from "react"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 
 const { navigateMock, invalidateMock, loaderState } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
@@ -153,6 +157,30 @@ test("a link that dies before submit revalidates toward the explanation state", 
     "Invalid or expired reset link",
   )
   expect(navigateMock).not.toHaveBeenCalled()
+})
+
+test("a server that can't be reached says so and keeps the form", async () => {
+  // Offline too, where a mutation would wait by default.
+  onlineManager.setOnline(false)
+  onTestFinished(() => onlineManager.setOnline(true))
+  const { resetPasswordWithToken } = await import(
+    "@/features/password-resets/server"
+  )
+  vi.mocked(resetPasswordWithToken).mockRejectedValue(
+    new TypeError("Failed to fetch"),
+  )
+  await renderResetPassword({ email: "ada@example.com" })
+  for (const label of [/new password/i, /confirm password/i])
+    fireEvent.change(screen.getByLabelText(label), {
+      target: { value: "password123" },
+    })
+  fireEvent.click(screen.getByRole("button", { name: "Set password" }))
+
+  expect((await screen.findByRole("alert")).textContent).toMatch(
+    /^Can't reach the server/,
+  )
+  // Checking the link again would fail too, and take the form away.
+  expect(invalidateMock).not.toHaveBeenCalled()
 })
 
 test("loader validates the token instead of redirecting", async () => {

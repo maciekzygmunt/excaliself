@@ -1,4 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { SignInOptions } from "@/features/auth/server"
 
@@ -238,6 +245,30 @@ test("an SSO sign-in that can't start replaces the last SSO error", async () => 
   expect((await screen.findByRole("alert")).textContent).toBe(
     "The sign-in service can't be reached right now. Try again in a moment.",
   )
+})
+
+test("a server that can't be reached says so, and both ways in stay usable", async () => {
+  signInOptions = {
+    ...noOptions,
+    ssoProviders: [{ id: "oidc", name: "Authentik" }],
+  }
+  const unreachable = /^Can't reach the server/
+  signInEmail.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+  signInSocial.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+  const { container } = await renderLogin()
+  await signIn()
+  const form = container.querySelector("form") as HTMLFormElement
+  expect(await within(form).findByText(unreachable)).toBeDefined()
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Continue with Authentik" }),
+  )
+  await waitFor(() => expect(screen.getAllByText(unreachable)).toHaveLength(2))
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", {
+      name: "Continue with Authentik",
+    }).disabled,
+  ).toBe(false)
 })
 
 test("a refused SSO sign-in explains itself", async () => {

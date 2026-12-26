@@ -22,6 +22,24 @@ const MESSAGES: Record<string, () => string> = {
   // Buttons show only configured providers, so Better Auth has not been able
   // to load this one's settings yet. It tries again on each sign-in.
   PROVIDER_NOT_FOUND: m.auth_sso_unreachable,
+  SERVER_UNREACHABLE: m.auth_error_unreachable,
+}
+
+/**
+ * For `.catch` on an authClient call, which rejects when no answer came. It
+ * returns every other error.
+ */
+export const serverUnreachable = () => ({
+  error: { code: "SERVER_UNREACHABLE" } satisfies AuthError,
+})
+
+/** Whether a server function rejected because no answer came. */
+export const isUnreachable = (error: unknown) => error instanceof TypeError
+
+/** What a failed server function says next to its form. */
+export function serverErrorMessage(error: unknown, fallback: string): string {
+  if (isUnreachable(error)) return m.auth_error_unreachable()
+  return (error instanceof Error && error.message) || fallback
 }
 
 /**
@@ -33,6 +51,9 @@ export function authErrorMessage(error: AuthError, fallback: string): string {
     return MESSAGES[error.code]()
   // Better Auth's rate limiter answers 429 without a code.
   if (error.status === 429) return m.auth_error_rate_limited()
+  // A proxy's answer while the app behind it is down.
+  if (error.status && error.status >= 502 && error.status <= 504)
+    return m.auth_error_unreachable()
   return error.message || fallback
 }
 

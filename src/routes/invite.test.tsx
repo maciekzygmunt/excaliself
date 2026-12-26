@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query"
 import {
   cleanup,
   fireEvent,
@@ -7,7 +11,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import type { ReactNode } from "react"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 
 const { navigateMock, loaderState } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
@@ -146,6 +150,26 @@ test("a refused registration says why by the form", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Create account" }))
   expect((await screen.findByRole("alert")).textContent).toBe(
     "An account with this email already exists",
+  )
+})
+
+test("offline, registration says so at once", async () => {
+  onlineManager.setOnline(false)
+  onTestFinished(() => onlineManager.setOnline(true))
+  const { registerWithInvite } = await import("@/features/invites/server")
+  vi.mocked(registerWithInvite).mockRejectedValueOnce(
+    new TypeError("Failed to fetch"),
+  )
+  await renderInvite({ inviterName: "Maciek" })
+  for (const [label, value] of [
+    [/email/i, "ada@example.com"],
+    [/^password$/i, "password123"],
+    [/confirm password/i, "password123"],
+  ] as const)
+    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }))
+  expect((await screen.findByRole("alert")).textContent).toMatch(
+    /^Can't reach the server/,
   )
 })
 

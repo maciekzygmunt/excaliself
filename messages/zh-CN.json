@@ -1055,6 +1055,7 @@
   "auth_error_session_expired": "你的会话已过期。请重新登录后再试。",
   "auth_error_invalid_token": "此链接无效或已过期。",
   "auth_error_rate_limited": "尝试次数过多，请稍候（最多一分钟）再试。",
+  "auth_error_unreachable": "无法连接服务器，请检查网络连接后重试。",
   "auth_invite_error_invalid_link": "邀请链接无效或已过期",
   "auth_reset_error_invalid_link": "重置链接无效或已过期",
   "oauth_page_title": "连接应用",
