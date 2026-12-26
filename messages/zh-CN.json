@@ -992,6 +992,7 @@
   "app_error_title": "出了点问题",
   "app_error_hint": "请尝试刷新页面",
   "app_error_reload": "重新加载页面",
+  "app_page_error_hint": "此页面未能加载。请重试，或前往主页。",
   "app_not_found_title": "画布上没有这个页面",
   "app_not_found_hint": "链接可能已过期或输入有误，也可能是绘图已被删除。",
   "app_nothing_selected": "这里什么都没选中",

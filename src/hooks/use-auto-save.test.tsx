@@ -38,7 +38,7 @@ function Harness({
   failedRef?: { current: boolean }
   /** Counts the host's renders. */
   rendersRef?: { current: number }
-  onError?: (error: unknown) => void
+  onError?: (error: unknown, repeated: boolean) => void
   paused?: boolean
   skipInitialChange?: boolean
   scopeId?: string
@@ -563,6 +563,38 @@ test("a failure shows until a save gets through, without re-rendering the canvas
   await act(async () => flushRef.current?.())
   expect(failedRef.current).toBe(false)
   expect(rendersRef.current).toBe(1)
+})
+
+test("onError tells the start of a failure from its retries", async () => {
+  const onSave = vi.fn(async (): Promise<void> => {
+    throw new Error("network down")
+  })
+  const onError = vi.fn()
+  const onChangeRef = { current: null as ((data: string) => void) | null }
+  const flushRef = { current: null as (() => Promise<void>) | null }
+  render(
+    <Harness
+      onSave={onSave}
+      onChangeRef={onChangeRef}
+      flushRef={flushRef}
+      onError={onError}
+    />,
+    { wrapper },
+  )
+  const save = () => act(async () => flushRef.current?.().catch(() => {}))
+
+  act(() => onChangeRef.current?.("edit"))
+  await save()
+  await save()
+  onSave.mockImplementationOnce(async () => {})
+  await save()
+  act(() => onChangeRef.current?.("another edit"))
+  await save()
+  expect(onError.mock.calls.map(([, repeated]) => repeated)).toEqual([
+    false,
+    true,
+    false,
+  ])
 })
 
 // Live, the Room saves: a solo save that fails late is no longer news.

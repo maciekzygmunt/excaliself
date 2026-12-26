@@ -1,6 +1,17 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
-import { createFileRoute, Outlet, useMatchRoute } from "@tanstack/react-router"
+import {
+  CatchBoundary,
+  createFileRoute,
+  Link,
+  Outlet,
+  useMatches,
+  useMatchRoute,
+  useRouter,
+} from "@tanstack/react-router"
 import type React from "react"
+import { EmptySelectionPage } from "@/components/empty-selection-page"
+import { NotFoundPage } from "@/components/not-found-page"
+import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
@@ -12,6 +23,7 @@ import { useSettingsShortcut } from "@/hooks/use-settings-shortcut"
 import { useStoredTheme } from "@/hooks/use-theme"
 import { authMiddleware } from "@/middleware/auth"
 import { setupMiddleware } from "@/middleware/setup"
+import { m } from "@/paraglide/messages"
 import { ActiveSpaceProvider } from "./-components/ActiveSpace"
 import { CommandPaletteProvider } from "./-components/CommandPalette"
 import { CreateDialogProvider } from "./-components/CreateDialog"
@@ -36,6 +48,8 @@ export const Route = createFileRoute("/_app")({
     ])
   },
   component: AppShellLayout,
+  // Beside the sidebar. A page that fails is caught in OpenPage.
+  notFoundComponent: NotFoundPage,
 })
 
 /** On its own, so a changed drawings list doesn't re-render the shell. */
@@ -76,7 +90,7 @@ function AppShellLayout() {
               <SidebarInset className="overflow-clip">
                 <SidebarReopenButton />
                 <PhoneHeader />
-                <Outlet />
+                <OpenPage />
               </SidebarInset>
               <FirstVisitTour userId={user.id} />
             </CommandPaletteProvider>
@@ -84,5 +98,58 @@ function AppShellLayout() {
         </CreateDialogProvider>
       </ActiveSpaceProvider>
     </SidebarProvider>
+  )
+}
+
+/** The open page. When it fails, only it is replaced, not the shell. */
+function OpenPage() {
+  const match = useMatches({ select: (matches) => matches.at(-1) })
+  return (
+    <CatchBoundary
+      // New after each navigation and reload, which shows the page again. The
+      // error stays the same while a retry runs, and so does its page.
+      getResetKey={() => match?.error ?? match}
+      errorComponent={PageError}
+    >
+      <Outlet />
+    </CatchBoundary>
+  )
+}
+
+function PageError() {
+  const router = useRouter()
+  const match = useMatches({ select: (matches) => matches.at(-1) })
+  const retry = () => {
+    // The page itself broke, such as a canvas file gone after an update: only
+    // a fresh document helps.
+    if (match?.status !== "error") return window.location.reload()
+    void router.invalidate({ filter: ({ id }) => id === match.id })
+  }
+  return (
+    <>
+      <SidebarReopenButton failedDrawing />
+      <div role="alert" className="flex flex-1 flex-col">
+        <EmptySelectionPage
+          title={m.app_error_title()}
+          hint={m.app_page_error_hint()}
+          note="?!"
+        >
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              size="lg"
+              disabled={!!match?.isFetching}
+              onClick={retry}
+            >
+              {m.guest_try_again()}
+            </Button>
+            {/* Not "/", which asks the server first and would fail with it. */}
+            <Button render={<Link to="/draw" />} nativeButton={false} size="lg">
+              {m.app_go_home()}
+            </Button>
+          </div>
+        </EmptySelectionPage>
+      </div>
+    </>
   )
 }

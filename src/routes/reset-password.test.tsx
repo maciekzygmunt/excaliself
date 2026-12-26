@@ -148,6 +148,10 @@ test("a link that dies before submit revalidates toward the explanation state", 
   await waitFor(() => {
     expect(invalidateMock).toHaveBeenCalled()
   })
+  // Until then, the form says why.
+  expect(screen.getByRole("alert").textContent).toBe(
+    "Invalid or expired reset link",
+  )
   expect(navigateMock).not.toHaveBeenCalled()
 })
 

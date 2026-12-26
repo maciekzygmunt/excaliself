@@ -27,6 +27,10 @@ type Page = {
 /** What the header shows for the open page. Null for a drawing. */
 function usePage(): Page | null {
   const path = useMatches({ select: (matches) => matches.at(-1)?.fullPath })
+  // The shell is the last match only at a wrong address.
+  const notFound = useMatches({
+    select: (matches) => matches.at(-1)?.routeId === "/_app",
+  })
   const { id } = useParams({ strict: false })
   const { data: folders = [] } = useQuery(foldersQueryOptions())
   const browsedSpace = useBrowsedSpace() ?? PRIVATE_SPACE
@@ -70,6 +74,7 @@ function usePage(): Page | null {
       search: true,
       quietCreate: true,
     }
+  if (notFound) return { title: "", canCreate: false, search: false }
   return null
 }
 

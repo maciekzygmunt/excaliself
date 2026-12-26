@@ -449,7 +449,9 @@ export function DrawingCanvas({
     // While live the room saves; changes are still recorded for when it
     // stops. After it stops, the stored scene replaces them first.
     paused: autoSavePaused || readOnly || isLive || reloadingScene,
-    onError: () => {
+    onError: (_error, repeated) => {
+      // The save status stays up and says it, except in zen mode.
+      if (repeated && !excalidrawAPI?.getAppState().zenModeEnabled) return
       toast.error(m.drawing_save_failed(), { id: "drawing-save-error" })
     },
   })

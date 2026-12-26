@@ -63,3 +63,22 @@ test("the draw page keeps its own toggle — the shell button stays away", () =>
   expect(screen.queryByRole("button", { name: /open sidebar/i })).toBeNull()
   expect(matchRoute).toHaveBeenCalledWith({ to: "/draw/$id" })
 })
+
+test("the error page of a failed drawing shows the button on phones", () => {
+  matchRoute.mockReturnValue({ id: "d1" })
+  vi.stubGlobal("innerWidth", 390)
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  render(
+    <SidebarProvider>
+      <SidebarReopenButton />
+      <SidebarReopenButton failedDrawing />
+    </SidebarProvider>,
+  )
+  expect(screen.getAllByRole("button", { name: /open sidebar/i })).toHaveLength(
+    1,
+  )
+})

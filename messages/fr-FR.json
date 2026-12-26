@@ -1068,6 +1068,7 @@
   "app_error_title": "Une erreur s'est produite",
   "app_error_hint": "Essayez d'actualiser la page",
   "app_error_reload": "Actualiser la page",
+  "app_page_error_hint": "Cette page n'a pas pu se charger. Réessayez ou allez à l'accueil.",
   "app_not_found_title": "Cette page n'est pas sur le canevas",
   "app_not_found_hint": "Le lien est peut-être ancien ou mal saisi, ou le dessin a été supprimé.",
   "app_nothing_selected": "rien de sélectionné ici",

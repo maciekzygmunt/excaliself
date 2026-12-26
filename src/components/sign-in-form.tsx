@@ -1,9 +1,8 @@
 import { useForm } from "@tanstack/react-form"
-import type { ReactNode } from "react"
-import { toast } from "sonner"
+import { type ReactNode, useState } from "react"
 import { FormTextField } from "@/components/form-text-field"
 import { Button } from "@/components/ui/button"
-import { FieldGroup } from "@/components/ui/field"
+import { FieldError, FieldGroup } from "@/components/ui/field"
 import { authErrorMessage } from "@/features/auth/errors"
 import { signInFormSchema } from "@/features/auth/schema"
 import { authClient } from "@/lib/auth-client"
@@ -17,13 +16,14 @@ type Props = {
 
 /** Shared by /login and the share sign-in gate. */
 export function SignInForm({ onSignedIn, children }: Props) {
+  const [error, setError] = useState<string>()
   const form = useForm({
     defaultValues: { email: "", password: "" },
     validators: { onSubmit: signInFormSchema },
     onSubmit: async ({ value }) => {
       const result = await authClient.signIn.email(value)
       if (result.error) {
-        toast.error(authErrorMessage(result.error, m.auth_login_failed()))
+        setError(authErrorMessage(result.error, m.auth_login_failed()))
         return
       }
       await onSignedIn()
@@ -34,6 +34,7 @@ export function SignInForm({ onSignedIn, children }: Props) {
     <form
       onSubmit={(e) => {
         e.preventDefault()
+        setError(undefined)
         form.handleSubmit()
       }}
       className="space-y-4"
@@ -66,6 +67,7 @@ export function SignInForm({ onSignedIn, children }: Props) {
           )}
         />
       </FieldGroup>
+      <FieldError>{error}</FieldError>
       <form.Subscribe selector={(s) => [s.canSubmit, s.isSubmitting] as const}>
         {([canSubmit, isSubmitting]) => (
           <Button

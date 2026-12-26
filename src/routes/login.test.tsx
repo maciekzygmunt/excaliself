@@ -193,6 +193,53 @@ test("allowed SSO domains replace the invite-only note", async () => {
   ).toBeDefined()
 })
 
+test("a refused password says so by the form until the next try", async () => {
+  const refused = {
+    error: {
+      code: "INVALID_EMAIL_OR_PASSWORD",
+      message: "Invalid",
+      status: 401,
+    },
+  }
+  signInEmail.mockResolvedValueOnce(refused)
+  const { container } = await renderLogin()
+  await signIn()
+  const first = await screen.findByRole("alert")
+  expect(first.textContent).toBe("Incorrect email or password")
+  expect(container.querySelector("form")?.contains(first)).toBe(true)
+
+  // Gone while the next try runs, so a repeat is a new alert to read out.
+  let answer = (_result: typeof refused) => {}
+  signInEmail.mockReturnValueOnce(
+    new Promise((resolve) => {
+      answer = resolve
+    }),
+  )
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  await screen.findByRole("button", { name: "Signing in..." })
+  expect(screen.queryByRole("alert")).toBeNull()
+  answer(refused)
+  expect(await screen.findByRole("alert")).not.toBe(first)
+})
+
+test("an SSO sign-in that can't start replaces the last SSO error", async () => {
+  signInOptions = {
+    ...noOptions,
+    ssoProviders: [{ id: "oidc", name: "Authentik" }],
+  }
+  search = { error: "state_mismatch" }
+  signInSocial.mockResolvedValueOnce({ error: { code: "PROVIDER_NOT_FOUND" } })
+  await renderLogin()
+  expect(screen.getByRole("alert").textContent).toContain("no longer valid")
+  fireEvent.click(
+    screen.getByRole("button", { name: "Continue with Authentik" }),
+  )
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "The sign-in service can't be reached right now. Try again in a moment.",
+  )
+})
+
 test("a refused SSO sign-in explains itself", async () => {
   search = { error: "signup_not_allowed" }
   await renderLogin()

@@ -131,6 +131,24 @@ test("successful registration lands on Home, not the login page", async () => {
   expect(navigateMock).not.toHaveBeenCalledWith({ to: "/login" })
 })
 
+test("a refused registration says why by the form", async () => {
+  const { registerWithInvite } = await import("@/features/invites/server")
+  vi.mocked(registerWithInvite).mockRejectedValueOnce(
+    new Error("An account with this email already exists"),
+  )
+  await renderInvite({ inviterName: "Maciek" })
+  for (const [label, value] of [
+    [/email/i, "ada@example.com"],
+    [/^password$/i, "password123"],
+    [/confirm password/i, "password123"],
+  ] as const)
+    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }))
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "An account with this email already exists",
+  )
+})
+
 test("loader validates the token instead of redirecting", async () => {
   const { validateInvite } = await import("@/features/invites/server")
   vi.mocked(validateInvite).mockResolvedValue({ inviterName: "Maciek" })
