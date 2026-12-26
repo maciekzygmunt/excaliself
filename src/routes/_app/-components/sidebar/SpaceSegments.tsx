@@ -142,7 +142,7 @@ function SpaceButton({
         "relative flex min-w-0 items-center justify-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         rail
           ? "touch-target size-8.5 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-          : "z-10 gap-1.5 rounded-[5px] py-1 pointer-coarse:min-h-9 text-[12px] text-muted-foreground/70 hover:text-muted-foreground",
+          : "z-10 gap-1.5 rounded-[5px] py-1 pointer-coarse:min-h-9 text-[12px] text-muted-foreground hover:text-foreground",
         active && "text-foreground",
         rail && active && "bg-keycap-from shadow-keycap hover:bg-keycap-from",
         invited && !over && "ring-1 ring-iris-ring",

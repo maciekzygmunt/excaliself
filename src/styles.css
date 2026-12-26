@@ -54,13 +54,16 @@ code {
   --secondary: #f4f4f5;
   --secondary-foreground: #18181b;
   --muted: #f4f4f5;
-  /* A hair darker than zinc-500: AA (≥4.5) on the #ebebee chrome, not
-     just on the white panel. */
-  --muted-foreground: #68686f;
+  /* Both darker than zinc-500, for AA (≥4.5:1). Muted passes on every
+     surface, also in a well on the #ebebee chrome. Faint is for labels, hints
+     and placeholders, and passes on the chrome itself and on panels. */
+  --muted-foreground: #606067;
+  --faint-foreground: #68686f;
   --accent: rgba(24, 24, 27, 0.05);
   --accent-foreground: #18181b;
-  --destructive: #dc2626;
-  --destructive-foreground: #dc2626;
+  /* AA as text on the chrome and in a highlighted menu row too. */
+  --destructive: #c81e1e;
+  --destructive-foreground: #c81e1e;
   --border: rgba(9, 9, 11, 0.1);
   --input: rgba(9, 9, 11, 0.13);
   --ring: rgba(111, 102, 201, 0.45);
@@ -85,7 +88,7 @@ code {
   /* The palette's one green, spent only on the live badge (canvas sharing
      spec §1.5) — "someone else is in this drawing right now". Iris is the
      accent; this reads as a different kind of fact, not a second accent. */
-  --live: #047857;
+  --live: #065f46;
   --live-muted: rgba(5, 150, 105, 0.13);
   /* Surface recipes (spec: etched-redesign — values are the decision). */
   --panel-shadow:
@@ -132,6 +135,7 @@ code {
   --secondary-foreground: #f4f4f5;
   --muted: #26262c;
   --muted-foreground: #a1a1aa;
+  --faint-foreground: #94949d;
   --accent: rgba(255, 255, 255, 0.06);
   --accent-foreground: #f4f4f5;
   /* Light enough for AA as text on the dark surfaces (≥5:1); the
@@ -199,6 +203,7 @@ code {
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-faint-foreground: var(--faint-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -510,7 +515,7 @@ code {
       0 1px #ffffff8c;
     transition: none;
     &::placeholder {
-      color: #767680;
+      color: var(--faint-foreground);
     }
     @media (hover: hover) {
       &:hover {

@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { ChevronDown, MoreHorizontal, Undo2 } from "lucide-react"
-import { type FormEvent, type KeyboardEvent, useState } from "react"
+import { type FormEvent, type KeyboardEvent, useRef, useState } from "react"
 import { toast } from "sonner"
 import { SPACE_ICON_COMPONENTS, spaceIconKey } from "@/components/space-icon"
 import { sharedSpaceName } from "@/components/space-label"
@@ -63,6 +63,8 @@ export function SpaceDialog({
   const defaultName = space ? sharedSpaceName(space) : ""
   const defaultIcon = space ? spaceIconKey(space) : "building"
   const [name, setName] = useState(defaultName)
+  // A new space starts at its name, an existing one at the people search.
+  const focusRef = useRef<HTMLInputElement>(null)
   const [icon, setIcon] = useState<SpaceIcon>(defaultIcon)
 
   const people = users.filter((user) => user.role !== "admin")
@@ -168,7 +170,11 @@ export function SpaceDialog({
     >
       {/* Inert while it fades out, so a late Enter can't save what was just
           cancelled. */}
-      <DialogContent inert={!open} className="gap-0 p-0 sm:max-w-xl">
+      <DialogContent
+        inert={!open}
+        focusRef={focusRef}
+        className="gap-0 p-0 sm:max-w-xl"
+      >
         <form
           onSubmit={onSubmit}
           className="flex h-[min(680px,calc(100dvh-4rem))] min-w-0 flex-col"
@@ -179,7 +185,7 @@ export function SpaceDialog({
           <div className="flex items-center gap-2 px-5 pt-5 pr-12">
             <IconPicker icon={icon} onChange={setIcon} />
             <Input
-              autoFocus={!space}
+              ref={space ? undefined : focusRef}
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={MAX_SPACE_NAME}
@@ -229,7 +235,7 @@ export function SpaceDialog({
               value={query}
               onChange={setQuery}
               label={m.settings_spaces_search()}
-              autoFocus={space !== null}
+              ref={space ? focusRef : undefined}
               className="min-w-40 flex-1"
             />
             <Segmented<Tab>
@@ -243,7 +249,7 @@ export function SpaceDialog({
                   label: (
                     <>
                       {m.settings_spaces_members()}
-                      <span className="ml-1 tabular-nums opacity-60">
+                      <span className="ml-1 tabular-nums text-faint-foreground">
                         {people.filter((user) => members.has(user.id)).length}
                       </span>
                     </>
@@ -417,13 +423,8 @@ function MemberRow({
   const name = userDisplayName(user)
   return (
     <li className="flex h-12 items-center gap-2 rounded-md px-2 [contain-intrinsic-block-size:48px] [content-visibility:auto] hover:bg-accent">
-      <span
-        className={cn(
-          "min-w-0 flex-1 transition-opacity duration-150",
-          !permission && "opacity-55",
-        )}
-      >
-        <PersonCell user={user} />
+      <span className="min-w-0 flex-1">
+        <PersonCell user={user} muted={!permission} />
       </span>
       {from !== permission && (
         <span className="flex shrink-0 animate-in items-center gap-1 text-xs text-iris-strong duration-150 fade-in-0 slide-in-from-right-1 motion-reduce:animate-none">

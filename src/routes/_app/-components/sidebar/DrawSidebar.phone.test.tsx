@@ -218,7 +218,7 @@ test("switching space and expanding a folder keep it open", async () => {
 test("New drawing swaps the sidebar for the dialog, and focus ends on the opener", async () => {
   const { opener } = await openSidebar("/draw?space=team")
   // Focused, as a tap in Chrome does.
-  const button = screen.getByRole("button", { name: /^New drawing/ })
+  const button = screen.getByRole("button", { name: /^New drawing ?N$/ })
   button.focus()
   fireEvent.click(button)
   const input = await screen.findByPlaceholderText("Drawing name…")

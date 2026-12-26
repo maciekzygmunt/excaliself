@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import { FolderInput, Pencil, Star, Trash2 } from "lucide-react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { currentUserQueryOptions } from "@/features/account/queries"
@@ -731,4 +737,30 @@ test("a route-registered section appears and unregisters on unmount", () => {
   )
   expect(screen.getAllByRole("option")).toHaveLength(7)
   expect(screen.queryByText("This drawing")).toBeNull()
+})
+
+test("⌘K gives focus back where it was on Escape, but not when a row opens a page", async () => {
+  render(
+    <QueryClientProvider client={makeClient()}>
+      <CommandPaletteProvider>
+        <button type="button">Opener</button>
+      </CommandPaletteProvider>
+    </QueryClientProvider>,
+  )
+  const opener = screen.getByRole("button", { name: "Opener" })
+  const openPalette = async () => {
+    opener.focus()
+    fireEvent.keyDown(opener, { key: "k", metaKey: true })
+    const input = screen.getByRole("combobox")
+    await waitFor(() => expect(document.activeElement).toBe(input))
+    return input
+  }
+
+  fireEvent.keyDown(await openPalette(), { key: "Escape" })
+  await waitFor(() => expect(document.activeElement).toBe(opener))
+
+  fireEvent.keyDown(await openPalette(), { key: "Enter" })
+  await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull())
+  expect(navigate).toHaveBeenCalled()
+  expect(document.activeElement).not.toBe(opener)
 })

@@ -137,7 +137,7 @@ export function FolderFilter({
               <Combobox.Input
                 aria-label={m.palette_search_folders()}
                 placeholder={m.palette_search_folders()}
-                className="min-w-0 flex-1 self-stretch bg-transparent text-base outline-none placeholder:text-muted-foreground/60 md:text-[13px]"
+                className="min-w-0 flex-1 self-stretch bg-transparent text-base outline-none placeholder:text-faint-foreground md:text-[13px]"
               />
             </div>
             <Combobox.Empty>

@@ -1,6 +1,7 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { XIcon } from "lucide-react"
 import type * as React from "react"
+import { FocusFallback } from "@/components/ui/focus-fallback"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 
@@ -46,16 +47,33 @@ function DialogContent({
   children,
   showCloseButton = true,
   overlayClassName,
+  focusRef,
+  finalFocus,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
   overlayClassName?: string
+  /**
+   * What to focus as the dialog opens. Use it instead of `autoFocus`, which
+   * takes the focus before Base UI has noted where to return it on close.
+   */
+  focusRef?: React.RefObject<HTMLElement | null>
 }) {
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        finalFocus={finalFocus}
+        // Focused here, not by Base UI, which waits a frame: a key typed right
+        // after the dialog opens must reach the field.
+        initialFocus={
+          focusRef &&
+          (() => {
+            focusRef.current?.focus()
+            return false
+          })
+        }
         className={cn(
           "bg-panel data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border border-border p-6 shadow-panel duration-200 ease-enter sm:max-w-md",
           // A phone on its side is shorter than some dialogs.
@@ -64,6 +82,7 @@ function DialogContent({
         )}
         {...props}
       >
+        {finalFocus !== false && <FocusFallback />}
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close

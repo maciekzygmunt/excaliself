@@ -6,8 +6,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
-import type { ReactNode } from "react"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { type ReactNode, useState } from "react"
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import type { Space } from "@/db/schema"
 import { getCurrentUser } from "@/features/account/server"
 import { createDrawing } from "@/features/drawings/server"
@@ -325,7 +325,7 @@ test("a reply after the dialog was closed and reopened offers the drawing and le
   const reopened =
     screen.getByPlaceholderText<HTMLInputElement>(/drawing name/i)
   // Not held up by the first request
-  expect(reopened.disabled).toBe(false)
+  expect(reopened.readOnly).toBe(false)
   fireEvent.change(reopened, { target: { value: "Second" } })
 
   reply(NEW_DRAWING_ID)
@@ -341,4 +341,74 @@ test("a reply after the dialog was closed and reopened offers the drawing and le
     to: "/draw/$id",
     params: { id: NEW_DRAWING_ID },
   })
+})
+
+test("focus goes back to the button on Escape, but not once a drawing is created", async () => {
+  function Page() {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Opener
+        </button>
+        <CreateDialog
+          open={open}
+          onOpenChange={setOpen}
+          target={{ kind: "drawing" }}
+        />
+      </>
+    )
+  }
+  render(<Page />, { wrapper })
+  const opener = screen.getByRole("button", { name: "Opener" })
+  const openDialog = async () => {
+    opener.focus()
+    fireEvent.click(opener)
+    const input = screen.getByPlaceholderText(/drawing name/i)
+    await waitFor(() => expect(document.activeElement).toBe(input))
+    return input
+  }
+
+  fireEvent.keyDown(await openDialog(), { key: "Escape" })
+  await waitFor(() => expect(document.activeElement).toBe(opener))
+
+  vi.mocked(createDrawing).mockResolvedValue(NEW_DRAWING_ID)
+  const input = await openDialog()
+  fireEvent.change(input, { target: { value: "Retro board" } })
+  fireEvent.keyDown(input, { key: "Enter" })
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(navigate).toHaveBeenCalled()
+  expect(document.activeElement).not.toBe(opener)
+})
+
+test("Enter on a dialog that is fading out does not create a second drawing", async () => {
+  // An exit animation that never ends, so the closed dialog stays mounted
+  const proto = HTMLElement.prototype
+  proto.getAnimations = () => [
+    { finished: new Promise(() => {}) } as unknown as Animation,
+  ]
+  onTestFinished(() => {
+    Reflect.deleteProperty(proto, "getAnimations")
+  })
+  vi.mocked(createDrawing).mockResolvedValue(NEW_DRAWING_ID)
+  const onOpenChange = vi.fn()
+  const dialog = (open: boolean) => (
+    <CreateDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      target={{ kind: "drawing" }}
+    />
+  )
+  const { rerender } = render(dialog(true), { wrapper })
+  const input = screen.getByPlaceholderText(/drawing name/i)
+  fireEvent.change(input, { target: { value: "Retro board" } })
+  fireEvent.keyDown(input, { key: "Enter" })
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+
+  rerender(dialog(false))
+  expect(input.isConnected).toBe(true)
+  fireEvent.keyDown(input, { key: "Enter" })
+  // The mutation starts a few microtasks after the key
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(createDrawing).toHaveBeenCalledTimes(1)
 })

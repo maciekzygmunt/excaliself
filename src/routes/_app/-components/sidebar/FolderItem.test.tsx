@@ -298,3 +298,19 @@ test("a Team row, or any row while Team is hidden, has no Move to Team", async (
     cleanup()
   }
 })
+
+test("the row menu names its folder, and focus stays in the row after renaming", async () => {
+  renderFolder(makeFolder("a", "Product"), [])
+  const actions = screen.getByRole("button", { name: "Actions for Product" })
+
+  for (const key of ["Escape", "Enter"]) {
+    fireEvent.click(actions)
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
+    const input = await screen.findByRole("textbox")
+    await waitFor(() => expect(document.activeElement).toBe(input))
+    fireEvent.keyDown(input, { key })
+    expect(document.activeElement).toBe(
+      screen.getByRole("link", { name: "Product" }),
+    )
+  }
+})

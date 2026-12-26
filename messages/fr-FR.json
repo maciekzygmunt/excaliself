@@ -686,6 +686,7 @@
   "trash_trashed_by": "Mis à la corbeille par {name}",
   "sidebar_new_drawing": "Nouveau dessin",
   "sidebar_new_folder": "Nouveau dossier",
+  "sidebar_create_menu": "Nouveau dessin ou dossier",
   "sidebar_search": "Rechercher",
   "sidebar_home": "Accueil",
   "sidebar_all_drawings": "Tous les dessins",

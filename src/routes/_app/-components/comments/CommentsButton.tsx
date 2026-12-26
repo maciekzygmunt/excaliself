@@ -80,7 +80,7 @@ export function CommentsButton({
           className={cn(
             "min-w-4 rounded-full px-1 text-[11px] leading-4 tabular-nums",
             unread > 0
-              ? "bg-iris text-white"
+              ? "bg-primary text-primary-foreground"
               : "bg-muted text-muted-foreground",
           )}
         >

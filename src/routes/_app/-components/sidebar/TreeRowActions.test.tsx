@@ -43,9 +43,9 @@ function renderRow(
       <CollapsibleTrigger render={<div />} nativeButton={false}>
         <span>Row label</span>
         <TreeRowActions
+          name="Row label"
           isRenaming={false}
           onStartRename={vi.fn()}
-          menuFinalFocus={vi.fn()}
           onTrash={onTrash}
         />
       </CollapsibleTrigger>
@@ -89,11 +89,11 @@ test("clicking the row itself still toggles the collapsible", () => {
 function renderStarrableRow(starred: boolean, onToggleStar: () => void) {
   render(
     <TreeRowActions
+      name="Roadmap"
       isRenaming={false}
       starred={starred}
       onToggleStar={onToggleStar}
       onStartRename={vi.fn()}
-      menuFinalFocus={vi.fn()}
       onTrash={vi.fn()}
     />,
   )

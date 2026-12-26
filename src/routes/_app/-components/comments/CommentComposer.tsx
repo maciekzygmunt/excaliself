@@ -59,7 +59,7 @@ export function CommentComposer({
             onCancel()
           }
         }}
-        className="max-h-40 min-h-14 w-full resize-none rounded-md border border-transparent bg-well px-2.5 py-1.5 text-sm shadow-well outline-none placeholder:text-muted-foreground/50 focus-visible:border-ring focus-visible:ring-[2px] focus-visible:ring-ring/30 [field-sizing:content]"
+        className="max-h-40 min-h-14 w-full resize-none rounded-md border border-transparent bg-well px-2.5 py-1.5 text-sm shadow-well outline-none placeholder:text-faint-foreground focus-visible:border-ring focus-visible:ring-[2px] focus-visible:ring-ring/30 [field-sizing:content]"
       />
       <div className="flex items-center gap-2">
         {length >= SHOW_COUNT_FROM && (

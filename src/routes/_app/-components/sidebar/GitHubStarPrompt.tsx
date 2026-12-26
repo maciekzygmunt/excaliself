@@ -83,7 +83,7 @@ export function GitHubStarPrompt({
         target="_blank"
         rel="noreferrer"
         onClick={dismiss}
-        className="touch-target mt-2 inline-flex items-center gap-1.5 text-[12px] font-medium text-iris transition-colors hover:text-iris-strong"
+        className="touch-target mt-2 inline-flex items-center gap-1.5 text-[12px] font-medium text-iris-strong underline-offset-2 hover:underline"
       >
         <GitHubMark className="h-3 w-3" />
         {m.sidebar_star_link()}

@@ -295,7 +295,7 @@ export function InvitesSection() {
         </ul>
       ))}
       {invites.length === 0 && (
-        <p className="py-6 text-center text-sm text-muted-foreground/60">
+        <p className="py-6 text-center text-sm text-faint-foreground">
           {m.settings_invites_empty()}
         </p>
       )}

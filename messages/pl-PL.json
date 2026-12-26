@@ -717,6 +717,7 @@
   "trash_trashed_by": "Do kosza przeniósł(a): {name}",
   "sidebar_new_drawing": "Nowy rysunek",
   "sidebar_new_folder": "Nowy folder",
+  "sidebar_create_menu": "Nowy rysunek lub folder",
   "sidebar_search": "Szukaj",
   "sidebar_home": "Strona główna",
   "sidebar_all_drawings": "Wszystkie rysunki",

@@ -135,7 +135,7 @@ export function TrashedDrawingBanner({
         <Button
           variant="outline"
           size="sm"
-          className="text-iris hover:text-iris-strong"
+          className="text-iris-strong hover:text-iris-strong"
           onClick={() => restoreDrawing(drawing)}
         >
           {m.drawing_trashed_restore()}

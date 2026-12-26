@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { flushSync } from "react-dom"
 import { useDeferredFocusSelect } from "./use-deferred-focus-select"
 
 // When a rename is triggered from a closing dropdown, the menu briefly steals
@@ -20,8 +21,7 @@ type Options = {
  * Inline rename UI shared by folder and drawing rows in the sidebar tree.
  *
  * Spread `inputProps` on the rename `<input>` and call `start(name)` from the
- * menu trigger. Pass `menuFinalFocus` to the dropdown content's
- * `finalFocus` to avoid focus flicker when transitioning to the input.
+ * menu trigger.
  */
 export function useInlineRename({ onSubmit }: Options) {
   const [isRenaming, setIsRenaming] = useState(false)
@@ -55,14 +55,15 @@ export function useInlineRename({ onSubmit }: Options) {
         submit()
       },
       onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Enter") submit()
-        else if (e.key === "Escape") setIsRenaming(false)
+        if (e.key !== "Enter" && e.key !== "Escape") return
+        // Or Enter would also press the link that gets the focus.
+        e.preventDefault()
+        const row = e.currentTarget.closest("li")
+        flushSync(e.key === "Enter" ? submit : () => setIsRenaming(false))
+        // The input is gone, so focus goes back to the row's link.
+        row?.querySelector("a")?.focus()
       },
       onClick: (e: MouseEvent) => e.stopPropagation(),
-    },
-    // Returning false tells Base UI not to move focus back to the trigger
-    menuFinalFocus(): boolean | undefined {
-      return isRenaming ? false : undefined
     },
   }
 }

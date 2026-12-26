@@ -10,14 +10,12 @@ export function SearchField({
   onChange,
   label,
   className,
-  autoFocus,
   ref,
 }: {
   value: string
   onChange: (value: string) => void
   label: string
   className?: string
-  autoFocus?: boolean
   ref?: Ref<HTMLInputElement>
 }) {
   return (
@@ -28,7 +26,6 @@ export function SearchField({
       />
       <Input
         ref={ref}
-        autoFocus={autoFocus}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
