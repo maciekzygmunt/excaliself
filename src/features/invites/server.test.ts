@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { eq } from "drizzle-orm"
-import { expect, test, vi } from "vitest"
+import { expect, onTestFinished, test, vi } from "vitest"
 import { invites, spaceMembers, spaces, users } from "@/db/schema"
 
 // Server fns without the Start compiler: each one is its validator + handler.
@@ -160,7 +160,11 @@ const create = (people: string, spaceIds: string[] | null = null) =>
 test("a pasted list makes one named link per person, in the pasted order", async () => {
   await db.delete(invites)
   await db.insert(spaces).values({ id: "client", name: "Client" })
+  // The next links are newer: in the same millisecond they would mix.
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => void vi.useRealTimers())
   await create("")
+  vi.setSystemTime(Date.now() + 1)
   const names = Array.from({ length: 40 }, (_, i) => `Person ${40 - i}`)
   const made = await create(` ${names.join(" \n\n")}\nPERSON 7\n`, ["client"])
   expect(made).toHaveLength(40)
