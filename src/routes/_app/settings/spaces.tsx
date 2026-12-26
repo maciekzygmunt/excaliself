@@ -4,6 +4,7 @@ import { adminSpacesQueryOptions } from "@/features/spaces/admin-queries"
 import { useDocumentTitle } from "@/lib/document-title"
 import { adminMiddleware } from "@/middleware/admin"
 import { m } from "@/paraglide/messages"
+import { SectionSkeleton } from "./-components/SectionSkeleton"
 import { SpacesSection } from "./-components/SpacesSection"
 
 // Admin-only: the middleware guards document requests, and the loader's
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/_app/settings/spaces")({
     ])
   },
   component: SpacesPage,
+  pendingComponent: SectionSkeleton,
 })
 
 function SpacesPage() {

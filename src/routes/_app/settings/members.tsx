@@ -7,6 +7,7 @@ import { useDocumentTitle } from "@/lib/document-title"
 import { adminMiddleware } from "@/middleware/admin"
 import { m } from "@/paraglide/messages"
 import { MembersSection } from "./-components/MembersSection"
+import { SectionSkeleton } from "./-components/SectionSkeleton"
 
 // Admin-only: the middleware guards document requests, and the loader's
 // admin-gated query throws the same redirect on client-side navigation.
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/_app/settings/members")({
     return { ssoOnly: signIn.ssoOnly }
   },
   component: MembersPage,
+  pendingComponent: SectionSkeleton,
 })
 
 function MembersPage() {

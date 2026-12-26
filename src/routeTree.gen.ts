@@ -18,6 +18,7 @@ import { Route as OfflineRouteImport } from './routes/offline'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
+import { Route as AppDrawRouteRouteImport } from './routes/_app/draw/route'
 import { Route as AppDrawingsRouteImport } from './routes/_app/drawings'
 import { Route as AppSettingsRouteRouteImport } from './routes/_app/settings/route'
 import { Route as AppTrashRouteImport } from './routes/_app/trash'
@@ -92,6 +93,11 @@ const DotwellKnownOauthAuthorizationServerRoute =
     path: '/.well-known/oauth-authorization-server',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AppDrawRouteRoute = AppDrawRouteRouteImport.update({
+  id: '/draw',
+  path: '/draw',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppDrawingsRoute = AppDrawingsRouteImport.update({
   id: '/drawings',
   path: '/drawings',
@@ -139,14 +145,14 @@ const DotwellKnownOauthProtectedResourceIndexRoute =
     getParentRoute: () => rootRouteImport,
   } as any)
 const AppDrawIndexRoute = AppDrawIndexRouteImport.update({
-  id: '/draw/',
-  path: '/draw/',
-  getParentRoute: () => AppRouteRoute,
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppDrawRouteRoute,
 } as any)
 const AppDrawIdRoute = AppDrawIdRouteImport.update({
-  id: '/draw/$id',
-  path: '/draw/$id',
-  getParentRoute: () => AppRouteRoute,
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AppDrawRouteRoute,
 } as any)
 const AppFolderIdRoute = AppFolderIdRouteImport.update({
   id: '/folder/$id',
@@ -245,6 +251,7 @@ export interface FileRoutesByFullPath {
   '/offline': typeof OfflineRoute
   '/reset-password': typeof ResetPasswordRoute
   '/setup': typeof SetupRoute
+  '/draw': typeof AppDrawRouteRouteWithChildren
   '/settings': typeof AppSettingsRouteRouteWithChildren
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/drawings': typeof AppDrawingsRoute
@@ -322,6 +329,7 @@ export interface FileRoutesById {
   '/offline': typeof OfflineRoute
   '/reset-password': typeof ResetPasswordRoute
   '/setup': typeof SetupRoute
+  '/_app/draw': typeof AppDrawRouteRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteRouteWithChildren
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/_app/drawings': typeof AppDrawingsRoute
@@ -362,6 +370,7 @@ export interface FileRouteTypes {
     | '/offline'
     | '/reset-password'
     | '/setup'
+    | '/draw'
     | '/settings'
     | '/.well-known/oauth-authorization-server'
     | '/drawings'
@@ -438,6 +447,7 @@ export interface FileRouteTypes {
     | '/offline'
     | '/reset-password'
     | '/setup'
+    | '/_app/draw'
     | '/_app/settings'
     | '/.well-known/oauth-authorization-server'
     | '/_app/drawings'
@@ -559,6 +569,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotwellKnownOauthAuthorizationServerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/draw': {
+      id: '/_app/draw'
+      path: '/draw'
+      fullPath: '/draw'
+      preLoaderRoute: typeof AppDrawRouteRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/drawings': {
       id: '/_app/drawings'
       path: '/drawings'
@@ -624,17 +641,17 @@ declare module '@tanstack/react-router' {
     }
     '/_app/draw/': {
       id: '/_app/draw/'
-      path: '/draw'
+      path: '/'
       fullPath: '/draw/'
       preLoaderRoute: typeof AppDrawIndexRouteImport
-      parentRoute: typeof AppRouteRoute
+      parentRoute: typeof AppDrawRouteRoute
     }
     '/_app/draw/$id': {
       id: '/_app/draw/$id'
-      path: '/draw/$id'
+      path: '/$id'
       fullPath: '/draw/$id'
       preLoaderRoute: typeof AppDrawIdRouteImport
-      parentRoute: typeof AppRouteRoute
+      parentRoute: typeof AppDrawRouteRoute
     }
     '/_app/folder/$id': {
       id: '/_app/folder/$id'
@@ -758,6 +775,20 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppDrawRouteRouteChildren {
+  AppDrawIdRoute: typeof AppDrawIdRoute
+  AppDrawIndexRoute: typeof AppDrawIndexRoute
+}
+
+const AppDrawRouteRouteChildren: AppDrawRouteRouteChildren = {
+  AppDrawIdRoute: AppDrawIdRoute,
+  AppDrawIndexRoute: AppDrawIndexRoute,
+}
+
+const AppDrawRouteRouteWithChildren = AppDrawRouteRoute._addFileChildren(
+  AppDrawRouteRouteChildren,
+)
+
 interface AppSettingsRouteRouteChildren {
   AppSettingsAppearanceRoute: typeof AppSettingsAppearanceRoute
   AppSettingsImportRoute: typeof AppSettingsImportRoute
@@ -786,21 +817,19 @@ const AppSettingsRouteRouteWithChildren =
   AppSettingsRouteRoute._addFileChildren(AppSettingsRouteRouteChildren)
 
 interface AppRouteRouteChildren {
+  AppDrawRouteRoute: typeof AppDrawRouteRouteWithChildren
   AppSettingsRouteRoute: typeof AppSettingsRouteRouteWithChildren
   AppDrawingsRoute: typeof AppDrawingsRoute
   AppTrashRoute: typeof AppTrashRoute
-  AppDrawIdRoute: typeof AppDrawIdRoute
   AppFolderIdRoute: typeof AppFolderIdRoute
-  AppDrawIndexRoute: typeof AppDrawIndexRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
+  AppDrawRouteRoute: AppDrawRouteRouteWithChildren,
   AppSettingsRouteRoute: AppSettingsRouteRouteWithChildren,
   AppDrawingsRoute: AppDrawingsRoute,
   AppTrashRoute: AppTrashRoute,
-  AppDrawIdRoute: AppDrawIdRoute,
   AppFolderIdRoute: AppFolderIdRoute,
-  AppDrawIndexRoute: AppDrawIndexRoute,
 }
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(

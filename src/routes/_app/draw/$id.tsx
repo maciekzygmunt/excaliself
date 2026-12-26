@@ -1,7 +1,12 @@
 import { onlineManager, useQuery } from "@tanstack/react-query"
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
+import {
+  createFileRoute,
+  lazyRouteComponent,
+  redirect,
+  useNavigate,
+} from "@tanstack/react-router"
 import { createClientOnlyFn } from "@tanstack/react-start"
-import { lazy, Suspense, useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Mark } from "@/components/identity"
 import { currentUserQueryOptions } from "@/features/account/queries"
@@ -18,15 +23,16 @@ import {
 } from "@/features/offline/store"
 import { syncDeviceDrawingNow, toastCopied } from "@/features/offline/sync"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
+import { trashQueryOptions } from "@/features/trash/queries"
 import { useDocumentTitle } from "@/lib/document-title"
 import { m } from "@/paraglide/messages"
 import { TrashedDrawingBanner } from "../-components/TrashedDrawingBanner"
 
-// Client-only so the server bundle never includes @excalidraw/excalidraw
-const loadDrawingCanvas = createClientOnlyFn(
-  () => import("../-components/DrawingCanvas"),
+// Client-only so the server bundle never includes @excalidraw/excalidraw.
+// Unlike React's lazy, it doesn't suspend once it is loaded.
+const DrawingCanvas = lazyRouteComponent(
+  createClientOnlyFn(() => import("../-components/DrawingCanvas")),
 )
-const DrawingCanvas = lazy(loadDrawingCanvas)
 
 // What the page reads, so a save mirrored into the cache doesn't re-render it.
 const pageDrawing = (drawing: Awaited<ReturnType<typeof getDrawing>>) =>
@@ -37,17 +43,44 @@ const pageDrawing = (drawing: Awaited<ReturnType<typeof getDrawing>>) =>
     trashRootId: drawing.trashRootId,
   }
 
-// The branded canvas loader (spec §4.3): the iris spark mark alone, gently
-// pulsing — no text, static under reduced motion.
-const LoadingState = () => (
-  <div
-    role="status"
-    aria-label={m.drawing_loading()}
-    className="absolute inset-0 z-10 flex items-center justify-center bg-card"
-  >
-    <Mark className="h-8 w-8 animate-pulse text-iris motion-reduce:animate-none" />
-  </div>
-)
+/** The name as the lists know it, before the drawing itself has loaded. */
+function useListedName(id: string) {
+  const { data: name } = useQuery({
+    ...drawingsQueryOptions(),
+    select: (drawings) => drawings.find((d) => d.id === id)?.name,
+  })
+  const { data: trashedName } = useQuery({
+    ...trashQueryOptions(),
+    // Only what a visit to the trash left in the cache.
+    enabled: false,
+    select: (trash) => trash.drawings.find((d) => d.id === id)?.name,
+  })
+  return name ?? trashedName
+}
+
+/**
+ * The canvas loader: the drawing's name at once, and the spark mark when the
+ * wait gets longer. Both fade in, so a short wait doesn't flash.
+ */
+function LoadingState() {
+  const { id } = Route.useParams()
+  const name = useListedName(id)
+  useDocumentTitle(name)
+  return (
+    <div
+      role="status"
+      aria-label={m.drawing_loading()}
+      className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-panel px-6"
+    >
+      <div className="animate-in fade-in-0 delay-300 duration-200 fill-mode-backwards">
+        <Mark className="h-8 w-8 animate-pulse text-iris motion-reduce:animate-none" />
+      </div>
+      <p className="max-w-full truncate text-sm font-medium text-muted-foreground animate-in fade-in-0 duration-150">
+        {name}
+      </p>
+    </div>
+  )
+}
 
 export const Route = createFileRoute("/_app/draw/$id")({
   ssr: false,
@@ -60,7 +93,7 @@ export const Route = createFileRoute("/_app/draw/$id")({
     const detail = drawingQueryOptions(params.id)
     // What the canvas needs next loads alongside the drawing, not after it.
     // Failures are the canvas's to report.
-    loadDrawingCanvas().catch(() => {})
+    const canvasLoaded = DrawingCanvas.preload?.()
     void queryClient.prefetchQuery(drawingShareQueryOptions(params.id))
     void queryClient.prefetchQuery(commentThreadsQueryOptions(params.id))
     void queryClient.prefetchQuery(drawingEditQueryOptions(params.id))
@@ -115,6 +148,8 @@ export const Route = createFileRoute("/_app/draw/$id")({
         toast.error(m.drawing_not_found(), { id: "drawing-not-found" })
       throw redirect({ to: "/draw" })
     }
+    // Or the page would open on a second loading screen.
+    await canvasLoaded
     return { copied }
   },
   component: DrawingPage,
@@ -138,15 +173,11 @@ function DrawingPage() {
     return () => clearTimeout(timer)
   }, [copied])
 
-  // Title from the sidebar list cache, not the detail query: renames patch
-  // the list optimistically, so the tab tracks them without waiting for the
-  // server round-trip. Trashed drawings aren't in the live list — their name
-  // comes from the detail query instead (no renaming in the trash anyway).
-  const { data: drawingName } = useQuery({
-    ...drawingsQueryOptions(),
-    select: (drawings) => drawings.find((d) => d.id === id)?.name,
-  })
-  useDocumentTitle(drawingName ?? drawing?.name)
+  // Title from the list caches, not the detail query: renames patch the list
+  // optimistically, so the tab tracks them without waiting for the server
+  // round-trip.
+  const listedName = useListedName(id)
+  useDocumentTitle(listedName ?? drawing?.name)
 
   // The loader only guards fresh loads: within staleTime it returns the
   // cached drawing without refetching, and the mount refetch that follows can
@@ -191,14 +222,12 @@ function DrawingPage() {
         />
       )}
       <div className="relative min-h-0 flex-1">
-        <Suspense fallback={<LoadingState />}>
-          <DrawingCanvas
-            key={`${id}:${isTrashed}`}
-            drawingId={id}
-            readOnly={isTrashed}
-            onLinkDead={handleLinkDead}
-          />
-        </Suspense>
+        <DrawingCanvas
+          key={`${id}:${isTrashed}`}
+          drawingId={id}
+          readOnly={isTrashed}
+          onLinkDead={handleLinkDead}
+        />
       </div>
     </div>
   )

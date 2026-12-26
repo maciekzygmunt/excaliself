@@ -5,6 +5,7 @@ import { useDocumentTitle } from "@/lib/document-title"
 import { adminMiddleware } from "@/middleware/admin"
 import { m } from "@/paraglide/messages"
 import { InvitesSection } from "./-components/InvitesSection"
+import { SectionSkeleton } from "./-components/SectionSkeleton"
 
 // Admin-only: the middleware guards document requests, and the loader's
 // admin-gated query throws the same redirect on client-side navigation.
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/_app/settings/invites")({
     ])
   },
   component: InvitesPage,
+  pendingComponent: SectionSkeleton,
 })
 
 function InvitesPage() {

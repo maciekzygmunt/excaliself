@@ -23,6 +23,11 @@ export const getRouter = () => {
     },
 
     defaultPreload: "intent",
+    // Soon enough that a click never looks ignored. The loading screens fade
+    // in, so a load that ends just after this doesn't flash one, and none has
+    // to stay longer than its load.
+    defaultPendingMs: 80,
+    defaultPendingMinMs: 0,
   })
 
   setupRouterSsrQueryIntegration({ router, queryClient })

@@ -23,13 +23,18 @@ vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 
 afterEach(cleanup)
 
-async function openMenu(isAdmin: boolean, initialEntry: string) {
+async function openMenu(
+  isAdmin: boolean,
+  initialEntry: string,
+  loader?: (section?: string) => unknown,
+) {
   vi.mocked(useIsAdmin).mockReturnValue(isAdmin)
   const root = createRootRoute({ component: Route.options.component })
   const section = createRoute({
     getParentRoute: () => root,
     path: "/settings/$",
     component: () => null,
+    loader: ({ params }) => loader?.(params._splat),
   })
   const router = createRouter({
     routeTree: root.addChildren([section]),
@@ -60,6 +65,14 @@ test("the phone menu marks the open section, and picking one goes there and clos
   expect(button.textContent).toBe("Labs")
 
   act(() => router.history.back())
+  await waitFor(() => expect(button.textContent).toBe("Members"))
+})
+
+test("the picked section is marked while it still loads", async () => {
+  const { button, menu } = await openMenu(true, "/settings/labs", (section) =>
+    section === "members" ? new Promise(() => {}) : undefined,
+  )
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Members" }))
   await waitFor(() => expect(button.textContent).toBe("Members"))
 })
 
