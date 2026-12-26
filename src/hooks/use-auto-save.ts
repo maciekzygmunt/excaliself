@@ -34,7 +34,8 @@ type Options<TData, TPayload> = {
    * actually changed).
    */
   paused?: boolean
-  onError?: (error: unknown) => void
+  /** `repeated`: no save has got through since the last failure. */
+  onError?: (error: unknown, repeated: boolean) => void
 }
 
 type SaveVars<TData, TPayload> = {
@@ -142,9 +143,10 @@ export function useAutoSave<TData, TPayload>({
         onError: (err) => {
           // The request may have landed or not, so no state counts as saved.
           lastSavedSigRef.current = null
+          const repeated = status.get().failed
           // Paused since: this hook no longer saves, so nothing is failing.
           status.setFailed(!pausedRef.current)
-          handlersRef.current.onError?.(err)
+          handlersRef.current.onError?.(err, repeated)
         },
         onSettled: (_data, _err, vars) => {
           if (pendingRef.current === vars) pendingRef.current = null

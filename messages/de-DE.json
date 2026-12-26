@@ -1030,6 +1030,7 @@
   "app_error_title": "Etwas ist schiefgelaufen",
   "app_error_hint": "Lade die Seite bitte neu",
   "app_error_reload": "Seite neu laden",
+  "app_page_error_hint": "Diese Seite wurde nicht geladen. Versuche es erneut oder gehe zur Startseite.",
   "app_not_found_title": "Diese Seite ist nicht auf der Zeichenfläche",
   "app_not_found_hint": "Der Link ist vielleicht veraltet oder falsch geschrieben, oder die Zeichnung wurde gelöscht.",
   "app_nothing_selected": "hier ist nichts ausgewählt",

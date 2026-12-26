@@ -4,13 +4,13 @@ import { ReactQueryDevtoolsPanel } from "@tanstack/react-query-devtools"
 import {
   createRootRouteWithContext,
   HeadContent,
-  Link,
   Scripts,
 } from "@tanstack/react-router"
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
 import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
 import { EmptySelectionPage } from "@/components/empty-selection-page"
+import { NotFoundPage } from "@/components/not-found-page"
 import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
 import { env } from "@/env"
@@ -197,21 +197,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
   ),
   notFoundComponent: () => (
     <div className="flex min-h-dvh flex-col">
-      <EmptySelectionPage
-        eyebrow="404"
-        title={m.app_not_found_title()}
-        hint={m.app_not_found_hint()}
-        note={m.app_nothing_selected()}
-      >
-        <Button
-          render={<Link to="/" />}
-          nativeButton={false}
-          variant="primary"
-          size="lg"
-        >
-          {m.app_go_home()}
-        </Button>
-      </EmptySelectionPage>
+      <NotFoundPage />
     </div>
   ),
   shellComponent: RootDocument,

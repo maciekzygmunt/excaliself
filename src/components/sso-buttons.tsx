@@ -1,7 +1,7 @@
 import { KeyRound } from "lucide-react"
 import { useState } from "react"
-import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { FieldError } from "@/components/ui/field"
 import { authErrorMessage } from "@/features/auth/errors"
 import type { SsoProvider } from "@/features/auth/sso"
 import { authClient } from "@/lib/auth-client"
@@ -13,6 +13,8 @@ type Props = {
   callbackURL: string
   /** Where a failed one lands, with Better Auth's ?error= code added. */
   errorCallbackURL: string
+  /** Why the sign-in that led back to this page failed. */
+  redirectError?: string
   /** No password form follows, so no "or" rule. */
   ssoOnly?: boolean
   /** The invite a new member joins with. auth.ts claims it on the way back. */
@@ -24,15 +26,19 @@ export function SsoButtons({
   providers,
   callbackURL,
   errorCallbackURL,
+  redirectError,
   ssoOnly,
   inviteToken,
 }: Props) {
   // The page navigates away on success, so pending never resets.
   const [pending, setPending] = useState<SsoProvider["id"] | null>(null)
-  if (providers.length === 0) return null
+  const [error, setError] = useState(redirectError)
+  if (providers.length === 0)
+    return <FieldError className="mb-4">{error}</FieldError>
 
   const signIn = async (provider: SsoProvider["id"]) => {
     setPending(provider)
+    setError(undefined)
     const { error } = await authClient.signIn.social({
       provider,
       callbackURL,
@@ -41,12 +47,13 @@ export function SsoButtons({
     })
     if (error) {
       setPending(null)
-      toast.error(authErrorMessage(error, m.auth_sso_failed()))
+      setError(authErrorMessage(error, m.auth_sso_failed()))
     }
   }
 
   return (
     <div className="mb-4 space-y-4">
+      <FieldError>{error}</FieldError>
       <div className="space-y-2">
         {providers.map((provider) => (
           <Button

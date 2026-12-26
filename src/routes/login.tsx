@@ -41,12 +41,8 @@ function LoginPage() {
 
   return (
     <AuthPage title={m.auth_login_title()} subtitle={m.auth_login_subtitle()}>
-      {error && (
-        <p role="alert" className="mb-4 text-sm text-destructive">
-          {ssoRedirectErrorMessage(error, ssoOnly)}
-        </p>
-      )}
       <SsoButtons
+        redirectError={error && ssoRedirectErrorMessage(error, ssoOnly)}
         providers={ssoProviders}
         ssoOnly={ssoOnly}
         callbackURL={resolveRedirect(redirect)}

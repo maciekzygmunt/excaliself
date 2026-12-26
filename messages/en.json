@@ -1030,6 +1030,7 @@
   "app_error_title": "Something went wrong",
   "app_error_hint": "Please try refreshing the page",
   "app_error_reload": "Reload page",
+  "app_page_error_hint": "This page didn't load. Try again, or go to Home.",
   "app_not_found_title": "This page is not on the canvas",
   "app_not_found_hint": "The link may be old or mistyped, or the drawing was deleted.",
   "app_nothing_selected": "nothing selected here",

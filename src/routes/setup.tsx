@@ -1,11 +1,11 @@
 import { useForm } from "@tanstack/react-form"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
-import { toast } from "sonner"
+import { useState } from "react"
 import { AuthPage } from "@/components/auth-page"
 import { FormTextField } from "@/components/form-text-field"
 import { SsoButtons } from "@/components/sso-buttons"
 import { Button } from "@/components/ui/button"
-import { FieldGroup } from "@/components/ui/field"
+import { FieldError, FieldGroup } from "@/components/ui/field"
 import { getUserCount, setupAdmin } from "@/features/admin/server"
 import { ssoRedirectErrorMessage } from "@/features/auth/errors"
 import { setupFieldsSchema } from "@/features/auth/schema"
@@ -39,12 +39,8 @@ function SsoSetup({ providers }: { providers: SsoProvider[] }) {
       title={m.auth_setup_title()}
       subtitle={m.auth_setup_sso_subtitle()}
     >
-      {error && (
-        <p role="alert" className="mb-4 text-sm text-destructive">
-          {ssoRedirectErrorMessage(error, true)}
-        </p>
-      )}
       <SsoButtons
+        redirectError={error && ssoRedirectErrorMessage(error, true)}
         providers={providers}
         ssoOnly
         callbackURL="/"
@@ -56,6 +52,7 @@ function SsoSetup({ providers }: { providers: SsoProvider[] }) {
 
 function PasswordSetup() {
   const navigate = useNavigate()
+  const [error, setError] = useState<string>()
   const form = useForm({
     defaultValues: { email: "", password: "" },
     validators: { onSubmit: setupFieldsSchema },
@@ -65,7 +62,7 @@ function PasswordSetup() {
         // cookie rides back on this same request.
         await setupAdmin({ data: value })
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : m.auth_setup_failed())
+        setError(err instanceof Error ? err.message : m.auth_setup_failed())
         return
       }
       navigate({ to: "/" })
@@ -77,6 +74,7 @@ function PasswordSetup() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
+          setError(undefined)
           form.handleSubmit()
         }}
         className="space-y-4"
@@ -109,6 +107,7 @@ function PasswordSetup() {
             )}
           />
         </FieldGroup>
+        <FieldError>{error}</FieldError>
         <form.Subscribe
           selector={(s) => [s.canSubmit, s.isSubmitting] as const}
         >

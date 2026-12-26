@@ -1106,6 +1106,7 @@
   "app_error_title": "Coś poszło nie tak",
   "app_error_hint": "Spróbuj odświeżyć stronę",
   "app_error_reload": "Odśwież stronę",
+  "app_page_error_hint": "Ta strona się nie wczytała. Spróbuj ponownie albo przejdź do strony głównej.",
   "app_not_found_title": "Tej strony nie ma na płótnie",
   "app_not_found_hint": "Link może być stary lub błędny albo rysunek został usunięty.",
   "app_nothing_selected": "nic tu nie zaznaczono",

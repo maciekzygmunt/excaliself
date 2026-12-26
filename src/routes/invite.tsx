@@ -1,12 +1,12 @@
 import { useForm } from "@tanstack/react-form"
 import { useMutation } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { toast } from "sonner"
+import { useState } from "react"
 import { AuthPage } from "@/components/auth-page"
 import { FormTextField } from "@/components/form-text-field"
 import { SsoButtons } from "@/components/sso-buttons"
 import { Button } from "@/components/ui/button"
-import { FieldGroup } from "@/components/ui/field"
+import { FieldError, FieldGroup } from "@/components/ui/field"
 import { ssoRedirectErrorMessage } from "@/features/auth/errors"
 import { registerFormSchema } from "@/features/auth/schema"
 import { getSignInOptions, type SignInOptions } from "@/features/auth/server"
@@ -79,12 +79,8 @@ function JoinPage({
       }
       subtitle={m.auth_invite_subtitle()}
     >
-      {error && (
-        <p role="alert" className="mb-4 text-sm text-destructive">
-          {ssoRedirectErrorMessage(error, signIn.ssoOnly)}
-        </p>
-      )}
       <SsoButtons
+        redirectError={error && ssoRedirectErrorMessage(error, signIn.ssoOnly)}
         providers={signIn.ssoProviders}
         ssoOnly={signIn.ssoOnly}
         inviteToken={token}
@@ -98,6 +94,7 @@ function JoinPage({
 
 function RegisterForm({ token }: { token: string }) {
   const navigate = useNavigate()
+  const [error, setError] = useState<string>()
 
   // registerWithInvite signs the new member in on the same request, so
   // success goes straight to Home — no bounce through /login.
@@ -105,7 +102,7 @@ function RegisterForm({ token }: { token: string }) {
     mutationFn: registerWithInvite,
     onSuccess: () => navigate({ to: "/" }),
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : m.auth_invite_failed())
+      setError(err instanceof Error ? err.message : m.auth_invite_failed())
     },
   })
 
@@ -115,13 +112,14 @@ function RegisterForm({ token }: { token: string }) {
     defaultValues: { email: "", password: "", confirmPassword: "" },
     validators: { onSubmit: registerFormSchema },
     onSubmit: async ({ value }) => {
+      // onError shows it.
       await register({
         data: {
           token,
           email: value.email,
           password: value.password,
         },
-      })
+      }).catch(() => {})
     },
   })
 
@@ -129,6 +127,7 @@ function RegisterForm({ token }: { token: string }) {
     <form
       onSubmit={(e) => {
         e.preventDefault()
+        setError(undefined)
         form.handleSubmit()
       }}
       className="space-y-4"
@@ -174,6 +173,7 @@ function RegisterForm({ token }: { token: string }) {
           )}
         />
       </FieldGroup>
+      <FieldError>{error}</FieldError>
       <form.Subscribe selector={(s) => [s.canSubmit, s.isSubmitting] as const}>
         {([canSubmit, isSubmitting]) => (
           <Button
