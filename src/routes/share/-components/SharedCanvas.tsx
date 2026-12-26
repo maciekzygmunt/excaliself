@@ -200,10 +200,6 @@ export function SharedCanvas({
           <MainMenu.DefaultItems.SaveAsImage />
           <MainMenu.DefaultItems.SearchMenu />
           <MainMenu.DefaultItems.Help />
-          <MainMenu.Separator />
-          <MainMenu.Group title={m.guest_excalidraw_links()}>
-            <MainMenu.DefaultItems.Socials />
-          </MainMenu.Group>
         </MainMenu>
         <PhoneReconnecting status={connectionStatus} unsaved={unsaved} />
         <FooterRightPortal>

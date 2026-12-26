@@ -1,4 +1,8 @@
-import { Excalidraw, MainMenu } from "@excalidraw/excalidraw"
+import {
+  Excalidraw,
+  MainMenu,
+  useExcalidrawStateValue,
+} from "@excalidraw/excalidraw"
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types"
 import type {
   AppState,
@@ -728,12 +732,7 @@ export function DrawingCanvas({
           <MainMenu.DefaultItems.SearchMenu />
           <MainMenu.DefaultItems.Help />
           <MainMenu.DefaultItems.ClearCanvas />
-          <MainMenu.Separator />
-          <MainMenu.Group title={m.drawing_menu_excalidraw_links()}>
-            <MainMenu.DefaultItems.Socials />
-          </MainMenu.Group>
-          <MainMenu.Separator />
-          <MainMenu.DefaultItems.ChangeCanvasBackground />
+          <CanvasBackground />
         </MainMenu>
         {/* Who can edit reads it in the phone bar. */}
         {!canEdit && (
@@ -859,3 +858,14 @@ export function DrawingCanvas({
 }
 
 export default DrawingCanvas
+
+/** The color picker and the line above it. View mode has neither. */
+function CanvasBackground() {
+  if (useExcalidrawStateValue("viewModeEnabled")) return null
+  return (
+    <>
+      <MainMenu.Separator />
+      <MainMenu.DefaultItems.ChangeCanvasBackground />
+    </>
+  )
+}
