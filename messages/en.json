@@ -655,6 +655,7 @@
   "trash_trashed_by": "Trashed by {name}",
   "sidebar_new_drawing": "New drawing",
   "sidebar_new_folder": "New folder",
+  "sidebar_create_menu": "New drawing or folder",
   "sidebar_search": "Search",
   "sidebar_home": "Home",
   "sidebar_all_drawings": "All drawings",

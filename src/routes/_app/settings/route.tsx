@@ -67,7 +67,7 @@ const INSTANCE_SECTIONS: Section[] = [
 ]
 
 const GROUP_LABEL_CLASS =
-  "px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60"
+  "px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-faint-foreground"
 
 // Outline-style second-column sub-nav; on phones, one button that opens the
 // same sections as a menu. Only admins get the Instance group.

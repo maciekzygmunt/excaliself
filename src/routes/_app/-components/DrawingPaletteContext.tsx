@@ -129,6 +129,7 @@ export function DrawingPaletteContext({
           label: m.palette_drawing_trash(),
           icon: Trash2,
           destructive: true,
+          leavesPage: true,
           onSelect: () => {
             // Instant, no confirm — the mutation shows the undo toast itself.
             // The viewed drawing was just trashed, so land on Home, not on a

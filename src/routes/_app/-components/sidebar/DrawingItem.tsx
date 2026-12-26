@@ -127,6 +127,7 @@ export const DrawingItem = memo(function DrawingItem({
       </SidebarMenuButton>
 
       <TreeRowActions
+        name={drawing.name}
         isRenaming={rename.isRenaming}
         starred={drawing.starred}
         onToggleStar={() =>
@@ -135,7 +136,6 @@ export const DrawingItem = memo(function DrawingItem({
           })
         }
         onStartRename={canEdit ? () => rename.start(drawing.name) : undefined}
-        menuFinalFocus={rename.menuFinalFocus}
         onTrash={canEdit ? handleTrash : undefined}
         onDuplicate={
           canEdit

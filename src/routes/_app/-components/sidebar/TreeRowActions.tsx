@@ -23,10 +23,11 @@ import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 
 type TreeRowActionsProps = {
+  /** The drawing's or folder's name, for screen readers. */
+  name: string
   isRenaming: boolean
   // Rename, trash and duplicate are missing where the member can only view
   onStartRename?: () => void
-  menuFinalFocus: () => boolean | undefined
   // Tier-1 destructive: fires immediately — no confirm dialog. The caller
   // shows the undo toast (trash is the safety net).
   onTrash?: () => void
@@ -47,9 +48,9 @@ type TreeRowActionsProps = {
 // scope the hover/focus reveal (the SidebarMenuItem for a drawing, the inner
 // row div for a folder so children in CollapsibleContent don't count).
 export function TreeRowActions({
+  name,
   isRenaming,
   onStartRename,
-  menuFinalFocus,
   onTrash,
   onCreateDrawing,
   starred,
@@ -66,6 +67,7 @@ export function TreeRowActions({
       <DropdownMenuTrigger
         render={
           <SidebarMenuAction
+            aria-label={m.drawings_actions_for({ name })}
             className={cn(
               "text-muted-foreground/30 md:pointer-fine:opacity-0 group-hover/tree-row:opacity-100 group-focus-within/tree-row:opacity-100 data-popup-open:opacity-100 [&>svg]:size-auto",
               // Use `invisible` (not `hidden`) so the trigger stays in
@@ -86,7 +88,8 @@ export function TreeRowActions({
         <DropdownMenuContent
           side="right"
           align="start"
-          finalFocus={menuFinalFocus}
+          // A rename moves focus to its input instead
+          finalFocus={!isRenaming}
           // Portaled, but still a React child of the row — clicks bubble
           // through the React tree to ancestor triggers such as FolderItem's
           // CollapsibleTrigger unless fenced here

@@ -336,6 +336,7 @@ export default function OfflineWorkspace() {
                 maxLength={MAX_NAME_LENGTH}
                 aria-label={m.offline_new_name()}
                 placeholder={m.offline_new_name()}
+                className="placeholder:text-muted-foreground"
               />
               <Button
                 type="submit"

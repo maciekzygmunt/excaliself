@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, Copy, Plus } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { toast } from "sonner"
 import {
   ClientSpacesChoice,
@@ -88,7 +88,7 @@ function TokenList({ tokens }: { tokens: AccessToken[] }) {
 
   if (tokens.length === 0) {
     return (
-      <p className="py-6 text-center text-sm text-muted-foreground/60">
+      <p className="py-6 text-center text-sm text-faint-foreground">
         {m.settings_tokens_empty()}
       </p>
     )
@@ -148,6 +148,7 @@ export function NewTokenDialog({
   const sharedSpaces = useSharedSpaces()
   const [name, setName] = useState("")
   const [spaceIds, setSpaceIds] = useState<string[] | null>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
   const create = useMutation({
     mutationFn: createToken,
     onSettled: () =>
@@ -177,7 +178,7 @@ export function NewTokenDialog({
         create.reset()
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent focusRef={nameRef} className="sm:max-w-lg">
         {token ? (
           <>
             <DialogHeader>
@@ -217,7 +218,7 @@ export function NewTokenDialog({
               </FieldLabel>
               <Input
                 id="token-name"
-                autoFocus
+                ref={nameRef}
                 value={name}
                 maxLength={100}
                 placeholder={m.settings_tokens_name_placeholder()}

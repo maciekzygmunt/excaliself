@@ -1,6 +1,7 @@
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog"
 import type * as React from "react"
 import { buttonVariants } from "@/components/ui/button"
+import { FocusFallback } from "@/components/ui/focus-fallback"
 import { cn } from "@/lib/utils"
 
 function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
@@ -42,6 +43,7 @@ function AlertDialogOverlay({
 
 function AlertDialogContent({
   className,
+  children,
   ...props
 }: AlertDialogPrimitive.Popup.Props) {
   return (
@@ -60,7 +62,10 @@ function AlertDialogContent({
           className,
         )}
         {...props}
-      />
+      >
+        <FocusFallback />
+        {children}
+      </AlertDialogPrimitive.Popup>
     </AlertDialogPortal>
   )
 }

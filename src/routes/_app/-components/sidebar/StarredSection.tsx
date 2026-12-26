@@ -31,7 +31,7 @@ export function StarredSection({
   return (
     <div className="pt-1">
       <div className="pt-1 pb-0.5 pl-4">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint-foreground">
           {m.sidebar_starred()}
         </span>
       </div>

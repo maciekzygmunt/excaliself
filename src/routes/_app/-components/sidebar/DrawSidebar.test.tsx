@@ -328,10 +328,9 @@ test("each space has its own pane, stars and count; the hidden pane is inert", (
 
 test("the + of a pane creates in that pane's space", () => {
   renderSidebar(true)
-  const plus = paneOf("Q4 roadmap").querySelector("button[aria-haspopup]")
-  if (!(plus instanceof HTMLElement)) throw new Error("+ not found")
   fireEvent.click(segment("Team"))
-  fireEvent.click(plus)
+  // The other pane is hidden, so there is one.
+  fireEvent.click(screen.getByRole("button", { name: "New drawing or folder" }))
   fireEvent.click(screen.getByRole("menuitem", { name: "New drawing" }))
   expect(openCreateDrawingDialog).toHaveBeenCalledWith(undefined, "team")
 })

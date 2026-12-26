@@ -686,6 +686,7 @@
   "trash_trashed_by": "Movido a la papelera por {name}",
   "sidebar_new_drawing": "Nuevo dibujo",
   "sidebar_new_folder": "Nueva carpeta",
+  "sidebar_create_menu": "Nuevo dibujo o nueva carpeta",
   "sidebar_search": "Buscar",
   "sidebar_home": "Inicio",
   "sidebar_all_drawings": "Todos los dibujos",

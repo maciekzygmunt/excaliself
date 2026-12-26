@@ -54,13 +54,19 @@ export function CreateDialog({
   // The request this open of the dialog waits for. A ref, so a double Enter
   // can't race ahead of isPending's re-render.
   const requestRef = useRef<symbol | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const [isPending, setIsPending] = useState(false)
+  // The new drawing opens, so focus stays off the button behind the dialog.
+  const [leaving, setLeaving] = useState(false)
 
   // The provider keeps this component mounted across opens — reset on every
   // open so a previously created name can't leak into the next session, and
   // let go of the request on close, so its late reply can't touch the next one
   useEffect(() => {
-    if (open) setName("")
+    if (open) {
+      setName("")
+      setLeaving(false)
+    }
     return () => {
       requestRef.current = null
       setIsPending(false)
@@ -69,7 +75,8 @@ export function CreateDialog({
 
   const submit = async () => {
     const trimmed = name.trim()
-    if (!trimmed || requestRef.current) return
+    // The input keeps the focus while the closed dialog fades out
+    if (!open || !trimmed || requestRef.current) return
     const request = Symbol()
     requestRef.current = request
     setIsPending(true)
@@ -80,6 +87,7 @@ export function CreateDialog({
         })
         const openDrawing = () => navigate({ to: "/draw/$id", params: { id } })
         if (requestRef.current === request) {
+          setLeaving(true)
           onOpenChange(false)
           openDrawing()
         } else {
@@ -115,6 +123,9 @@ export function CreateDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
+        // The whole dialog exists to type a name into
+        focusRef={inputRef}
+        finalFocus={!leaving}
         className="top-[30%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-sm"
       >
         <DialogTitle className="sr-only">
@@ -125,8 +136,7 @@ export function CreateDialog({
         <div className="m-2 flex items-center gap-2.5 rounded-md bg-well px-3 py-2.5 shadow-well">
           <Plus className="h-4 w-4 shrink-0 text-iris" strokeWidth={2.5} />
           <input
-            // The whole dialog exists to type a name into — focus it on open
-            autoFocus
+            ref={inputRef}
             value={name}
             onChange={(e) => setName(e.target.value)}
             enterKeyHint="done"
@@ -136,13 +146,14 @@ export function CreateDialog({
                 submit()
               }
             }}
-            disabled={isPending}
+            // Not disabled, which would drop the focus if creating fails
+            readOnly={isPending}
             placeholder={
               target.kind === "drawing"
                 ? m.create_drawing_placeholder()
                 : m.create_folder_placeholder()
             }
-            className="flex-1 bg-transparent text-sm text-foreground outline-none pointer-coarse:-my-2 pointer-coarse:h-10 placeholder:text-muted-foreground/60 disabled:opacity-50"
+            className="flex-1 bg-transparent text-sm text-foreground outline-none pointer-coarse:-my-2 pointer-coarse:h-10 placeholder:text-faint-foreground read-only:text-muted-foreground"
           />
         </div>
         <div className="flex items-center justify-between border-t border-hairline bg-muted/40 px-4 py-2 pointer-coarse:py-1.5">
@@ -159,13 +170,13 @@ export function CreateDialog({
                 : m.create_in_private()}
             </span>
           ) : (
-            <span className="text-xs text-muted-foreground/60">
+            <span className="text-xs text-faint-foreground">
               {target.kind === "drawing"
                 ? m.create_new_drawing()
                 : m.create_new_folder()}
             </span>
           )}
-          <span className="flex items-center gap-1 text-xs text-muted-foreground/60 pointer-coarse:hidden">
+          <span className="flex items-center gap-1 text-xs text-faint-foreground pointer-coarse:hidden">
             <ParaglideMessage
               message={m.create_hint}
               markup={{ key: HintKey }}

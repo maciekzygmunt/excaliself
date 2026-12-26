@@ -181,13 +181,13 @@ export const FolderItem = memo(function FolderItem({
       {/* Every folder action changes it, so a view-only one has no menu. */}
       {canEdit && (
         <TreeRowActions
+          name={folder.name}
           isRenaming={rename.isRenaming}
           onStartRename={() => rename.start(folder.name)}
           onCreateDrawing={() => {
             setOpenMobile(false)
             openCreateDrawingDialog({ id: folder.id, name: folder.name })
           }}
-          menuFinalFocus={rename.menuFinalFocus}
           onTrash={handleTrash}
           moveToSpace={
             requestMoveToSpace && moveLabel

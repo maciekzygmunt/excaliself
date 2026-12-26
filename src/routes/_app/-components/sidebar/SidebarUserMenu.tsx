@@ -43,7 +43,9 @@ export function SidebarUserMenu({ user }: { user: SidebarUser }) {
           image={user.image}
           className="size-5.5"
         />
-        <span className="truncate text-[12px] opacity-60">{displayName}</span>
+        <span className="truncate text-[12px] text-muted-foreground">
+          {displayName}
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         className="w-(--anchor-width) min-w-56 rounded-lg"

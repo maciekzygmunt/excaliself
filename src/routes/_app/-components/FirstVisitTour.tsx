@@ -151,7 +151,7 @@ export function FirstVisitTour({ userId }: { userId: string }) {
               <Popover.Title className="text-sm font-medium">
                 {step.title()}
               </Popover.Title>
-              <span className="font-mono text-[10px] whitespace-nowrap tabular-nums text-muted-foreground/70">
+              <span className="font-mono text-[10px] whitespace-nowrap tabular-nums text-faint-foreground">
                 {m.tour_progress({ step: index + 1, total: steps.length })}
               </span>
             </div>

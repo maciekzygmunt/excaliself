@@ -635,7 +635,7 @@ function CommentsPanel({
                   className={cn(
                     "flex w-full cursor-pointer gap-2 border-b border-border px-3 py-2.5 text-left hover:bg-accent",
                     thread.id === openThreadId && "bg-accent",
-                    thread.resolvedAt && "opacity-60",
+                    thread.resolvedAt && "text-muted-foreground",
                   )}
                 >
                   <PersonAvatar person={first?.author ?? null} />

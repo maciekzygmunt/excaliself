@@ -316,7 +316,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
       className={cn(
         // The Etched content panel: the one lifted surface over the chrome;
         // the sidebar stays transparent beside it.
-        "bg-panel relative flex w-full flex-1 flex-col",
+        "bg-panel relative flex w-full flex-1 flex-col outline-none",
         "md:peer-data-[variant=inset]:m-2.5 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:border-border md:peer-data-[variant=inset]:shadow-panel md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2.5",
         className,
       )}

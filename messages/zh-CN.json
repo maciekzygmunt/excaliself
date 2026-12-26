@@ -624,6 +624,7 @@
   "trash_trashed_by": "由 {name} 移到回收站",
   "sidebar_new_drawing": "新建绘图",
   "sidebar_new_folder": "新建文件夹",
+  "sidebar_create_menu": "新建绘图或文件夹",
   "sidebar_search": "搜索",
   "sidebar_home": "首页",
   "sidebar_all_drawings": "所有绘图",

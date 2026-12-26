@@ -655,6 +655,7 @@
   "trash_trashed_by": "Gelöscht von {name}",
   "sidebar_new_drawing": "Neue Zeichnung",
   "sidebar_new_folder": "Neuer Ordner",
+  "sidebar_create_menu": "Neue Zeichnung oder neuer Ordner",
   "sidebar_search": "Suchen",
   "sidebar_home": "Start",
   "sidebar_all_drawings": "Alle Zeichnungen",

@@ -20,6 +20,7 @@ import {
   Fragment,
   memo,
   type ReactNode,
+  type RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -55,6 +56,8 @@ export type PaletteContextRow = {
   label: string
   icon: LucideIcon
   destructive?: boolean
+  /** The row opens another page, so focus doesn't go back to the opener. */
+  leavesPage?: boolean
 } & (
   | { onSelect: () => void; pickFolder?: undefined }
   | {
@@ -175,27 +178,45 @@ type CommandPaletteProps = {
  * while closed, so the palette's queries and search run only while it shows.
  */
 export function CommandPalette(props: CommandPaletteProps) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  // A row that opens a page keeps focus off the button that opened the palette:
+  // there, Space would open it again instead of panning the canvas.
+  const [leaving, setLeaving] = useState(false)
+  if (props.open && leaving) setLeaving(false)
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
         showCloseButton={false}
+        focusRef={inputRef}
+        finalFocus={!leaving}
         // Opened by keyboard many times a day, so it never animates. The bang
         // beats data-open:animate-in, which a bare animate-none loses to.
         className="top-[30%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-md animate-none!"
         overlayClassName="transition-none data-starting-style:opacity-100 data-ending-style:opacity-100"
       >
-        <PaletteBody {...props} />
+        <PaletteBody
+          {...props}
+          inputRef={inputRef}
+          onLeave={() => setLeaving(true)}
+        />
       </DialogContent>
     </Dialog>
   )
 }
 
-function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
+function PaletteBody({
+  onOpenChange,
+  contextSection,
+  inputRef,
+  onLeave,
+}: CommandPaletteProps & {
+  inputRef: RefObject<HTMLInputElement | null>
+  onLeave: () => void
+}) {
   const navigate = useNavigate()
   const { openCreateDrawingDialog, openCreateFolderDialog } = useCreateDialog()
   const [query, setQuery] = useState("")
   const [activeIndex, setActiveIndex] = useState(0)
-  const inputRef = useRef<HTMLInputElement>(null)
   // Non-null while the nested folder picker is showing (spec §4.1) — holds
   // the onPick and the space of the context row that opened it
   const [folderPicker, setFolderPicker] = useState<{
@@ -396,8 +417,10 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
     if (row.kind === "pick-folder") {
       folderPicker?.onPick(row.folderId)
     } else if (row.kind === "context") {
+      if (row.leavesPage) onLeave()
       row.onSelect()
     } else if (row.kind === "goto") {
+      onLeave()
       navigate({ to: row.to, params: row.params })
     } else if (row.id === "new-drawing") {
       // The palette is list-only, never a form — both create rows close it
@@ -465,8 +488,6 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
         />
         <input
           ref={inputRef}
-          // The whole palette exists to type into — focus it on open
-          autoFocus
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
@@ -484,7 +505,7 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
           placeholder={
             folderPicker ? m.palette_search_folders() : m.palette_search()
           }
-          className="flex-1 bg-transparent text-sm text-foreground outline-none pointer-coarse:-my-2 pointer-coarse:h-10 placeholder:text-muted-foreground/60"
+          className="flex-1 bg-transparent text-sm text-foreground outline-none pointer-coarse:-my-2 pointer-coarse:h-10 placeholder:text-faint-foreground"
         />
       </div>
       <div
@@ -496,7 +517,7 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
         {rows.length > 0 ? (
           sections.map((section) => (
             <Fragment key={section.title}>
-              <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
+              <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-faint-foreground">
                 {section.title}
               </div>
               {section.rows.map((row, i) => (
@@ -512,7 +533,7 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
             </Fragment>
           ))
         ) : (
-          <p className="px-2.5 py-6 text-center text-[13px] text-muted-foreground/60">
+          <p className="px-2.5 py-6 text-center text-[13px] text-faint-foreground">
             {m.palette_no_results()}
           </p>
         )}
@@ -526,7 +547,7 @@ function PaletteBody({ onOpenChange, contextSection }: CommandPaletteProps) {
           </Button>
         </div>
       )}
-      <div className="flex items-center gap-3 border-t border-hairline bg-muted/40 px-4 py-2 text-xs text-muted-foreground/60 pointer-coarse:hidden">
+      <div className="flex items-center gap-3 border-t border-hairline bg-muted/40 px-4 py-2 text-xs text-faint-foreground pointer-coarse:hidden">
         <span className="flex items-center gap-1">
           <ParaglideMessage
             message={m.palette_hint_navigate}
@@ -601,14 +622,14 @@ const PaletteRowButton = memo(function PaletteRowButton({
       />
       <span className="truncate">{row.label}</span>
       {row.kind === "goto" && row.detail && (
-        <span className="min-w-0 flex-1 truncate text-muted-foreground/70">
+        <span className="min-w-0 flex-1 truncate text-faint-foreground">
           {row.detail}
         </span>
       )}
       {row.kind === "goto" && row.space && (
         <SpaceLabel
           space={row.space}
-          className="ml-auto pl-2 text-[11px] text-muted-foreground/60"
+          className="ml-auto pl-2 text-[11px] text-faint-foreground"
         />
       )}
     </button>

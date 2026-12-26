@@ -172,7 +172,7 @@ export function DrawSidebar({ user }: { user: SidebarUser }) {
                   setOpenMobile(false)
                   openCommandPalette()
                 }}
-                className="flex w-full items-center gap-2 rounded-md bg-well px-2.5 py-2 text-[13px] pointer-coarse:min-h-10 text-muted-foreground/70 shadow-well transition-colors hover:bg-well-hover hover:text-muted-foreground focus-visible:bg-well-hover focus-visible:outline-none"
+                className="flex w-full items-center gap-2 rounded-md bg-well px-2.5 py-2 text-[13px] pointer-coarse:min-h-10 text-muted-foreground shadow-well transition-colors hover:bg-well-hover focus-visible:bg-well-hover focus-visible:outline-none"
               >
                 <Search
                   className="h-3.25 w-3.25 shrink-0 text-muted-foreground/50"
@@ -403,11 +403,11 @@ function SpaceBody({
       <StarredSection drawings={drawings} activeId={activeId} live={live} />
 
       <div className="flex items-center justify-between pt-2 pb-0.5 pr-3 pl-4 pointer-coarse:py-0">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint-foreground">
           {m.sidebar_drawings()}
         </span>
         <div className="flex items-center gap-1">
-          <span className="font-mono text-[10px] tabular-nums text-muted-foreground/70">
+          <span className="font-mono text-[10px] tabular-nums text-faint-foreground">
             {drawings.length}
           </span>
           {canEdit && (
@@ -459,13 +459,14 @@ function CreateMenu({
         render={
           <button
             type="button"
+            aria-label={m.sidebar_create_menu()}
             className="-m-1 rounded-md p-1 text-muted-foreground/40 transition-colors hover:bg-sidebar-accent hover:text-muted-foreground focus-visible:bg-sidebar-accent focus-visible:text-muted-foreground focus-visible:outline-none pointer-coarse:m-0 pointer-coarse:-mr-3 pointer-coarse:grid pointer-coarse:size-11 pointer-coarse:place-items-center"
           />
         }
       >
         <Plus className="h-3.5 w-3.5" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48" finalFocus={false}>
+      <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuItem onClick={onCreateDrawing}>
           <File className="mr-2 h-4 w-4" />
           {m.sidebar_new_drawing()}

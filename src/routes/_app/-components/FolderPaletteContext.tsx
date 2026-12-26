@@ -70,6 +70,7 @@ export function FolderPaletteContext({ folderId }: FolderPaletteContextProps) {
           label: m.palette_folder_trash(),
           icon: Trash2,
           destructive: true,
+          leavesPage: true,
           onSelect: async () => {
             // Instant, no confirm — the mutation shows the undo toast itself.
             // Land on Home *before* trashing: the optimistic prune drops this
