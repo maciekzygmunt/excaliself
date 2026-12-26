@@ -65,16 +65,6 @@ function lookAround(items: HTMLElement[], { start, onScreen }: Before) {
   return looks
 }
 
-function enter(item: HTMLElement, opacity: number, still: boolean) {
-  item.animate(
-    { opacity: [opacity, 1], ...(!still && { scale: [0.97, 1] }) },
-    MOVE,
-  )
-  if (still) return
-  // The star of a newly starred row.
-  item.querySelector("[data-motion-star]")?.animate({ scale: [0.5, 1] }, MOVE)
-}
-
 /**
  * A copy, not the item itself: a menu or dialog the item opened has to see that
  * it is gone, or it would not pass on the focus.
@@ -208,7 +198,7 @@ export class ListMotion extends Component<Props> {
     for (const { item, x, y } of now) {
       const from = before.onScreen.get(idOf(item))
       if (from && !still) this.move(item, from.x - x, from.y - y, from.opacity)
-      if (!from) enter(item, before.leaving.get(idOf(item)) ?? 0, still)
+      if (!from) this.enter(item, before.leaving.get(idOf(item)) ?? 0, still)
     }
 
     // The focus went with a removed item: pass it to the one in its place.
@@ -218,6 +208,24 @@ export class ListMotion extends Component<Props> {
         ?.focus({ preventScroll: true })
   }
 
+  private play(animation: Animation) {
+    this.moves.add(animation)
+    animation.onfinish = () => this.moves.delete(animation)
+  }
+
+  private enter(item: HTMLElement, opacity: number, still: boolean) {
+    this.play(
+      item.animate(
+        { opacity: [opacity, 1], ...(!still && { scale: [0.97, 1] }) },
+        MOVE,
+      ),
+    )
+    if (still) return
+    // The star of a newly starred row.
+    const star = item.querySelector("[data-motion-star]")
+    if (star) this.play(star.animate({ scale: [0.5, 1] }, MOVE))
+  }
+
   /** From an offset and an opacity: it may have been in the middle of a move. */
   private move(item: HTMLElement, dx: number, dy: number, opacity: number) {
     if (dx === 0 && dy === 0 && opacity === 1) return
@@ -225,18 +233,18 @@ export class ListMotion extends Component<Props> {
     // To another row of a grid, a slide would cross the cards between. The card
     // fades out in its old place and in at the new one.
     const wraps = Math.abs(dx) > 1 && Math.abs(dy) > 1
-    const move = item.animate(
-      wraps
-        ? {
-            translate: [old, old, "0px 0px", "0px 0px"],
-            opacity: [opacity, 0, 0, 1],
-            offset: [0, 0.35, 0.35, 1],
-          }
-        : { translate: [old, "0px 0px"], opacity: [opacity, 1] },
-      wraps ? { duration: MOVE.duration } : MOVE,
+    this.play(
+      item.animate(
+        wraps
+          ? {
+              translate: [old, old, "0px 0px", "0px 0px"],
+              opacity: [opacity, 0, 0, 1],
+              offset: [0, 0.35, 0.35, 1],
+            }
+          : { translate: [old, "0px 0px"], opacity: [opacity, 1] },
+        wraps ? { duration: MOVE.duration } : MOVE,
+      ),
     )
-    this.moves.add(move)
-    move.onfinish = () => this.moves.delete(move)
   }
 
   private leave(

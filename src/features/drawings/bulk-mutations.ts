@@ -3,7 +3,10 @@ import { toast } from "sonner"
 import { markListChange } from "@/components/list-motion"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { cachedSpaceName } from "@/features/spaces/space-name"
-import { useOptimisticListMutation } from "@/hooks/use-optimistic-list-mutation"
+import {
+  patchById,
+  useOptimisticListMutation,
+} from "@/hooks/use-optimistic-list-mutation"
 import { m } from "@/paraglide/messages"
 import {
   moveDrawingsToFolder,
@@ -13,7 +16,11 @@ import {
   trashDrawings,
 } from "./bulk-server"
 import { insertByRecency } from "./mutations"
-import { type Drawing, drawingsQueryOptions, refetchDrawings } from "./queries"
+import {
+  type Drawing,
+  drawingsQueryOptions,
+  refetchTrashChanges,
+} from "./queries"
 
 // Patches the listed drawings, leaves the rest.
 const patchIds = (list: Drawing[], ids: string[], patch: Partial<Drawing>) => {
@@ -32,6 +39,13 @@ export function useBulkStar() {
     optimisticUpdate: (list, { data }) => {
       markListChange(data.ids)
       return patchIds(list, data.ids, { starred: data.starred })
+    },
+    rollback: (list, { data }, previous) => {
+      const before = previous.filter((d) => data.ids.includes(d.id))
+      return before.reduce(
+        (all, { id, starred }) => patchById(all, id, { starred }),
+        list,
+      )
     },
     onRollback: ({ data }) => {
       markListChange(data.ids)
@@ -67,12 +81,19 @@ export function useBulkTrash() {
   const invalidateTrash = () =>
     queryClient.invalidateQueries({ queryKey: ["trash"] })
 
-  const restoreMutation = useMutation({
-    mutationFn: restoreDrawings,
-    onError: () => toast.error(m.drawings_restore_many_failed()),
-    onSettled: () => {
-      void refetchDrawings(queryClient)
-      invalidateTrash()
+  const restoreMutation = useOptimisticListMutation<Drawing, Drawing[]>({
+    queryKey,
+    mutationFn: (drawings) =>
+      restoreDrawings({ data: drawings.map((d) => d.id) }),
+    optimisticUpdate: (list, drawings) => {
+      markListChange(drawings.map((d) => d.id))
+      return drawings.reduce(insertByRecency, list)
+    },
+    rollback: (list, drawings) =>
+      list.filter((d) => !drawings.some(({ id }) => id === d.id)),
+    onRollback: (drawings) => {
+      markListChange(drawings.map((d) => d.id))
+      toast.error(m.drawings_restore_many_failed())
     },
   })
 
@@ -102,13 +123,12 @@ export function useBulkTrash() {
         onClick: () => {
           // Wait out the trash call so restore can't race it server-side.
           trashed
-            .then(() => {
-              markListChange(ids)
-              queryClient.setQueryData<Drawing[]>(queryKey, (list = []) =>
-                drawings.reduce(insertByRecency, list),
-              )
-              restoreMutation.mutate({ data: ids })
-            })
+            .then(() =>
+              restoreMutation.mutateAsync(drawings).finally(() => {
+                void invalidateTrash()
+                void refetchTrashChanges(queryClient)
+              }),
+            )
             .catch(() => {})
         },
       },

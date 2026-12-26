@@ -9,6 +9,7 @@ import { beforeEach, expect, test, vi } from "vitest"
 import {
   useMoveDrawingToFolder,
   useRenameDrawing,
+  useToggleStarDrawing,
   useTrashDrawing,
 } from "./mutations"
 import { type Drawing, drawingsQueryOptions } from "./queries"
@@ -65,7 +66,7 @@ function setup() {
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
   const { result } = renderHook(() => useTrashDrawing(), { wrapper })
-  return { queryClient, trash: result.current }
+  return { queryClient, trash: result.current, wrapper }
 }
 
 const flush = () => act(async () => {})
@@ -145,6 +146,51 @@ test("a drawing on its way to the trash does not return when another gets there"
   stop()
 })
 
+test("undo keeps the drawings that are still on their way to the trash away", async () => {
+  serverMocks.trashDrawing.mockImplementation(({ data }: { data: string }) =>
+    data === "d1" ? Promise.resolve() : new Promise(() => {}),
+  )
+  serverMocks.restoreDrawing.mockResolvedValue(undefined)
+  serverMocks.getDrawings.mockResolvedValue([d1, d2])
+  const { queryClient, trash } = setup()
+
+  act(() => {
+    trash(d1)
+    trash(d2)
+  })
+  await flush()
+  const undo = toastMock.mock.calls.at(0)?.at(1) as unknown as {
+    action: { onClick: () => void }
+  }
+  await act(async () => undo.action.onClick())
+  await flush()
+
+  expect(serverMocks.restoreDrawing).toHaveBeenCalled()
+  expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([
+    d1,
+  ])
+  expect(queryClient.getQueryState(["drawings", "list"])?.isInvalidated).toBe(
+    false,
+  )
+})
+
+test("a failed star leaves the other changes alone", async () => {
+  serverMocks.setDrawingStarred.mockRejectedValue(new Error("boom"))
+  serverMocks.trashDrawing.mockReturnValue(new Promise(() => {}))
+  const { queryClient, trash, wrapper } = setup()
+  const { result: star } = renderHook(() => useToggleStarDrawing(), { wrapper })
+
+  act(() => {
+    star.current.mutate({ data: { id: "d1", starred: true } })
+    trash(d2)
+  })
+  await flush()
+
+  expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([
+    d1,
+  ])
+})
+
 test("undo re-adds the drawing in recency order and calls restore", async () => {
   serverMocks.trashDrawing.mockResolvedValue(undefined)
   serverMocks.restoreDrawing.mockResolvedValue(undefined)
@@ -159,11 +205,7 @@ test("undo re-adds the drawing in recency order and calls restore", async () => 
   act(() => options.action.onClick())
   await flush()
 
-  // react-query passes its own context object as a second argument
-  expect(serverMocks.restoreDrawing).toHaveBeenCalledWith(
-    { data: "d1" },
-    expect.anything(),
-  )
+  expect(serverMocks.restoreDrawing).toHaveBeenCalledWith({ data: "d1" })
   // Back exactly where it was: d1 is newer than d2, so it leads again
   expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([
     d1,

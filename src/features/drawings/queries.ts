@@ -32,6 +32,12 @@ export const drawingQueryOptions = (id: string) =>
  * drawing open and in the list keeps its scene.
  */
 export function refetchTrashChanges(queryClient: QueryClient) {
+  // Closed ones may be out of date too: their next open refetches.
+  void queryClient.invalidateQueries({
+    queryKey: DETAILS_KEY,
+    type: "inactive",
+    refetchType: "none",
+  })
   const live = new Set(
     queryClient
       .getQueryData(drawingsQueryOptions().queryKey)
@@ -50,12 +56,6 @@ export function refetchTrashChanges(queryClient: QueryClient) {
 
 /** Refetches the list, then the open drawings it shows were trashed or restored. */
 export async function refetchDrawings(queryClient: QueryClient) {
-  // Closed ones may be out of date too: their next open refetches.
-  void queryClient.invalidateQueries({
-    queryKey: DETAILS_KEY,
-    type: "inactive",
-    refetchType: "none",
-  })
   await queryClient.invalidateQueries(drawingsQueryOptions())
   await refetchTrashChanges(queryClient)
 }
