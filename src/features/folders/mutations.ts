@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { markListChange } from "@/components/list-motion"
 import {
   type Drawing,
   drawingsQueryOptions,
@@ -73,6 +74,10 @@ export function useTrashFolder() {
       const prevFolders = queryClient.getQueryData<Folder[]>(foldersKey)
       const prevDrawings = queryClient.getQueryData<Drawing[]>(drawingsKey)
       const subtree = collectFolderSubtreeIds(prevFolders ?? [], id)
+      const drawingIds = (prevDrawings ?? [])
+        .filter((d) => d.folderId && subtree.has(d.folderId))
+        .map((d) => d.id)
+      markListChange(drawingIds)
 
       queryClient.setQueryData<Folder[]>(foldersKey, (list = []) =>
         list.filter((f) => !subtree.has(f.id)),
@@ -80,9 +85,10 @@ export function useTrashFolder() {
       queryClient.setQueryData<Drawing[]>(drawingsKey, (list = []) =>
         list.filter((d) => !d.folderId || !subtree.has(d.folderId)),
       )
-      return { prevFolders, prevDrawings }
+      return { prevFolders, prevDrawings, drawingIds }
     },
     onError: (_err, _vars, context) => {
+      markListChange(context?.drawingIds ?? [])
       queryClient.setQueryData(foldersKey, context?.prevFolders)
       queryClient.setQueryData(drawingsKey, context?.prevDrawings)
     },
@@ -110,6 +116,7 @@ export function useTrashFolder() {
           // server-side; if trashing failed there is nothing to restore.
           trashed
             .then(() => {
+              markListChange(removedDrawings.map((d) => d.id))
               queryClient.setQueryData<Folder[]>(foldersKey, (list = []) => [
                 ...list.filter(
                   (f) => !removedFolders.some((r) => r.id === f.id),

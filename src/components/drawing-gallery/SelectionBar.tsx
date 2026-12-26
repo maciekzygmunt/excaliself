@@ -37,6 +37,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { FocusFallback } from "@/components/ui/focus-fallback"
 import {
   useBulkMoveToFolder,
   useBulkMoveToSpace,
@@ -115,6 +116,8 @@ export function SelectionBar({
 
   return (
     <>
+      {/* Trash takes the bar away together with the cards. */}
+      <FocusFallback />
       {/* Room to scroll the last row above the bar. Phones always have it. */}
       <div aria-hidden className="h-16 shrink-0 max-md:hidden" />
       {/* Fixed, as the page scrolls the document. Centered over the panel:
@@ -220,10 +223,8 @@ export function SelectionBar({
           {canEdit && (
             <BarButton
               label={m.drawings_action_trash()}
-              onClick={() => {
-                trash(selected)
-                onClear()
-              }}
+              // The selection ends as its cards leave.
+              onClick={() => trash(selected)}
               className="text-destructive hover:text-destructive"
             >
               <Trash2 />

@@ -597,7 +597,7 @@ test("the loaded grid fades in instead of swapping in a single frame", () => {
     <DrawingGallery {...defaultProps} drawings={[makeDrawing({ id: "d1" })]} />,
   )
 
-  const grid = container.firstElementChild
+  const grid = container.querySelector(".grid")
   expect(grid?.className).toContain("animate-in")
   expect(grid?.className).toContain("fade-in-0")
 })

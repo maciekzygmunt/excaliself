@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import { Star, StarOff } from "lucide-react"
 import { memo } from "react"
+import { ListMotion } from "@/components/list-motion"
 import { LiveCountChip } from "@/components/live-badge"
 import {
   SidebarMenu,
@@ -14,7 +15,8 @@ import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 import type { Drawing } from "./tree"
 
-// Renders nothing until the first star exists — the section never shows empty.
+// Shows nothing until the first star exists — the section never shows empty. The
+// rest of the pane makes room when a row comes or goes.
 export function StarredSection({
   drawings,
   activeId,
@@ -26,26 +28,29 @@ export function StarredSection({
   live: ReadonlyMap<string, LiveDrawing>
 }) {
   const starred = drawings.filter((d) => d.starred)
-  if (starred.length === 0) return null
 
   return (
-    <div className="pt-1">
-      <div className="pt-1 pb-0.5 pl-4">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint-foreground">
-          {m.sidebar_starred()}
-        </span>
-      </div>
-      <SidebarMenu className="gap-0 px-2">
-        {starred.map((drawing) => (
-          <StarredItem
-            key={drawing.id}
-            drawing={drawing}
-            isActive={drawing.id === activeId}
-            live={live.get(drawing.id) ?? null}
-          />
-        ))}
-      </SidebarMenu>
-    </div>
+    <ListMotion ids={starred.map((drawing) => drawing.id)}>
+      {starred.length > 0 && (
+        <div className="pt-1">
+          <div data-motion-id="starred" className="pt-1 pb-0.5 pl-4">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint-foreground">
+              {m.sidebar_starred()}
+            </span>
+          </div>
+          <SidebarMenu className="gap-0 px-2">
+            {starred.map((drawing) => (
+              <StarredItem
+                key={drawing.id}
+                drawing={drawing}
+                isActive={drawing.id === activeId}
+                live={live.get(drawing.id) ?? null}
+              />
+            ))}
+          </SidebarMenu>
+        </div>
+      )}
+    </ListMotion>
   )
 }
 
@@ -61,7 +66,7 @@ const StarredItem = memo(function StarredItem({
   const starMutation = useToggleStarDrawing()
 
   return (
-    <SidebarMenuItem className="group/starred-row">
+    <SidebarMenuItem data-motion-id={drawing.id} className="group/starred-row">
       <SidebarMenuButton
         render={<Link to="/draw/$id" params={{ id: drawing.id }} />}
         isActive={isActive}
@@ -73,6 +78,7 @@ const StarredItem = memo(function StarredItem({
         )}
       >
         <Star
+          data-motion-star
           className={cn(
             "h-3.25! w-3.25! shrink-0 transition-colors",
             // Stars wear the accent even at rest — one of iris's few jobs.

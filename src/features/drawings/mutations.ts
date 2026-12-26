@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useCallback } from "react"
 import { toast } from "sonner"
+import { markListChange } from "@/components/list-motion"
 import {
   patchById,
   removeById,
@@ -96,12 +97,16 @@ export function useToggleStarDrawing() {
   >({
     queryKey: drawingsQueryOptions().queryKey,
     mutationFn: setDrawingStarred,
-    optimisticUpdate: (drawings, { data }) =>
-      patchById(drawings, data.id, { starred: data.starred }),
-    onRollback: ({ data }) =>
+    optimisticUpdate: (drawings, { data }) => {
+      markListChange([data.id])
+      return patchById(drawings, data.id, { starred: data.starred })
+    },
+    onRollback: ({ data }) => {
+      markListChange([data.id])
       toast.error(
         data.starred ? m.drawings_star_failed() : m.drawings_unstar_failed(),
-      ),
+      )
+    },
   })
 }
 
@@ -136,7 +141,13 @@ export function useTrashDrawing() {
   >({
     queryKey: drawingsQueryOptions().queryKey,
     mutationFn: trashDrawing,
-    optimisticUpdate: (drawings, { data: id }) => removeById(drawings, id),
+    optimisticUpdate: (drawings, { data: id }) => {
+      markListChange([id])
+      return removeById(drawings, id)
+    },
+    rollback: (drawings, { data: id }, previous) =>
+      previous.filter((d) => d.id === id).reduce(insertByRecency, drawings),
+    onRollback: ({ data: id }) => markListChange([id]),
   })
 
   return useCallback(
@@ -157,6 +168,7 @@ export function useTrashDrawing() {
             // server-side; if trashing failed there is nothing to restore.
             trashed
               .then(() => {
+                markListChange([drawing.id])
                 queryClient.setQueryData<Drawing[]>(
                   drawingsQueryOptions().queryKey,
                   (list = []) => insertByRecency(list, drawing),

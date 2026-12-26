@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { markListChange } from "@/components/list-motion"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { cachedSpaceName } from "@/features/spaces/space-name"
 import { useOptimisticListMutation } from "@/hooks/use-optimistic-list-mutation"
@@ -28,12 +29,16 @@ export function useBulkStar() {
   >({
     queryKey: drawingsQueryOptions().queryKey,
     mutationFn: setDrawingsStarred,
-    optimisticUpdate: (list, { data }) =>
-      patchIds(list, data.ids, { starred: data.starred }),
-    onRollback: ({ data }) =>
+    optimisticUpdate: (list, { data }) => {
+      markListChange(data.ids)
+      return patchIds(list, data.ids, { starred: data.starred })
+    },
+    onRollback: ({ data }) => {
+      markListChange(data.ids)
       toast.error(
         data.starred ? m.drawings_star_failed() : m.drawings_unstar_failed(),
-      ),
+      )
+    },
   })
 }
 
@@ -78,9 +83,13 @@ export function useBulkTrash() {
     queryKey,
     mutationFn: trashDrawings,
     optimisticUpdate: (list, { data: ids }) => {
+      markListChange(ids)
       const set = new Set(ids)
       return list.filter((d) => !set.has(d.id))
     },
+    rollback: (list, { data: ids }, previous) =>
+      previous.filter((d) => ids.includes(d.id)).reduce(insertByRecency, list),
+    onRollback: ({ data: ids }) => markListChange(ids),
   })
 
   return (drawings: Drawing[]) => {
@@ -94,6 +103,7 @@ export function useBulkTrash() {
           // Wait out the trash call so restore can't race it server-side.
           trashed
             .then(() => {
+              markListChange(ids)
               queryClient.setQueryData<Drawing[]>(queryKey, (list = []) =>
                 drawings.reduce(insertByRecency, list),
               )

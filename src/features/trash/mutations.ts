@@ -1,5 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import {
+  type QueryClient,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { toast } from "sonner"
+import { markListChange } from "@/components/list-motion"
 import { refetchDrawings } from "@/features/drawings/queries"
 import { restoreDrawing } from "@/features/drawings/server"
 import { foldersQueryOptions } from "@/features/folders/queries"
@@ -17,6 +22,13 @@ import { deleteTrashUnitForever, emptyTrash } from "./server"
 // Empty trash takes only Private rows; shared ones stay.
 const isSharedUnit = (unit: { space: Space }) => isSharedSpace(unit.space)
 
+/** Until the last restore is through, the server's list would undo the others. */
+function refreshTrash(queryClient: QueryClient) {
+  const { queryKey } = trashQueryOptions()
+  if (queryClient.isMutating({ mutationKey: queryKey }) === 1)
+    queryClient.invalidateQueries({ queryKey })
+}
+
 /**
  * Restore a trashed drawing (spec §5.11): the trash card vanishes
  * optimistically and rolls back with an error toast if the server call
@@ -30,10 +42,12 @@ export function useRestoreTrashedDrawing() {
   const trashKey = trashQueryOptions().queryKey
 
   const mutation = useMutation({
+    mutationKey: trashKey,
     mutationFn: restoreDrawing,
     onMutate: async ({ data: id }) => {
       await queryClient.cancelQueries({ queryKey: trashKey })
       const previous = queryClient.getQueryData<TrashItems>(trashKey)
+      markListChange([id])
       queryClient.setQueryData<TrashItems>(trashKey, (current) =>
         current
           ? {
@@ -44,15 +58,25 @@ export function useRestoreTrashedDrawing() {
       )
       return { previous }
     },
-    onError: (_err, _vars, context) => {
-      queryClient.setQueryData(trashKey, context?.previous)
+    onError: (_err, { data: id }, context) => {
+      markListChange([id])
+      // Only this one: others may have left the trash since.
+      const failed = context?.previous?.drawings.filter((d) => d.id === id)
+      queryClient.setQueryData<TrashItems>(
+        trashKey,
+        (current) =>
+          current && {
+            ...current,
+            drawings: [...current.drawings, ...(failed ?? [])],
+          },
+      )
       toast.error(m.drawings_restore_failed())
     },
     onSuccess: (result) => {
       if (result.originalFolderGone) toast(m.trash_restored_to_root())
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: trashKey })
+      refreshTrash(queryClient)
       void refetchDrawings(queryClient)
     },
   })
@@ -69,10 +93,12 @@ export function useRestoreTrashedFolder() {
   const trashKey = trashQueryOptions().queryKey
 
   const mutation = useMutation({
+    mutationKey: trashKey,
     mutationFn: restoreFolder,
     onMutate: async ({ data: id }) => {
       await queryClient.cancelQueries({ queryKey: trashKey })
       const previous = queryClient.getQueryData<TrashItems>(trashKey)
+      markListChange([id])
       queryClient.setQueryData<TrashItems>(trashKey, (current) =>
         current
           ? {
@@ -83,15 +109,24 @@ export function useRestoreTrashedFolder() {
       )
       return { previous }
     },
-    onError: (_err, _vars, context) => {
-      queryClient.setQueryData(trashKey, context?.previous)
+    onError: (_err, { data: id }, context) => {
+      markListChange([id])
+      const failed = context?.previous?.folders.filter((f) => f.id === id)
+      queryClient.setQueryData<TrashItems>(
+        trashKey,
+        (current) =>
+          current && {
+            ...current,
+            folders: [...current.folders, ...(failed ?? [])],
+          },
+      )
       toast.error(m.folder_restore_failed())
     },
     onSuccess: (result) => {
       if (result.originalParentGone) toast(m.trash_restored_to_root())
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: trashKey })
+      refreshTrash(queryClient)
       void refetchDrawings(queryClient)
       queryClient.invalidateQueries(foldersQueryOptions())
     },
@@ -115,6 +150,7 @@ export function useDeleteTrashUnitForever() {
     mutationFn: deleteTrashUnitForever,
     onError: () => toast.error(m.trash_delete_failed()),
     onSuccess: (_result, { data: id }) => {
+      markListChange([id])
       queryClient.setQueryData<TrashItems>(trashKey, (current) =>
         current
           ? {
@@ -144,6 +180,12 @@ export function useEmptyTrash() {
     mutationFn: () => emptyTrash(),
     onError: () => toast.error(m.trash_empty_failed()),
     onSuccess: () => {
+      const items = queryClient.getQueryData<TrashItems>(trashKey)
+      markListChange(
+        [...(items?.drawings ?? []), ...(items?.folders ?? [])].map(
+          (u) => u.id,
+        ),
+      )
       queryClient.setQueryData<TrashItems>(trashKey, (current) =>
         current
           ? {

@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react"
 import { DangerConfirmDialog } from "@/components/danger-confirm-dialog"
 import { QuietLine } from "@/components/drawing-gallery/GalleryEmpty"
 import { TrashGallery } from "@/components/drawing-gallery/TrashGallery"
+import { ListMotion } from "@/components/list-motion"
 import { useSharedSpaces, useSpaceInfo } from "@/components/space-label"
 import { Button } from "@/components/ui/button"
 import { PRIVATE_SPACE, type Space } from "@/features/spaces/space-ids"
@@ -49,6 +50,12 @@ export function TrashPage() {
       drawings: data?.drawings.filter((d) => d.space === space) ?? [],
       folders: data?.folders.filter((f) => f.space === space) ?? [],
     }),
+    [data],
+  )
+
+  const unitIds = useMemo(
+    () =>
+      [...(data?.drawings ?? []), ...(data?.folders ?? [])].map((u) => u.id),
     [data],
   )
 
@@ -137,44 +144,47 @@ export function TrashPage() {
           {!spacesEnabled && emptyTrashButton}
         </div>
 
-        {isLoadingError ? (
-          // Only with nothing loaded: a failed refetch keeps the cards.
-          <div className="flex flex-col items-center gap-3 py-16">
-            <p role="alert" className="text-sm text-muted-foreground">
-              {m.trash_load_failed()}
-            </p>
-            <Button variant="outline" size="sm" onClick={() => refetch()}>
-              {m.guest_try_again()}
-            </Button>
-          </div>
-        ) : spacesEnabled ? (
-          <>
-            <TrashSection
-              icon={Lock}
-              title={m.spaces_private()}
-              label={m.trash_section_private()}
-              action={emptyTrashButton}
-            >
-              {gallery(PRIVATE_SPACE, m.trash_empty_state_private())}
-            </TrashSection>
-            {sharedSpaces.map(({ id }) => {
-              const { label, icon } = spaceInfo(id)
-              return (
-                <TrashSection
-                  key={id}
-                  icon={icon}
-                  title={label}
-                  label={m.trash_section_team({ space: label })}
-                  className="pt-10"
-                >
-                  {gallery(id, m.trash_empty_state_team({ space: label }))}
-                </TrashSection>
-              )
-            })}
-          </>
-        ) : (
-          gallery(PRIVATE_SPACE, m.trash_empty_state())
-        )}
+        {/* One for the page: a section makes room for the one above. */}
+        <ListMotion ids={unitIds}>
+          {isLoadingError ? (
+            // Only with nothing loaded: a failed refetch keeps the cards.
+            <div className="flex flex-col items-center gap-3 py-16">
+              <p role="alert" className="text-sm text-muted-foreground">
+                {m.trash_load_failed()}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => refetch()}>
+                {m.guest_try_again()}
+              </Button>
+            </div>
+          ) : spacesEnabled ? (
+            <>
+              <TrashSection
+                icon={Lock}
+                title={m.spaces_private()}
+                label={m.trash_section_private()}
+                action={emptyTrashButton}
+              >
+                {gallery(PRIVATE_SPACE, m.trash_empty_state_private())}
+              </TrashSection>
+              {sharedSpaces.map(({ id }) => {
+                const { label, icon } = spaceInfo(id)
+                return (
+                  <TrashSection
+                    key={id}
+                    icon={icon}
+                    title={label}
+                    label={m.trash_section_team({ space: label })}
+                    className="pt-10"
+                  >
+                    {gallery(id, m.trash_empty_state_team({ space: label }))}
+                  </TrashSection>
+                )
+              })}
+            </>
+          ) : (
+            gallery(PRIVATE_SPACE, m.trash_empty_state())
+          )}
+        </ListMotion>
       </div>
     </div>
   )
@@ -199,7 +209,10 @@ function TrashSection({
 }) {
   return (
     <section aria-label={label} className={cn("wrap-anywhere", className)}>
-      <div className="flex min-h-8 items-center justify-between pb-3">
+      <div
+        data-motion-id={label}
+        className="flex min-h-8 items-center justify-between pb-3"
+      >
         <h2 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <Icon className="h-3 w-3" strokeWidth={2.25} />
           {title}

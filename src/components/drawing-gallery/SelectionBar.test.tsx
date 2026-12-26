@@ -147,8 +147,8 @@ test("shift-click selects the range in grid order; Escape clears", () => {
   expect(screen.queryByRole("region", { name: "Selected drawings" })).toBeNull()
 })
 
-test("Move to trash sends the selection in one call and ends it", async () => {
-  renderGallery()
+test("Move to trash sends the selection in one call, and undo does not select it again", async () => {
+  const { show } = renderGallery()
   fireEvent.click(box("a"))
   fireEvent.click(await screen.findByRole("button", { name: "Select all" }))
   fireEvent.click(screen.getByRole("button", { name: "Move to trash" }))
@@ -158,6 +158,9 @@ test("Move to trash sends the selection in one call and ends it", async () => {
       data: ["a", "b", "c", "d"],
     }),
   )
+  show([])
+  show(drawings)
+  expect(checked()).toEqual([])
   expect(screen.queryByRole("region", { name: "Selected drawings" })).toBeNull()
 })
 

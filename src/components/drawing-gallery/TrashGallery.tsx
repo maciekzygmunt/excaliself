@@ -125,6 +125,7 @@ function TrashedDrawingCard({
     // Same stretched-link shape as DrawingCard: the whole card opens the
     // drawing's read-only trashed view, footer actions layer above on z-10.
     <div
+      data-motion-id={drawing.id}
       className={cn(CARD_FRAME_CLASS, CARD_HOVER_CLASS, "active:scale-[0.99]")}
     >
       <Link
@@ -181,7 +182,7 @@ function TrashedFolderCard({
     folder.itemCount - folder.drawingCount,
   )
   return (
-    <div className={CARD_FRAME_CLASS}>
+    <div data-motion-id={folder.id} className={CARD_FRAME_CLASS}>
       <div className="flex aspect-[4/3] items-center justify-center border-b border-hairline">
         <FolderIcon
           className="h-9 w-9 fill-iris/15 text-iris/60"

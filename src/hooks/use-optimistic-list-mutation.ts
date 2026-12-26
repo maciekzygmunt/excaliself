@@ -24,24 +24,36 @@ type Options<TItem, TVariables, TData> = {
   queryKey: QueryKey
   mutationFn: MutationFunction<TData, TVariables>
   optimisticUpdate: (previous: TItem[], variables: TVariables) => TItem[]
+  /**
+   * Undoes this change alone, given the list from before it. By default that
+   * list comes back whole, and with it anything changed in the meantime.
+   */
+  rollback?: (
+    current: TItem[],
+    variables: TVariables,
+    previous: TItem[],
+  ) => TItem[]
   // Runs after the cache is rolled back on error — surface a toast here
   onRollback?: (variables: TVariables) => void
 }
 
 /**
  * Wraps useMutation with the optimistic-list-update pattern: snapshot the
- * cached list, apply an in-place edit, roll back on error, and invalidate on
- * settle. Use for renames, moves, deletes against a query holding an array.
+ * cached list, apply an in-place edit, roll back on error, and invalidate once
+ * the last change in flight settles. Use for renames, moves, deletes against a
+ * query holding an array.
  */
 export function useOptimisticListMutation<TItem, TVariables, TData = unknown>({
   queryKey,
   mutationFn,
   optimisticUpdate,
+  rollback,
   onRollback,
 }: Options<TItem, TVariables, TData>) {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: queryKey,
     mutationFn,
     onMutate: async (variables) => {
       await queryClient.cancelQueries({ queryKey })
@@ -52,11 +64,18 @@ export function useOptimisticListMutation<TItem, TVariables, TData = unknown>({
       return { previous }
     },
     onError: (_err, vars, context) => {
-      queryClient.setQueryData(queryKey, context?.previous)
+      const previous = context?.previous
+      queryClient.setQueryData<TItem[]>(queryKey, (current) =>
+        rollback && current && previous
+          ? rollback(current, vars, previous)
+          : previous,
+      )
       onRollback?.(vars)
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey })
+      // Until the others are through, the server's list would undo them here.
+      if (queryClient.isMutating({ mutationKey: queryKey }) === 1)
+        queryClient.invalidateQueries({ queryKey })
     },
   })
 }

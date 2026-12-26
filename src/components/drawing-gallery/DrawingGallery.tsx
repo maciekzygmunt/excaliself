@@ -22,6 +22,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
+import { ListMotion } from "@/components/list-motion"
 import { LiveAvatarStack } from "@/components/live-badge"
 import { RenameDialog } from "@/components/rename-dialog"
 import {
@@ -160,10 +161,10 @@ export function DrawingGallery({
     ) : null
   }
 
-  if (sorted.length === 0) return <>{empty}</>
+  if (sorted.length === 0) return <ListMotion ids={order}>{empty}</ListMotion>
 
   return (
-    <>
+    <ListMotion ids={order}>
       {/* Mount fade so the swap from skeletons isn't a single-frame pop.
           Reduced-motion keeps it: opacity-only is already the gentle form. */}
       <div className={cn(GRID_CLASS, "animate-in fade-in-0 duration-200")}>
@@ -194,7 +195,7 @@ export function DrawingGallery({
           />
         </Suspense>
       )}
-    </>
+    </ListMotion>
   )
 }
 
@@ -258,6 +259,7 @@ const DrawingCard = memo(function DrawingCard({
 
   return (
     <div
+      data-motion-id={drawing.id}
       className={cn(
         CARD_FRAME_CLASS,
         CARD_HOVER_CLASS,

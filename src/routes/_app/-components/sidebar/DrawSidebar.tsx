@@ -402,7 +402,10 @@ function SpaceBody({
     <>
       <StarredSection drawings={drawings} activeId={activeId} live={live} />
 
-      <div className="flex items-center justify-between pt-2 pb-0.5 pr-3 pl-4 pointer-coarse:py-0">
+      <div
+        data-motion-id="tree-header"
+        className="flex items-center justify-between pt-2 pb-0.5 pr-3 pl-4 pointer-coarse:py-0"
+      >
         <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint-foreground">
           {m.sidebar_drawings()}
         </span>
@@ -425,7 +428,7 @@ function SpaceBody({
         </div>
       </div>
 
-      <div ref={treeRef} className="px-2">
+      <div ref={treeRef} data-motion-id="tree" className="px-2">
         <div
           className={cn(
             "min-h-50 rounded-md pb-4 transition-colors",

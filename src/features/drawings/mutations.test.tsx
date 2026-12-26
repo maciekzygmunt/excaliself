@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from "@tanstack/react-query"
 import { act, renderHook } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { beforeEach, expect, test, vi } from "vitest"
@@ -7,7 +11,7 @@ import {
   useRenameDrawing,
   useTrashDrawing,
 } from "./mutations"
-import type { Drawing } from "./queries"
+import { type Drawing, drawingsQueryOptions } from "./queries"
 
 const { toastMock, serverMocks } = vi.hoisted(() => {
   const toastMock = Object.assign(
@@ -88,6 +92,57 @@ test("trashing removes the drawing from the cache instantly and shows an undo to
     }),
   )
   expect(toastMock.error).not.toHaveBeenCalled()
+})
+
+test("a failed trash brings back only its own drawing", async () => {
+  serverMocks.trashDrawing.mockImplementation(({ data }: { data: string }) =>
+    data === "d1" ? Promise.reject(new Error("boom")) : new Promise(() => {}),
+  )
+  const { queryClient, trash } = setup()
+
+  act(() => {
+    trash(d1)
+    trash(d2)
+  })
+  await flush()
+
+  expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([
+    d1,
+  ])
+})
+
+test("a drawing on its way to the trash does not return when another gets there", async () => {
+  let settleSecond = () => {}
+  serverMocks.trashDrawing.mockImplementation(({ data }: { data: string }) =>
+    data === "d1"
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          settleSecond = resolve
+        }),
+  )
+  // The server still has the second one.
+  serverMocks.getDrawings.mockResolvedValue([d2])
+  const { queryClient, trash } = setup()
+  const stop = new QueryObserver(queryClient, {
+    ...drawingsQueryOptions(),
+    refetchInterval: false,
+  }).subscribe(() => {})
+  await flush()
+  serverMocks.getDrawings.mockClear()
+
+  act(() => {
+    trash(d1)
+    trash(d2)
+  })
+  await flush()
+  expect(serverMocks.getDrawings).not.toHaveBeenCalled()
+
+  serverMocks.getDrawings.mockResolvedValue([])
+  settleSecond()
+  await flush()
+  expect(serverMocks.getDrawings).toHaveBeenCalled()
+  expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([])
+  stop()
 })
 
 test("undo re-adds the drawing in recency order and calls restore", async () => {
