@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { ReactNode } from "react"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import { Route } from "./route"
@@ -62,7 +63,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function openApp(path: string, loader: () => Promise<string>) {
+async function openApp(
+  path: string,
+  loader: () => Promise<string>,
+  /** Gives the HTML the server sends, instead of opening the page. */
+  isServer = false,
+) {
   const client = new QueryClient()
   client.setQueryData(currentUserQueryOptions().queryKey, {
     id: "u1",
@@ -90,13 +96,19 @@ async function openApp(path: string, loader: () => Promise<string>) {
       app.addChildren([settings.addChildren([members])]),
     ]),
     history: createMemoryHistory({ initialEntries: [path] }),
+    isServer,
   })
+  const page = (
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  )
+  if (isServer) {
+    await router.load()
+    return renderToString(page)
+  }
   await act(async () => {
-    render(
-      <QueryClientProvider client={client}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    )
+    render(page)
   })
 }
 
@@ -130,6 +142,15 @@ test("a page that fails keeps the sidebar, and Try again loads it", async () => 
   fireEvent.click(second)
   expect(await screen.findByText("Ada, Grace")).toBeDefined()
   expect(screen.queryByRole("alert")).toBeNull()
+})
+
+test("a page that fails on the server arrives as the app's own error page", async () => {
+  const down = vi.fn().mockRejectedValue(new Error("down"))
+  const html = await openApp("/settings/members", down, true)
+  expect(html).toContain("This page didn&#x27;t load.")
+  expect(html).toContain("All drawings")
+  // The router's plain error box.
+  expect(html).not.toContain("Show Error")
 })
 
 test("a wrong address in the app keeps the sidebar", async () => {

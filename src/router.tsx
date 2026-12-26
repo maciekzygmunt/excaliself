@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query"
 import { createRouter } from "@tanstack/react-router"
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query"
+import { AppErrorPage } from "@/components/app-error-page"
 // Import the generated route tree
 import { routeTree } from "./routeTree.gen"
 
@@ -28,6 +29,12 @@ export const getRouter = () => {
     // to stay longer than its load.
     defaultPendingMs: 80,
     defaultPendingMinMs: 0,
+    // The server has no error boundaries, so a page that fails there would show
+    // the router's plain error until the app starts. In the browser the error
+    // goes up to the _app page's or the root's own error page.
+    ...(typeof window === "undefined" && {
+      defaultErrorComponent: AppErrorPage,
+    }),
   })
 
   setupRouterSsrQueryIntegration({ router, queryClient })

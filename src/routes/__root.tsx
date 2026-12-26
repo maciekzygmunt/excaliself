@@ -9,9 +9,8 @@ import {
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
 import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
-import { EmptySelectionPage } from "@/components/empty-selection-page"
+import { AppErrorPage } from "@/components/app-error-page"
 import { NotFoundPage } from "@/components/not-found-page"
-import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
 import { env } from "@/env"
 import {
@@ -178,23 +177,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       ],
     }
   },
-  errorComponent: () => (
-    <div className="flex min-h-dvh flex-col">
-      <EmptySelectionPage
-        title={m.app_error_title()}
-        hint={m.app_error_hint()}
-        note="?!"
-      >
-        <Button
-          variant="primary"
-          size="lg"
-          onClick={() => window.location.reload()}
-        >
-          {m.app_error_reload()}
-        </Button>
-      </EmptySelectionPage>
-    </div>
-  ),
+  errorComponent: AppErrorPage,
   notFoundComponent: () => (
     <div className="flex min-h-dvh flex-col">
       <NotFoundPage />
