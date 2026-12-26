@@ -6,6 +6,8 @@ import {
 import { act, renderHook } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { beforeEach, expect, test, vi } from "vitest"
+import { useBulkStar } from "./bulk-mutations"
+import { setDrawingsStarred } from "./bulk-server"
 import {
   useMoveDrawingToFolder,
   useRenameDrawing,
@@ -37,6 +39,9 @@ const { toastMock, serverMocks } = vi.hoisted(() => {
 
 vi.mock("sonner", () => ({ toast: toastMock }))
 vi.mock("./server", () => serverMocks)
+vi.mock("./bulk-server", () => ({ setDrawingsStarred: vi.fn() }))
+vi.mock("@/features/shares/server", () => ({}))
+vi.mock("@/features/account/server", () => ({}))
 
 function makeDrawing(id: string, updatedAt: Date): Drawing {
   return {
@@ -189,6 +194,31 @@ test("a failed star leaves the other changes alone", async () => {
   expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([
     d1,
   ])
+})
+
+test("a failed bulk star leaves the cards that were starred before alone", async () => {
+  let failStar = () => {}
+  vi.mocked(setDrawingsStarred)
+    .mockReturnValueOnce(
+      new Promise((_, reject) => {
+        failStar = () => reject(new Error("boom"))
+      }),
+    )
+    .mockReturnValueOnce(new Promise(() => {}))
+  const { queryClient, wrapper } = setup()
+  const list = ["drawings", "list"]
+  queryClient.setQueryData<Drawing[]>(list, [{ ...d1, starred: true }, d2])
+  const { result: star } = renderHook(() => useBulkStar(), { wrapper })
+  const ids = ["d1", "d2"]
+
+  act(() => star.current.mutate({ data: { ids, starred: true } }))
+  await flush()
+  act(() => star.current.mutate({ data: { ids, starred: false } }))
+  await flush()
+  failStar()
+  await flush()
+
+  expect(queryClient.getQueryData<Drawing[]>(list)).toEqual([d1, d2])
 })
 
 test("undo re-adds the drawing in recency order and calls restore", async () => {

@@ -3,10 +3,7 @@ import { toast } from "sonner"
 import { markListChange } from "@/components/list-motion"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { cachedSpaceName } from "@/features/spaces/space-name"
-import {
-  patchById,
-  useOptimisticListMutation,
-} from "@/hooks/use-optimistic-list-mutation"
+import { useOptimisticListMutation } from "@/hooks/use-optimistic-list-mutation"
 import { m } from "@/paraglide/messages"
 import {
   moveDrawingsToFolder,
@@ -40,13 +37,15 @@ export function useBulkStar() {
       markListChange(data.ids)
       return patchIds(list, data.ids, { starred: data.starred })
     },
-    rollback: (list, { data }, previous) => {
-      const before = previous.filter((d) => data.ids.includes(d.id))
-      return before.reduce(
-        (all, { id, starred }) => patchById(all, id, { starred }),
+    // Only those it changed: some were starred or unstarred already.
+    rollback: (list, { data }, previous) =>
+      patchIds(
         list,
-      )
-    },
+        previous
+          .filter((d) => data.ids.includes(d.id) && d.starred !== data.starred)
+          .map((d) => d.id),
+        { starred: !data.starred },
+      ),
     onRollback: ({ data }) => {
       markListChange(data.ids)
       toast.error(
