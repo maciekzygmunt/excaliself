@@ -207,18 +207,22 @@ test("a failed bulk star leaves the cards that were starred before alone", async
     .mockReturnValueOnce(new Promise(() => {}))
   const { queryClient, wrapper } = setup()
   const list = ["drawings", "list"]
-  queryClient.setQueryData<Drawing[]>(list, [{ ...d1, starred: true }, d2])
+  const d3 = { ...makeDrawing("d3", new Date("2025-12-31")), starred: true }
+  queryClient.setQueryData<Drawing[]>(list, [{ ...d1, starred: true }, d2, d3])
   const { result: star } = renderHook(() => useBulkStar(), { wrapper })
-  const ids = ["d1", "d2"]
 
-  act(() => star.current.mutate({ data: { ids, starred: true } }))
+  act(() =>
+    star.current.mutate({ data: { ids: ["d1", "d2", "d3"], starred: true } }),
+  )
   await flush()
-  act(() => star.current.mutate({ data: { ids, starred: false } }))
+  act(() =>
+    star.current.mutate({ data: { ids: ["d1", "d2"], starred: false } }),
+  )
   await flush()
   failStar()
   await flush()
 
-  expect(queryClient.getQueryData<Drawing[]>(list)).toEqual([d1, d2])
+  expect(queryClient.getQueryData<Drawing[]>(list)).toEqual([d1, d2, d3])
 })
 
 test("undo re-adds the drawing in recency order and calls restore", async () => {
