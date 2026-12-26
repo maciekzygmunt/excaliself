@@ -4,9 +4,11 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
 import { Client, Pool } from "pg"
 
 import { env } from "@/env"
+import { startUpdateCheckJob } from "@/features/instance/update-check"
 import { startOAuthCleanupJob } from "@/features/oauth/cleanup"
 import { purgeExpiredTrash, startTrashPurgeJob } from "@/features/trash/purge"
 import { processSingleton } from "@/lib/process-singleton"
+import packageJson from "../../package.json"
 import * as schema from "./schema.ts"
 
 // node-postgres in production, PGlite in preview. Both run the same SQL, so
@@ -85,6 +87,16 @@ async function connect() {
   // hourly, with no external cron.
   startTrashPurgeJob(() => purgeExpiredTrash(db))
   startOAuthCleanupJob(db)
+  // Previews and development servers are not instances to count.
+  if (
+    env.UPDATE_CHECK &&
+    !env.PREVIEW_MODE &&
+    process.env.NODE_ENV === "production"
+  )
+    startUpdateCheckJob(db, {
+      url: env.UPDATE_CHECK_URL,
+      version: packageJson.version,
+    })
   return db
 }
 

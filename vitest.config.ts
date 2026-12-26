@@ -18,7 +18,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "update-server/*.test.ts"],
     setupFiles: ["./src/test-setup.ts"],
     // Transformed by Vite, whose resolver handles its extensionless ESM
     // imports, so a test can load the real package where it must.

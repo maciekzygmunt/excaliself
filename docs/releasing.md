@@ -20,7 +20,9 @@ git push origin v1.2.3
 
 The workflow fails if the tag and `package.json` do not match.
 
-Then write release notes on the GitHub release for that tag.
+Then write release notes on the GitHub release for that tag. The
+[update server](../update-server/README.md) offers a version to admins once its
+GitHub release is published.
 
 ## One-time setup
 

@@ -270,6 +270,7 @@
   "settings_instance_title": "Acerca de",
   "settings_instance_description": "Esta instancia de un vistazo.",
   "settings_instance_version": "Versión",
+  "settings_instance_new_version": "v{version} está disponible",
   "settings_instance_users": "Usuarios",
   "settings_instance_drawings": "Dibujos",
   "settings_instance_storage": "Almacenamiento usado",

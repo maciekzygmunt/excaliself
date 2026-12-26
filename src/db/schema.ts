@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   customType,
+  date,
   doublePrecision,
   foreignKey,
   index,
@@ -500,6 +501,18 @@ export const libraryItems = pgTable("library_items", {
   item: jsonb("item").$type<LibraryItem>().notNull(),
   seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
 })
+
+// The last update check: one row, or none before the first check.
+export const updateCheck = pgTable(
+  "update_check",
+  {
+    id: integer("id").primaryKey().default(1),
+    // UTC day
+    checkedOn: date("checked_on").notNull(),
+    latestVersion: text("latest_version"),
+  },
+  (table) => [check("update_check_one_row", sql`${table.id} = 1`)],
+)
 
 // A comment thread pinned to one spot on a drawing. Never part of the scene.
 // The pin sits at (x, y), or, with elementId set, at (offsetX, offsetY) as a

@@ -106,6 +106,12 @@ export const env = createEnv({
     MAX_IMAGE_MB: z.coerce.number().int().min(1).max(20).default(4),
     // Seats in one live drawing. One is kept for its owner, so at least 2.
     LIVE_DRAWING_SEATS: z.coerce.number().int().min(2).default(25),
+    // Ask once a day for the latest release. It also counts running instances.
+    UPDATE_CHECK: z.stringbool().default(true),
+    // Override it only to test against a local update-server/.
+    UPDATE_CHECK_URL: z
+      .url()
+      .default("https://updates.excaliself.com/v1/check"),
   },
   clientPrefix: "VITE_",
   client: {

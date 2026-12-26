@@ -13,6 +13,7 @@ vi.mock("@/features/instance/server", () => ({
 
 const stats = {
   version: "0.1.0",
+  newVersion: null as string | null,
   userCount: 3,
   drawingCount: 12,
   storageBytes: 1572864,
@@ -24,10 +25,13 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function renderSection({ seed = true } = {}) {
+function renderSection({ seed = true, newVersion = stats.newVersion } = {}) {
   const queryClient = new QueryClient()
   if (seed) {
-    queryClient.setQueryData(instanceStatsQueryOptions().queryKey, stats)
+    queryClient.setQueryData(instanceStatsQueryOptions().queryKey, {
+      ...stats,
+      newVersion,
+    })
   }
   return render(
     <QueryClientProvider client={queryClient}>
@@ -49,6 +53,14 @@ test("the releases link points at the project's GitHub releases", () => {
   const link = screen.getByRole("link", { name: "Release notes on GitHub" })
   expect(link.getAttribute("href")).toBe(
     "https://github.com/maciekzygmunt/excaliself/releases",
+  )
+})
+
+test("a newer release links to its notes", () => {
+  renderSection({ newVersion: "0.2.0" })
+  const link = screen.getByRole("link", { name: "v0.2.0 is available" })
+  expect(link.getAttribute("href")).toBe(
+    "https://github.com/maciekzygmunt/excaliself/releases/tag/v0.2.0",
   )
 })
 

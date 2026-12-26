@@ -82,6 +82,28 @@ Optional.
 | `MAX_IMAGE_MB` | Largest image a drawing accepts, in MB: a whole number from `1` to `20` (default `4`). A drawing stores up to 20 MB of images in all, whatever this is. Behind nginx, the `client_max_body_size 32m` from the [reverse proxy](/docs/docker-compose/#reverse-proxy) example is enough for images added in the editor, at any value |
 | `LIVE_DRAWING_SEATS` | People who can be in one [live drawing](/docs/sharing/) at once (default `25`, at least `2`). The last seat is kept for [someone who can edit the drawing](/docs/sharing/#limits) without a link. Each person's edits and pointer go to everyone else, so a bigger drawing asks more of the server and of each browser |
 
+## Update check
+
+Once a day, the app asks `updates.excaliself.com` for the latest release. When
+there is a newer one, admins see it under **Settings → Instance**.
+
+The request carries two things: the version you run, and whether it is this
+instance's first check. There is no instance ID, and nothing about your members,
+your drawings, or the URL you run at. The update server counts these requests, which
+is how we know roughly how many instances run. It does not store IP addresses.
+
+It is on by default. Nothing is sent before the first account exists, or in
+[preview mode](#previews). If the server cannot be reached, the app works as
+usual and tries again an hour later.
+
+| Variable | Description |
+|---|---|
+| `UPDATE_CHECK` | `false` turns the check off, so the app sends nothing (default `true`) |
+
+With Docker Compose, the variable reaches the app only if your compose file
+lists it. If yours is older than this setting, add
+`UPDATE_CHECK: ${UPDATE_CHECK:-}` under `environment`.
+
 ## Previews
 
 For throwaway instances: a [quick try](/docs/#try-it-first) on your machine, or

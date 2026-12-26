@@ -41,6 +41,7 @@ services:
       IMAGE_UPLOADS_PER_MINUTE: ${IMAGE_UPLOADS_PER_MINUTE:-}
       MAX_IMAGE_MB: ${MAX_IMAGE_MB:-}
       LIVE_DRAWING_SEATS: ${LIVE_DRAWING_SEATS:-}
+      UPDATE_CHECK: ${UPDATE_CHECK:-}
     depends_on:
       db:
         condition: service_healthy

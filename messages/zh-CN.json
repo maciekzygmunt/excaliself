@@ -250,6 +250,7 @@
   "settings_instance_title": "关于",
   "settings_instance_description": "此实例概览。",
   "settings_instance_version": "版本",
+  "settings_instance_new_version": "v{version} 可供更新",
   "settings_instance_users": "用户",
   "settings_instance_drawings": "绘图",
   "settings_instance_storage": "已用存储",

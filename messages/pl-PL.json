@@ -280,6 +280,7 @@
   "settings_instance_title": "Informacje",
   "settings_instance_description": "Ta instancja w skrócie.",
   "settings_instance_version": "Wersja",
+  "settings_instance_new_version": "Dostępna wersja v{version}",
   "settings_instance_users": "Użytkownicy",
   "settings_instance_drawings": "Rysunki",
   "settings_instance_storage": "Zajęte miejsce",

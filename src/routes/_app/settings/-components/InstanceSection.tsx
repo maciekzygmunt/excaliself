@@ -22,7 +22,24 @@ export function InstanceSection() {
 
   const count = new Intl.NumberFormat(getLocale())
   const rows = [
-    { label: m.settings_instance_version(), value: `v${stats.version}` },
+    {
+      label: m.settings_instance_version(),
+      value: (
+        <span className="flex flex-wrap items-center justify-end gap-x-3">
+          {stats.newVersion && (
+            <a
+              href={`${RELEASES_URL}/tag/v${stats.newVersion}`}
+              target="_blank"
+              rel="noreferrer"
+              className="touch-target underline underline-offset-2"
+            >
+              {m.settings_instance_new_version({ version: stats.newVersion })}
+            </a>
+          )}
+          <span>v{stats.version}</span>
+        </span>
+      ),
+    },
     {
       label: m.settings_instance_users(),
       value: count.format(stats.userCount),
