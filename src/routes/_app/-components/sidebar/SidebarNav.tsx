@@ -1,4 +1,4 @@
-import { Link, useMatchRoute } from "@tanstack/react-router"
+import { Link, useLocation } from "@tanstack/react-router"
 import { House, LayoutGrid, type LucideIcon } from "lucide-react"
 import {
   SidebarMenu,
@@ -45,8 +45,9 @@ export function SidebarNavItem({
   label: string
   icon: LucideIcon
 }) {
-  const matchRoute = useMatchRoute()
-  const isActive = matchRoute({ to }) !== false
+  // The location moves with the click; matches wait for the page to load.
+  const { pathname } = useLocation()
+  const isActive = pathname === to
 
   return (
     <SidebarMenuItem>

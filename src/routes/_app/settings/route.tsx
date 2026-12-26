@@ -3,7 +3,7 @@ import {
   Link,
   type LinkProps,
   Outlet,
-  useMatchRoute,
+  useLocation,
 } from "@tanstack/react-router"
 import { ChevronDown } from "lucide-react"
 import { Fragment } from "react"
@@ -72,8 +72,9 @@ const GROUP_LABEL_CLASS =
 // Outline-style second-column sub-nav; on phones, one button that opens the
 // same sections as a menu. Only admins get the Instance group.
 function SettingsSubNav({ isAdmin }: { isAdmin: boolean }) {
-  const matchRoute = useMatchRoute()
-  const isActive = ({ to }: Section) => matchRoute({ to }) !== false
+  // The location moves with the click; matches wait for the section to load.
+  const pathname = useLocation({ select: (location) => location.pathname })
+  const isActive = ({ to }: Section) => to === pathname
   const groups = [
     { label: m.settings_nav_account, sections: ACCOUNT_SECTIONS },
     ...(isAdmin
