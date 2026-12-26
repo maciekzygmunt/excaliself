@@ -54,6 +54,8 @@ const COMMENT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
 /** Screen pixels around a shape that still count as a click on it. */
 const HIT_TOLERANCE_PX = 6
 const CARD_WIDTH = 320
+/** The pin's `size-8`, which stands on its anchor, and a gap to the card. */
+const PIN_ROOM = 40
 /** The panel's `w-80`. */
 const PANEL_WIDTH = 320
 const SHOW_RESOLVED_KEY = "excaliself:comments:show-resolved"
@@ -124,7 +126,8 @@ function placePin(
 
 /**
  * Puts a card beside its pin, inside the canvas and clear of the panel. In
- * the lower half it grows up from the pin, so it never gets squeezed.
+ * the lower half it grows up from the pin, so it never gets squeezed. A phone
+ * has no room beside the pin, so there it goes below or above.
  */
 function placeCard(
   { style }: HTMLElement,
@@ -136,15 +139,16 @@ function placeCard(
 ) {
   const right = view.width - 8 - (panelOpen ? PANEL_WIDTH + 12 : 0)
   const width = Math.min(CARD_WIDTH, view.width - 16)
-  const left =
-    pin.left + 24 + width <= right
-      ? pin.left + 24
-      : Math.max(8, pin.left - 24 - width)
+  const toRight = pin.left + PIN_ROOM + width <= right
+  const left = toRight
+    ? pin.left + PIN_ROOM
+    : Math.max(8, pin.left - 24 - width)
+  const beside = toRight || left + width <= pin.left
   const growsUp = pin.top > view.height / 2
   const inset = Math.round(
     growsUp
-      ? Math.max(8, view.height - pin.top - 8)
-      : Math.max(coveredTop + 8, pin.top - 24),
+      ? Math.max(8, view.height - pin.top + (beside ? -8 : PIN_ROOM))
+      : Math.max(coveredTop + 8, pin.top + (beside ? -24 : 8)),
   )
   style.top = growsUp ? "auto" : "0"
   style.bottom = growsUp ? "0" : "auto"

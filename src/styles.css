@@ -412,6 +412,8 @@ code {
   /* The "Following" badge and the library, clear of the bar and the notch. */
   div.viewport-status-frame__badge-row {
     top: calc(var(--phone-safe-top) + 3.5rem);
+    /* Past the bar's fade, which would cover its top edge. */
+    margin-top: 1.25rem;
   }
   div.sidebar {
     padding-block: var(--phone-safe-top) env(safe-area-inset-bottom);

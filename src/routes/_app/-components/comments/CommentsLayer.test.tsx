@@ -185,3 +185,17 @@ test("a card near the top opens below the phone bar", () => {
     "translate3d(8px, 56px, 0)",
   )
 })
+
+// The pin is 32px, up and to the right of its anchor.
+test.each([
+  ["below it on a phone", 390, 200, "translate3d(8px, 208px, 0)"],
+  ["above it, low on a phone", 390, 400, "translate3d(8px, -240px, 0)"],
+  ["beside it on a desktop", 1200, 200, "translate3d(140px, 176px, 0)"],
+])("an open thread leaves its pin clear: %s", (_, width, y, transform) => {
+  renderLayer([thread({ y })], fakeApi(width))
+  fireEvent.click(pin())
+  const card = screen
+    .getByRole("button", { name: "Close thread" })
+    .closest<HTMLElement>(".absolute")
+  expect(card?.style.transform).toBe(transform)
+})
