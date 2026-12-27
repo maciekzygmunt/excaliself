@@ -232,10 +232,6 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
               <a href="#try" class="link font-medium text-ink">Try locally</a> first. You need Docker, and the preview data
               is gone when the container stops.
             </p>
-            <!-- Phones only: the install needs a computer. Shown when the browser can share. -->
-            <button type="button" class="link self-start text-sm font-medium text-ink" data-share data-track="share_page" hidden>
-              On your phone? Send this page to your computer
-            </button>
           </div>
         </div>
         <div class="hero-diagram mt-10 md:mt-12">
@@ -535,16 +531,6 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
 </Layout>
 
 <script>
-  // Open the phone's share sheet. The tag shows which visits come from these links.
-  const share = document.querySelector<HTMLButtonElement>("[data-share]")
-  if (share && "share" in navigator && matchMedia("(max-width: 767px) and (pointer: coarse)").matches) {
-    share.hidden = false
-    share.addEventListener("click", () => {
-      // Rejects when the visitor closes the sheet.
-      navigator.share({ title: document.title, url: `${location.origin}/?utm_source=phone_share` }).catch(() => {})
-    })
-  }
-
   // Submit the waitlist form in place. Listmonk sends no CORS headers, so the response is opaque:
   // only a network failure is visible, and anything else counts as success.
   const form = document.querySelector<HTMLFormElement>("[data-waitlist]")
