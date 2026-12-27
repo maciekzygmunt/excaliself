@@ -37,6 +37,8 @@ docker run --rm -p 127.0.0.1:3000:3000 -e PREVIEW_MODE=true ghcr.io/maciekzygmun
 
 试用数据只保存在内存中，容器停止运行时数据将被清除。正式部署请参阅[部署](#部署)。
 
+如果你喜欢 Excaliself，欢迎点个 Star，让更多人发现它。
+
 ## 功能
 
 - **完整的 Excalidraw 编辑功能**：绘图会自动保存，粘贴到画布中的图片也会一并保存。

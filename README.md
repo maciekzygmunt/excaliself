@@ -45,6 +45,8 @@ in as a new member.
 Data lives in memory and is gone when the container stops. For real use, see
 [Deploy](#deploy).
 
+If you like it, star the repo. That is how other people find it.
+
 ## Features
 
 - **The full Excalidraw editor**, with auto-save. Images pasted into a drawing are stored too.

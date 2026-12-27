@@ -5,15 +5,17 @@ import Selection from "./Selection.astro"
 
 interface Props {
   lines: string[]
+  // Names the command in analytics when someone copies it.
+  name: string
   class?: string
 }
-const { lines, class: className } = Astro.props
+const { lines, name, class: className } = Astro.props
 ---
 
 <div class={`rounded-xl bg-ink text-neutral-200 ${className ?? ""}`} data-terminal>
   <div class="flex items-center justify-between border-b border-white/10 py-2 pr-2 pl-5">
     <span class="font-mono text-xs text-neutral-400">Terminal</span>
-    <button type="button" class="btn selectable !min-h-10 !px-3 text-sm text-neutral-200 hover:bg-white/10" data-copy>
+    <button type="button" class="btn selectable !min-h-10 !px-3 text-sm text-neutral-200 hover:bg-white/10" data-copy data-track="copy_command" data-command={name}>
       <Icon name="copy" size={16} />
       <span data-copy-label>Copy</span>
       <Selection />

@@ -225,13 +225,17 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
           </p>
           <div class="flex flex-col gap-4">
             <div class="flex flex-wrap items-center gap-4">
-              <a href="#deploy" class="btn btn-ink selectable max-sm:w-full">Deploy in five minutes<Selection /></a>
+              <a href="#deploy" class="btn btn-ink selectable max-sm:w-full" data-track="deploy_click" data-place="hero">Deploy in five minutes<Selection /></a>
               <a href={repo} class="btn btn-line selectable max-sm:w-full"><Icon name="github-logo" size={18} />Read the source<StarCount /><Selection /></a>
             </div>
             <p class="text-sm text-muted">
               <a href="#try" class="link font-medium text-ink">Try locally</a> first. You need Docker, and the preview data
               is gone when the container stops.
             </p>
+            <!-- Phones only: the install needs a computer. Shown when the browser can share. -->
+            <button type="button" class="link self-start text-sm font-medium text-ink" data-share data-track="share_page" hidden>
+              On your phone? Send this page to your computer
+            </button>
           </div>
         </div>
         <div class="hero-diagram mt-10 md:mt-12">
@@ -355,7 +359,7 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
         <div class="col-span-12 flex flex-col gap-8 self-start lg:col-span-7">
           <div>
             <p class="mb-3 font-semibold"><span class="hand mr-2 text-pen">1.</span>Download the files</p>
-            <Terminal lines={download} />
+            <Terminal lines={download} name="download" />
           </div>
           <div>
             <p class="mb-3 font-semibold"><span class="hand mr-2 text-pen">2.</span>Set three values in .env</p>
@@ -383,7 +387,7 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
           </div>
           <div>
             <p class="mb-3 font-semibold"><span class="hand mr-2 text-pen">3.</span>Start it</p>
-            <Terminal lines={start} />
+            <Terminal lines={start} name="start" />
           </div>
         </div>
       </div>
@@ -400,7 +404,7 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
             in a second browser: that signs in as a new member.
           </p>
         </div>
-        <Terminal lines={tryIt} class="col-span-12 lg:col-span-7" />
+        <Terminal lines={tryIt} name="try" class="col-span-12 lg:col-span-7" />
       </div>
     </section>
 
@@ -521,7 +525,7 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
             yourself. Stop the app container and your drawings are still in your Postgres.
           </p>
           <div class="flex flex-wrap gap-4">
-            <a href="#deploy" class="btn btn-ink selectable max-sm:w-full">Deploy in five minutes<Selection /></a>
+            <a href="#deploy" class="btn btn-ink selectable max-sm:w-full" data-track="deploy_click" data-place="closing">Deploy in five minutes<Selection /></a>
             <a href={repo} class="btn btn-line selectable max-sm:w-full"><Icon name="github-logo" size={18} />GitHub<StarCount /><Selection /></a>
           </div>
         </div>
@@ -531,6 +535,16 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
 </Layout>
 
 <script>
+  // Open the phone's share sheet. The tag shows which visits come from these links.
+  const share = document.querySelector<HTMLButtonElement>("[data-share]")
+  if (share && "share" in navigator && matchMedia("(max-width: 767px) and (pointer: coarse)").matches) {
+    share.hidden = false
+    share.addEventListener("click", () => {
+      // Rejects when the visitor closes the sheet.
+      navigator.share({ title: document.title, url: `${location.origin}/?utm_source=phone_share` }).catch(() => {})
+    })
+  }
+
   // Submit the waitlist form in place. Listmonk sends no CORS headers, so the response is opaque:
   // only a network failure is visible, and anything else counts as success.
   const form = document.querySelector<HTMLFormElement>("[data-waitlist]")
@@ -545,6 +559,7 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
       status.textContent = "Almost done. Check your inbox for a confirmation email."
       status.className = "mt-4 font-medium text-pen"
       form.reset()
+      window.op?.("track", "waitlist_signup")
     } catch {
       status.textContent = "That did not go through. Check your connection and try again."
       status.className = "mt-4 font-medium text-[#c92a2a]"

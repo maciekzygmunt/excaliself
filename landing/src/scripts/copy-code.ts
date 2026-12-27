@@ -6,6 +6,9 @@ for (const pre of document.querySelectorAll<HTMLPreElement>("[data-copy-code] pr
   const button = document.createElement("button")
   button.type = "button"
   button.textContent = "Copy"
+  // OpenPanel records clicks on [data-track].
+  button.dataset.track = "copy_command"
+  button.dataset.command = location.pathname
   button.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(pre.textContent ?? "")
