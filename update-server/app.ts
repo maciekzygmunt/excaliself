@@ -1,7 +1,11 @@
 import { createServer } from "node:http"
 import type { openChecks } from "./checks.ts"
+import { createDailyLimit } from "./limit.ts"
 
 const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/
+
+// Room for a company with several instances behind one address.
+const MAX_CHECKS_PER_IP = 20
 
 type Options = {
   checks: Pick<ReturnType<typeof openChecks>, "record">
@@ -10,6 +14,8 @@ type Options = {
 
 /** `POST /v1/check?version=1.2.3[&first=1]` answers `{ latest }`. */
 export function createApp({ checks, latest }: Options) {
+  const underLimit = createDailyLimit(MAX_CHECKS_PER_IP)
+
   return createServer((request, response) => {
     const send = (status: number, body: object) =>
       response
@@ -25,7 +31,11 @@ export function createApp({ checks, latest }: Options) {
     const version = url.searchParams.get("version") ?? ""
     if (!VERSION.test(version)) return send(400, { error: "Invalid version" })
     const today = new Date().toISOString().slice(0, 10)
-    checks.record(today, version, url.searchParams.get("first") === "1")
+    // Set by Cloudflare. Requests without it share one limit.
+    const ip = String(request.headers["cf-connecting-ip"] ?? "")
+    // Past the limit a check still gets its answer, but is not counted.
+    if (underLimit(today, ip))
+      checks.record(today, version, url.searchParams.get("first") === "1")
     send(200, { latest: latest() })
   })
 }

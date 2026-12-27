@@ -11,7 +11,9 @@ an instance. The [docs](https://excaliself.com/docs/environment/#update-check)
 and the [privacy page](https://excaliself.com/privacy/) promise this, so change
 them if this changes.
 
-The counts are an estimate: anyone can send a request.
+The counts are an estimate, because anyone can send a request. At most 20 checks a
+day count from one IP address (one /64 for IPv6). The addresses are kept in
+memory for that day only.
 
 ## See the counts
 
@@ -26,6 +28,8 @@ node stats.ts
 1. Add an application from this repository with the **Dockerfile** build pack
    and the base directory `/update-server`.
 2. Set the domain to `https://updates.excaliself.com` and the port to `3000`.
+   The DNS record must be proxied by Cloudflare, which sends the caller's address
+   in `CF-Connecting-IP`. Without it, all instances share one limit of 20.
 3. Add a volume mounted at `/data`. Without it, each deploy resets the counts.
 4. Keep access logs off in the proxy, because they contain IP addresses.
 5. Check it from another network. This counts one check:

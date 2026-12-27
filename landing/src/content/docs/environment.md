@@ -90,7 +90,8 @@ there is a newer one, admins see it under **Settings → Instance**.
 The request carries two things: the version you run, and whether it is this
 instance's first check. There is no instance ID, and nothing about your members,
 your drawings, or the URL you run at. The update server counts these requests, which
-is how we know roughly how many instances run. It does not store IP addresses.
+is how we know roughly how many instances run. To limit fake requests, it keeps IP
+addresses in memory for the day, and never saves them.
 
 It is on by default. Nothing is sent before the first account exists, or in
 [preview mode](#previews). If the server cannot be reached, the app works as
