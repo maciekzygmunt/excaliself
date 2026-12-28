@@ -269,6 +269,7 @@ goes into fixes and releases.
 [MIT](./LICENSE). There is no promise of support or reviews for contributions,
 so feel free to fork it and make it yours.
 
-Built on [Excalidraw](https://github.com/excalidraw/excalidraw), MIT © Excalidraw.
+Built by [Maciej Zygmunt](https://zygmunt.xyz) on top of
+[Excalidraw](https://github.com/excalidraw/excalidraw), MIT © Excalidraw.
 Excaliself is not affiliated with Excalidraw. "Excalidraw" is a trademark of
 its owner; this project uses the open-source `@excalidraw/excalidraw` package.

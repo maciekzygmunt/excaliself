@@ -200,4 +200,4 @@ Excaliself 是免费软件，采用 MIT 许可证。如果你的团队在使用�
 
 [MIT](./LICENSE)。维护者不承诺提供技术支持，也不保证审查提交的贡献。你可以自由 fork 本项目，按自己的需求修改和使用。
 
-项目基于 [Excalidraw](https://github.com/excalidraw/excalidraw) 构建，其许可证同为 MIT，© Excalidraw。Excaliself 与 Excalidraw 无隶属或关联关系。“Excalidraw”是其所有者的商标；本项目使用开源的 `@excalidraw/excalidraw` 软件包。
+项目由 [Maciej Zygmunt](https://zygmunt.xyz) 开发，基于 [Excalidraw](https://github.com/excalidraw/excalidraw) 构建，其许可证同为 MIT，© Excalidraw。Excaliself 与 Excalidraw 无隶属或关联关系。“Excalidraw”是其所有者的商标；本项目使用开源的 `@excalidraw/excalidraw` 软件包。

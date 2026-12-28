@@ -8,6 +8,7 @@ import Terminal from "../components/Terminal.astro"
 import HeroDiagram from "../components/HeroDiagram.astro"
 import Tour from "../components/Tour.astro"
 import { Image } from "astro:assets"
+import { author } from "../lib/blog"
 import { arrow, ellipse, ink, line, pen, rect } from "../lib/sketch"
 import editorShot from "../assets/shots/editor.png"
 import paletteShot from "../assets/shots/palette.png"
@@ -165,6 +166,7 @@ const appSchema = {
   operatingSystem: "Linux, Docker",
   license: "https://opensource.org/licenses/MIT",
   codeRepository: repo,
+  author: { "@type": "Person", name: author.name, url: author.url },
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 }
 

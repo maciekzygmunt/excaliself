@@ -1,6 +1,6 @@
 import { getCollection } from "astro:content"
 
-export const author = { name: "Maciej Zygmunt", url: "https://github.com/maciekzygmunt" }
+export const author = { name: "Maciej Zygmunt", url: "https://zygmunt.xyz" }
 
 export const postHref = (id: string) => `${import.meta.env.BASE_URL}blog/${id}/`
 
