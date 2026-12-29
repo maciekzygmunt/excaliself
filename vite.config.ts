@@ -205,7 +205,7 @@ const config = defineConfig({
       serverDir: "server",
       features: { websocket: true },
       // Precompressed at build time. Nitro has no runtime compression, so
-      // src/server.ts compresses pages and JSON.
+      // src/server.ts compresses pages and long answers.
       compressPublicAssets: checkBuild ? false : { gzip: true, brotli: true },
       rolldownConfig: {
         plugins: [wsFrameCap()],

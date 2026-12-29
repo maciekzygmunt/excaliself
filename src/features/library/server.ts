@@ -6,6 +6,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { TEAM_SPACE } from "@/db/schema"
 import { memberSpaces } from "@/features/spaces/access"
+import { COMPRESS_HEADER, LONG_ANSWER } from "@/lib/compress-response"
 import { authMiddleware } from "@/middleware/auth"
 import { m } from "@/paraglide/messages"
 import {
@@ -34,6 +35,7 @@ const libraryResponse = async (member?: { userId: string }) => {
     headers: {
       "content-type": "application/json",
       [LIBRARY_VERSION_HEADER]: String(library.version),
+      ...(library.json.length > LONG_ANSWER && { [COMPRESS_HEADER]: "1" }),
     },
   })
 }

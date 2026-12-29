@@ -4,6 +4,7 @@ import { createServerFn } from "@tanstack/react-start"
 import {
   getRequestHeaders,
   getRequestIP,
+  setResponseHeader,
   setResponseStatus,
 } from "@tanstack/react-start/server"
 import { z } from "zod"
@@ -16,6 +17,7 @@ import {
 } from "@/features/collab/room-session"
 import { loadSpaceMember } from "@/features/spaces/access"
 import { auth } from "@/lib/auth"
+import { COMPRESS_HEADER, LONG_ANSWER } from "@/lib/compress-response"
 import { authMiddleware } from "@/middleware/auth"
 import { admitsGuests } from "./access"
 import {
@@ -138,6 +140,8 @@ export const resolveShareToken = createServerFn({ method: "GET" })
       const user = (await session)?.user
       return user ? loadSpaceMember(db, user.id) : null
     })
+    if (visit.status === "ok" && visit.drawing.data.length > LONG_ANSWER)
+      setResponseHeader(COMPRESS_HEADER, "1")
     if (visit.status !== "dead") return visit
     // Someone else at this IP may open a real one.
     if (!isRealToken) rememberFailedToken(request, token)

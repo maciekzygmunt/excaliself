@@ -1,6 +1,7 @@
 "use server"
 
 import { createServerFn } from "@tanstack/react-start"
+import { setResponseHeader } from "@tanstack/react-start/server"
 import { z } from "zod"
 import { db } from "@/db"
 import { drawings, PRIVATE_SPACE } from "@/db/schema"
@@ -17,6 +18,7 @@ import {
 } from "@/features/list-updates/protocol"
 import { restoreDrawingUnit } from "@/features/trash/restore"
 import { trashDrawingUnit } from "@/features/trash/trash"
+import { COMPRESS_HEADER, LONG_ANSWER } from "@/lib/compress-response"
 import { authMiddleware } from "@/middleware/auth"
 import { starDrawings } from "./bulk"
 import { insertDrawing } from "./create"
@@ -38,7 +40,10 @@ export const getDrawing = createServerFn({ method: "GET" })
   .validator((id: string) => id)
   .handler(async ({ data: id, context }) => {
     const userId = context.session.user.id
-    return readDrawingScene(db, rooms, userId, id)
+    const drawing = await readDrawingScene(db, rooms, userId, id)
+    if (drawing && drawing.data.length > LONG_ANSWER)
+      setResponseHeader(COMPRESS_HEADER, "1")
+    return drawing
   })
 
 export const createDrawing = createServerFn({ method: "POST" })
