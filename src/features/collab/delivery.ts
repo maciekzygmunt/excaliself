@@ -139,11 +139,15 @@ export function createDelivery(now: () => number = () => Date.now()) {
 
     isUnsaved: () => unsaved.size > 0,
 
-    /** Unsaved, and the Room's answer is late or won't come. */
-    isLate(): boolean {
+    /**
+     * Unsaved, and the Room's answer is late or won't come. `waiting`: edits
+     * are about to go out, so it is too early to expect one.
+     */
+    isLate(waiting = false): boolean {
       if (unsaved.size === 0) return false
       const [oldest] = unanswered.values()
-      return !oldest || now() - oldest.sentAt >= SLOW_ACK_MS
+      if (!oldest) return !waiting
+      return now() - oldest.sentAt >= SLOW_ACK_MS
     },
   }
 }

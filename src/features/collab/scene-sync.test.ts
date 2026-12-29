@@ -17,13 +17,19 @@ function element(
   return { id, version, versionNonce: 1, index: "a0", ...extra }
 }
 
+/** What an `onChange` with this scene sends, or null for nothing. */
+const edit = (
+  broadcaster: ReturnType<typeof createSceneBroadcaster>,
+  elements: SceneElement[],
+) => (broadcaster.hasMoved(elements) ? broadcaster.catchUp(elements) : null)
+
 const idsOf = (elements: SceneElement[] | null) =>
   elements?.map((e) => e.id) ?? null
 
 test("the first change sends everything on the canvas", () => {
   const broadcaster = createSceneBroadcaster(() => NOW)
 
-  expect(idsOf(broadcaster.delta([element("a", 1), element("b", 1)]))).toEqual([
+  expect(idsOf(edit(broadcaster, [element("a", 1), element("b", 1)]))).toEqual([
     "a",
     "b",
   ])
@@ -31,9 +37,9 @@ test("the first change sends everything on the canvas", () => {
 
 test("only the elements that actually moved go out again", () => {
   const broadcaster = createSceneBroadcaster(() => NOW)
-  broadcaster.delta([element("a", 1), element("b", 1)])
+  edit(broadcaster, [element("a", 1), element("b", 1)])
 
-  expect(idsOf(broadcaster.delta([element("a", 2), element("b", 1)]))).toEqual([
+  expect(idsOf(edit(broadcaster, [element("a", 2), element("b", 1)]))).toEqual([
     "a",
   ])
 })
@@ -41,11 +47,11 @@ test("only the elements that actually moved go out again", () => {
 test("a change that leaves the scene version alone sends nothing", () => {
   const broadcaster = createSceneBroadcaster(() => NOW)
   const scene = [element("a", 1)]
-  broadcaster.delta(scene)
+  edit(broadcaster, scene)
 
   // Panning, selecting and hovering all re-fire onChange with the same scene.
-  expect(broadcaster.delta(scene)).toBeNull()
-  expect(broadcaster.delta(scene)).toBeNull()
+  expect(edit(broadcaster, scene)).toBeNull()
+  expect(edit(broadcaster, scene)).toBeNull()
 })
 
 test("what came in from the room is not echoed back out", () => {
@@ -55,7 +61,7 @@ test("what came in from the room is not echoed back out", () => {
   broadcaster.received(remote, remote)
 
   // The updateScene that applies it re-triggers onChange straight away.
-  expect(broadcaster.delta(remote)).toBeNull()
+  expect(edit(broadcaster, remote)).toBeNull()
 })
 
 test("a local edit on top of a received element sends only that element", () => {
@@ -63,7 +69,7 @@ test("a local edit on top of a received element sends only that element", () => 
   const reconciled = [element("a", 5), element("b", 2)]
   broadcaster.received(reconciled, reconciled)
 
-  expect(idsOf(broadcaster.delta([element("a", 6), element("b", 2)]))).toEqual([
+  expect(idsOf(edit(broadcaster, [element("a", 6), element("b", 2)]))).toEqual([
     "a",
   ])
 })
@@ -71,7 +77,7 @@ test("a local edit on top of a received element sends only that element", () => 
 test("the full sync repeats everything, including what has already been sent", () => {
   const broadcaster = createSceneBroadcaster(() => NOW)
   const scene = [element("a", 1), element("b", 1)]
-  broadcaster.delta(scene)
+  edit(broadcaster, scene)
 
   expect(idsOf(broadcaster.full(scene))).toEqual(["a", "b"])
 })
@@ -100,10 +106,10 @@ test("a local copy that wins a version tie still goes out in the catch-up", () =
 test("a full sync does not re-open the gate on a scene already broadcast", () => {
   const broadcaster = createSceneBroadcaster(() => NOW)
   const scene = [element("a", 4)]
-  broadcaster.delta(scene)
+  edit(broadcaster, scene)
   broadcaster.full(scene)
 
-  expect(broadcaster.delta(scene)).toBeNull()
+  expect(edit(broadcaster, scene)).toBeNull()
 })
 
 test("a deletion syncs, and stops syncing a day later", () => {

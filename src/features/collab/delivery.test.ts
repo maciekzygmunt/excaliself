@@ -146,3 +146,12 @@ test("an answer is late counted from the oldest frame waiting for one", () => {
   delivery.acknowledged(1)
   expect(delivery.isLate()).toBe(false)
 })
+
+test("an edit waiting for its batch is unsaved, but not late", () => {
+  const delivery = createDelivery()
+  delivery.open([element("a", 1)])
+  delivery.changed([element("a", 2)])
+  expect(delivery.isUnsaved()).toBe(true)
+  expect(delivery.isLate(true)).toBe(false)
+  expect(delivery.isLate()).toBe(true)
+})
