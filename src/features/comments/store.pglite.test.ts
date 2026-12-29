@@ -249,6 +249,24 @@ test("body validation comes before the missing drawing refusal", async () => {
   })
 })
 
+test("NUL in a first comment is refused before PostgreSQL binds the text", async () => {
+  await db.insert(drawings).values({
+    id: "in-trash",
+    name: "In trash",
+    space: "team",
+    createdBy: ada.id,
+    deletedAt: new Date(),
+    trashRootId: "in-trash",
+  })
+  const before = await db.$count(commentThreads)
+  for (const drawingId of ["team", "missing", "adas", "in-trash"]) {
+    await expect(start(bo.id, drawingId, "bad\0text")).rejects.toMatchObject({
+      reason: "invalid-text",
+    })
+  }
+  expect(await db.$count(commentThreads)).toBe(before)
+})
+
 test("a failed first comment leaves no empty thread and surfaces the database error", async () => {
   const before = await db.$count(commentThreads)
   await db.execute(

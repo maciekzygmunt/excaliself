@@ -37,6 +37,7 @@ type Person = { name: string; initials: string; image: string | null }
 
 const REFUSALS = {
   empty: "Write a comment first.",
+  "invalid-text": "Text cannot contain a null character (U+0000).",
   "too-long": `Comments can be up to ${MAX_COMMENT_LENGTH} characters.`,
   resolved: "Reopen this thread to reply.",
   "no-drawing": "Drawing not found",
@@ -53,12 +54,20 @@ export class CommentRefused extends Error {
   }
 }
 
+// PostgreSQL rejects NUL while binding parameters, even when the drawing
+// would yield no rows. Check the final anchor too: it may come from scene JSON.
+export function checkCommentText(...values: (string | undefined)[]) {
+  if (values.some((value) => value?.includes("\0")))
+    throw new CommentRefused("invalid-text")
+}
+
 /** The body as stored: trimmed, and checked against the limit. */
 export function commentBody(body: string): string {
   const trimmed = body.trim()
   if (!trimmed) throw new CommentRefused("empty")
   if ([...trimmed].length > MAX_COMMENT_LENGTH)
     throw new CommentRefused("too-long")
+  checkCommentText(trimmed)
   return trimmed
 }
 
@@ -215,6 +224,7 @@ export async function createThread(
 ): Promise<string> {
   const body = commentBody(input.body)
   const { anchor, drawingId } = input
+  checkCommentText(drawingId, anchor.elementId, input.via)
   const element = anchor.elementId === undefined ? null : anchor
   const now = sql.param(new Date(), commentThreads.createdAt)
 

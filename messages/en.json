@@ -1021,6 +1021,7 @@
   "comments_resolved": "Resolved",
   "comments_save_failed": "Your comment wasn't saved",
   "comments_error_empty": "Write a comment first.",
+  "comments_error_invalid_text": "Text cannot contain a null character (U+0000).",
   "comments_error_too_long": "Comments can be up to {max} characters.",
   "comments_error_resolved": "Reopen this thread to reply.",
   "comments_error_no_drawing": "This drawing is no longer available.",

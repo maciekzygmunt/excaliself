@@ -1021,6 +1021,7 @@
   "comments_resolved": "Erledigt",
   "comments_save_failed": "Dein Kommentar wurde nicht gespeichert",
   "comments_error_empty": "Schreib zuerst einen Kommentar.",
+  "comments_error_invalid_text": "Der Text darf kein Nullzeichen (U+0000) enthalten.",
   "comments_error_too_long": "Kommentare dürfen bis zu {max} Zeichen lang sein.",
   "comments_error_resolved": "Öffne diesen Thread wieder, um zu antworten.",
   "comments_error_no_drawing": "Diese Zeichnung ist nicht mehr verfügbar.",

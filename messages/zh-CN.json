@@ -983,6 +983,7 @@
   "comments_resolved": "已解决",
   "comments_save_failed": "你的评论未保存",
   "comments_error_empty": "请先写评论。",
+  "comments_error_invalid_text": "文本不能包含空字符 (U+0000)。",
   "comments_error_too_long": "评论最多 {max} 个字符。",
   "comments_error_resolved": "请重新打开此讨论串后再回复。",
   "comments_error_no_drawing": "此绘图已不可用。",

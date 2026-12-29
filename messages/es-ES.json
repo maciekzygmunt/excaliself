@@ -1059,6 +1059,7 @@
   "comments_resolved": "Resuelto",
   "comments_save_failed": "Tu comentario no se guardó",
   "comments_error_empty": "Escribe primero un comentario.",
+  "comments_error_invalid_text": "El texto no puede contener un carácter nulo (U+0000).",
   "comments_error_too_long": "Los comentarios pueden tener hasta {max} caracteres.",
   "comments_error_resolved": "Reabre este hilo para responder.",
   "comments_error_no_drawing": "Este dibujo ya no está disponible.",

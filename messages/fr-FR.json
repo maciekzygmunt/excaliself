@@ -1059,6 +1059,7 @@
   "comments_resolved": "Résolu",
   "comments_save_failed": "Votre commentaire n'a pas été enregistré",
   "comments_error_empty": "Écrivez d'abord un commentaire.",
+  "comments_error_invalid_text": "Le texte ne peut pas contenir de caractère nul (U+0000).",
   "comments_error_too_long": "Un commentaire peut contenir jusqu'à {max} caractères.",
   "comments_error_resolved": "Rouvrez ce fil pour répondre.",
   "comments_error_no_drawing": "Ce dessin n'est plus disponible.",
