@@ -50,6 +50,7 @@ function openRoom() {
         excalidrawAPI: api as never,
         storedFileIds,
         reconnecting,
+        mergeIncoming: () => {},
       }),
     { initialProps: { reconnecting: false } },
   )
@@ -186,6 +187,7 @@ function openStored() {
       excalidrawAPI: api as never,
       storedFileIds,
       reconnecting: false,
+      mergeIncoming: () => {},
     }),
   )
   return { result, unmount, addFiles }

@@ -157,8 +157,17 @@ export function useRoomFiles(options: {
   storedFileIds: readonly string[]
   /** The Room dropped; failed uploads wait until it is back. */
   reconnecting: boolean
+  /** Puts the Room's waiting edits on the canvas. */
+  mergeIncoming: () => void
 }) {
-  const { room, source, excalidrawAPI, storedFileIds, reconnecting } = options
+  const {
+    room,
+    source,
+    excalidrawAPI,
+    storedFileIds,
+    reconnecting,
+    mergeIncoming,
+  } = options
 
   const apiRef = useRef(excalidrawAPI)
   apiRef.current = excalidrawAPI
@@ -415,6 +424,8 @@ export function useRoomFiles(options: {
           else if (outcome === "rate-limited") toastImageRateLimited()
           else if (outcome === "invalid") toastImageInvalid()
           else if (outcome === "failed") toastImageUploadFailed()
+          // A waiting copy of the image would win over the status.
+          mergeIncoming()
           markImageStatus(
             api,
             file.fileId,
@@ -425,7 +436,7 @@ export function useRoomFiles(options: {
         void upload.finally(() => uploadsRef.current.delete(upload))
       }
     },
-    [retryUploads],
+    [retryUploads, mergeIncoming],
   )
   uploadPendingRef.current = uploadPending
 

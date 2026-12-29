@@ -52,6 +52,16 @@ const BACKPRESSURE_BYTES = 8 * 1024
 /** How often `unsaved` is worked out. */
 const UNSAVED_CHECK_MS = 1_000
 
+const USER_ACTIONS = [
+  "pointerdown",
+  "pointerup",
+  "keydown",
+  "copy",
+  "cut",
+  "paste",
+  "drop",
+] as const
+
 /** Messages that act on the canvas, so they wait until it has its own scene. */
 type CanvasMessage = Extract<
   ServerMessage,
@@ -215,6 +225,9 @@ export function useRoom(options: {
     [],
   )
 
+  /** Merges the Room's edits that wait, for whoever acts on the scene. */
+  const mergeIncoming = useCallback(() => incomingRef.current.flush(), [])
+
   // Image bytes ride HTTP, not the socket.
   const files = useRoomFiles({
     room,
@@ -223,6 +236,7 @@ export function useRoom(options: {
     storedFileIds,
     reconnecting:
       connectionStatus !== "connecting" && connectionStatus !== "connected",
+    mergeIncoming,
   })
   const { uploadPending, fetchMissing, flushUploads, imagesLoaded } = files
 
@@ -255,9 +269,6 @@ export function useRoom(options: {
     if (isUnsaved()) return
     for (const resolve of flushedRef.current.splice(0)) resolve()
   }, [isUnsaved])
-
-  /** Merges the Room's edits that wait, for a reader that acts on the scene. */
-  const mergeIncoming = useCallback(() => incomingRef.current.flush(), [])
 
   /** Resolves once the Room has every edit. Rejects at once with no Room. */
   const flushScene = useCallback(async () => {
@@ -586,6 +597,18 @@ export function useRoom(options: {
     forgetConnection,
     settleFlushes,
   ])
+
+  // What the user does, such as copy, undo, export or comment, acts on the
+  // scene with every edit that is here. Ahead of Excalidraw's own listeners.
+  useEffect(() => {
+    if (!room) return
+    for (const type of USER_ACTIONS)
+      window.addEventListener(type, mergeIncoming, true)
+    return () => {
+      for (const type of USER_ACTIONS)
+        window.removeEventListener(type, mergeIncoming, true)
+    }
+  }, [room, mergeIncoming])
 
   // Polled, as edits and answers come too often for React state.
   useEffect(() => {

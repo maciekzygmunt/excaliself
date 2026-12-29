@@ -1,14 +1,22 @@
 import type { SceneElement } from "./protocol"
 import { shouldDiscardRemoteElement } from "./reconcile"
 
-/** A merge walks the whole scene, so a busy Room's edits share one. */
-export const MERGE_INTERVAL_MS = 50
+/** A merge that takes longer, drawing included, can't keep up with a drag. */
+export const SLOW_MERGE_MS = 1000 / 60
+
+/** This many slow merges in a row are not a hiccup. */
+export const SLOW_MERGES = 3
+
+export const MAX_REST_MS = 200
 
 /**
- * The Room's edits on their way to the canvas. One that comes alone merges at
- * once; those that follow within the interval wait and merge together. Only the
- * newest copy of an element waits, by the merge's own rule, so a hidden tab with
- * slow timers holds one scene at most.
+ * The Room's edits on their way to the canvas. Each merges as it arrives. A
+ * merge walks the whole scene, so on a big drawing or a slow computer they can
+ * use up all the time there is. Then, and until merges are fast again, the
+ * canvas rests after each for as long as it took, and the edits that arrive
+ * meanwhile merge together.
+ *
+ * Only the newest copy of an element waits, by the merge's own rule.
  */
 export function createIncomingEdits(
   merge: (sent: SceneElement[], restored: SceneElement[]) => void,
@@ -18,6 +26,24 @@ export function createIncomingEdits(
     { sent: SceneElement; restored: SceneElement | undefined }
   >()
   let timer: ReturnType<typeof setTimeout> | null = null
+  /** How long the latest merges took, newest first. */
+  let costs: number[] = []
+  let restUntil = Number.NEGATIVE_INFINITY
+
+  /** Zero unless the latest merges were all slow. */
+  const rest = () => {
+    const cost = costs.length < SLOW_MERGES ? 0 : Math.min(...costs)
+    return cost > SLOW_MERGE_MS ? Math.min(cost, MAX_REST_MS) : 0
+  }
+
+  /** Two turns after a merge, the editor has rendered and drawn it. */
+  const timeMerge = (startedAt: number) =>
+    setTimeout(() =>
+      setTimeout(() => {
+        costs = [now() - startedAt, ...costs].slice(0, SLOW_MERGES)
+        restUntil = now() + rest()
+      }),
+    )
 
   /** For whoever needs the canvas up to date now. */
   const flush = () => {
@@ -30,15 +56,21 @@ export function createIncomingEdits(
     )
   }
 
-  const tick = () => {
+  const mergeWaiting = () => {
+    if (timer !== null) clearTimeout(timer)
     timer = null
     if (waiting.size === 0) return
-    try {
-      flush()
-    } finally {
-      // Counted from the end of the merge, so a slow one leaves time to draw.
-      timer = setTimeout(tick, MERGE_INTERVAL_MS)
+    const startedAt = now()
+    // A hidden tab has nothing to keep smooth, and its timers are held back.
+    if (document.hidden) return flush()
+    if (startedAt < restUntil) {
+      timer = setTimeout(mergeWaiting, restUntil - startedAt)
+      return
     }
+    flush()
+    // Until this one is timed.
+    restUntil = now() + rest()
+    timeMerge(startedAt)
   }
 
   return {
@@ -54,7 +86,7 @@ export function createIncomingEdits(
           restored: restoredById.get(element.id),
         })
       }
-      if (timer === null) tick()
+      mergeWaiting()
     },
     flush,
     clear() {
