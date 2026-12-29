@@ -849,6 +849,7 @@
   "palette_search": "Szukaj…",
   "palette_search_folders": "Szukaj folderów…",
   "palette_no_results": "Brak wyników",
+  "palette_drawings_cut": "Widzisz {shown} z {total} wyników. Pisz dalej, aby zawęzić wyszukiwanie.",
   "palette_section_move": "Przenieś do folderu",
   "palette_section_drawings": "Rysunki",
   "palette_section_goto": "Przejdź do",

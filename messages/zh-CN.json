@@ -756,6 +756,7 @@
   "palette_search": "搜索…",
   "palette_search_folders": "搜索文件夹…",
   "palette_no_results": "无结果",
+  "palette_drawings_cut": "显示 {total} 个结果中的 {shown} 个。继续输入以缩小范围。",
   "palette_section_move": "移到文件夹",
   "palette_section_drawings": "绘图",
   "palette_section_goto": "前往",

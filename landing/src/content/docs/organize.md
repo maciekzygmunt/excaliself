@@ -151,6 +151,10 @@ without them.
 Press <kbd>⌘K</kbd> or <kbd>Ctrl K</kbd> to find a drawing, go to a page, or
 run an action such as **New drawing**, **Rename**, or **Move to folder**.
 
+When many drawings match, the palette lists the best 50 and says how many there
+are. Type more to narrow them down, or search on **All drawings**, which has no
+limit.
+
 ## Export
 
 To save a drawing to your computer without opening it, open its **⋯** menu on

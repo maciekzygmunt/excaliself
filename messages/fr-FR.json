@@ -818,6 +818,7 @@
   "palette_search": "Rechercher…",
   "palette_search_folders": "Rechercher des dossiers…",
   "palette_no_results": "Aucun résultat",
+  "palette_drawings_cut": "{shown} résultats affichés sur {total}. Continuez à taper pour affiner la recherche.",
   "palette_section_move": "Déplacer vers un dossier",
   "palette_section_drawings": "Dessins",
   "palette_section_goto": "Aller à",

@@ -787,6 +787,7 @@
   "palette_search": "Suchen…",
   "palette_search_folders": "Ordner suchen…",
   "palette_no_results": "Keine Ergebnisse",
+  "palette_drawings_cut": "{shown} von {total} Treffern werden angezeigt. Tippe weiter, um die Suche einzugrenzen.",
   "palette_section_move": "In Ordner verschieben",
   "palette_section_drawings": "Zeichnungen",
   "palette_section_goto": "Gehe zu",

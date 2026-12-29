@@ -787,6 +787,7 @@
   "palette_search": "Search…",
   "palette_search_folders": "Search folders…",
   "palette_no_results": "No results",
+  "palette_drawings_cut": "Showing {shown} of {total} matches. Type more to narrow them down.",
   "palette_section_move": "Move to folder",
   "palette_section_drawings": "Drawings",
   "palette_section_goto": "Go to",

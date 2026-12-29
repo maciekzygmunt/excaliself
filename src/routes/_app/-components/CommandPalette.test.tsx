@@ -402,6 +402,49 @@ test("drawing matches rank best match first, not cache order", () => {
   expect(optionLabels()).toEqual(["Map", "Roadmap sketches"])
 })
 
+test("a long match list is cut after ranking, with the total in a hint", () => {
+  const minute = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, n))
+  const input = renderOpenPalette({
+    drawings: [
+      // The weakest matches lead the cache: scene text, then longer titles
+      ...Array.from({ length: 30 }, (_, i) =>
+        makeDrawing({
+          id: `text${i}`,
+          name: "Notes",
+          searchText: "map legend",
+        }),
+      ),
+      ...Array.from({ length: 60 }, (_, i) =>
+        makeDrawing({ id: `d${i}`, name: "Map sketch", updatedAt: minute(i) }),
+      ),
+      makeDrawing({ id: "exact", name: "Map" }),
+    ],
+  })
+  expect(input.getAttribute("aria-describedby")).toBeNull()
+
+  fireEvent.change(input, { target: { value: "map" } })
+  // Equal titles are cut by last edit: d59 down to d11 stay
+  expect(screen.getAllByRole("option").map((row) => row.id)).toEqual(
+    ["exact", ...Array.from({ length: 49 }, (_, i) => `d${59 - i}`)].map(
+      (id) => `command-palette-row-drawing-${id}`,
+    ),
+  )
+  const hint = screen.getByText(/^Showing 50 of 91 matches\./)
+  expect(input.getAttribute("aria-describedby")).toBe(hint.id)
+
+  // Arrow keys wrap over the shown rows only, never onto the hint
+  fireEvent.keyDown(input, { key: "ArrowUp" })
+  expect(input.getAttribute("aria-activedescendant")).toBe(
+    "command-palette-row-drawing-d11",
+  )
+
+  fireEvent.change(input, { target: { value: "map sketch" } })
+  expect(screen.getByText(/^Showing 50 of 60 matches\./)).toBeDefined()
+  fireEvent.change(input, { target: { value: "legend" } })
+  expect(screen.getAllByRole("option")).toHaveLength(30)
+  expect(screen.queryByText(/^Showing/)).toBeNull()
+})
+
 test("scene-text matches follow title matches and show the matching words", () => {
   const input = renderOpenPalette({
     drawings: [
