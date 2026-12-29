@@ -81,6 +81,9 @@ location / {
 }
 ```
 
+The app compresses its own pages and data, so leave compression off in the
+proxy.
+
 ## Upgrade or pin a version
 
 ```bash
