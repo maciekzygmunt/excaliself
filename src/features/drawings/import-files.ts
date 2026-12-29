@@ -1,17 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { createClientOnlyFn } from "@tanstack/react-start"
 import { useCallback } from "react"
 import { toast } from "sonner"
 import type { Space } from "@/db/schema"
+import { clientOnlyImport } from "@/lib/client-only-import"
 import { mapPool } from "@/lib/map-pool"
 import { m } from "@/paraglide/messages"
 import { drawingsQueryOptions } from "./queries"
 import { importDrawingFile } from "./server"
 
 // Client-only: @excalidraw/excalidraw is not server-safe.
-const loadExcalidraw = createClientOnlyFn(
-  () => import("@excalidraw/excalidraw"),
-)
+const loadExcalidraw = import.meta.env.SSR
+  ? clientOnlyImport
+  : () => import("@excalidraw/excalidraw")
 
 /** "Plan.excalidraw" → "Plan", also for .json and .excalidraw.png exports. */
 const drawingName = (fileName: string) =>

@@ -1,13 +1,15 @@
-import { createClientOnlyFn } from "@tanstack/react-start"
 import { toast } from "sonner"
 import { fetchRoomFiles } from "@/features/collab/file-transport"
 import { roomPathForDrawing } from "@/features/collab/room-url"
+import { clientOnlyImport } from "@/lib/client-only-import"
 import { mapPool } from "@/lib/map-pool"
 import { m } from "@/paraglide/messages"
 import { getDrawing } from "./server"
 
 // Lazy: keeps Excalidraw out of the SSR bundle and the Home chunk
-const loadExportFile = createClientOnlyFn(() => import("./export-file"))
+const loadExportFile = import.meta.env.SSR
+  ? clientOnlyImport
+  : () => import("./export-file")
 
 /** Loads a drawing with its images as an `.excalidraw` file, without opening it. */
 export async function fetchDrawingFile(id: string): Promise<File> {

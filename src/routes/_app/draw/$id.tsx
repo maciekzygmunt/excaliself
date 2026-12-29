@@ -5,7 +5,6 @@ import {
   redirect,
   useNavigate,
 } from "@tanstack/react-router"
-import { createClientOnlyFn } from "@tanstack/react-start"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Mark } from "@/components/identity"
@@ -24,6 +23,7 @@ import {
 import { syncDeviceDrawingNow, toastCopied } from "@/features/offline/sync"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { trashQueryOptions } from "@/features/trash/queries"
+import { clientOnlyImport } from "@/lib/client-only-import"
 import { useDocumentTitle } from "@/lib/document-title"
 import { m } from "@/paraglide/messages"
 import { TrashedDrawingBanner } from "../-components/TrashedDrawingBanner"
@@ -31,7 +31,9 @@ import { TrashedDrawingBanner } from "../-components/TrashedDrawingBanner"
 // Client-only so the server bundle never includes @excalidraw/excalidraw.
 // Unlike React's lazy, it doesn't suspend once it is loaded.
 const DrawingCanvas = lazyRouteComponent(
-  createClientOnlyFn(() => import("../-components/DrawingCanvas")),
+  import.meta.env.SSR
+    ? clientOnlyImport
+    : () => import("../-components/DrawingCanvas"),
 )
 
 // What the page reads, so a save mirrored into the cache doesn't re-render it.

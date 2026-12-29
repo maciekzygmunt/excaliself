@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { createClientOnlyFn } from "@tanstack/react-start"
 import { lazy, Suspense } from "react"
+import { clientOnlyImport } from "@/lib/client-only-import"
 import { m } from "@/paraglide/messages"
 
 const OfflineWorkspace = lazy(
-  createClientOnlyFn(() => import("@/features/offline/OfflineWorkspace")),
+  import.meta.env.SSR
+    ? clientOnlyImport
+    : () => import("@/features/offline/OfflineWorkspace"),
 )
 
 export const Route = createFileRoute("/offline")({

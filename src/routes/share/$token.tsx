@@ -4,12 +4,12 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router"
-import { createClientOnlyFn } from "@tanstack/react-start"
 import { lazy, Suspense, useState } from "react"
 import { Mark } from "@/components/identity"
 import { resolveShareToken } from "@/features/shares/server"
 import { isOpenAsShared } from "@/features/spaces/server"
 import { useApplyTheme } from "@/hooks/use-theme"
+import { clientOnlyImport } from "@/lib/client-only-import"
 import { useDocumentTitle } from "@/lib/document-title"
 import { m } from "@/paraglide/messages"
 import { DeadLink } from "./-components/DeadLink"
@@ -19,9 +19,9 @@ import { SignInGate } from "./-components/SignInGate"
 import { TooManyAttempts } from "./-components/TooManyAttempts"
 
 // Client-only, so Excalidraw stays out of the server bundle.
-const loadSharedCanvas = createClientOnlyFn(
-  () => import("./-components/SharedCanvas"),
-)
+const loadSharedCanvas = import.meta.env.SSR
+  ? clientOnlyImport
+  : () => import("./-components/SharedCanvas")
 const SharedCanvas = lazy(loadSharedCanvas)
 
 const LoadingState = () => (
