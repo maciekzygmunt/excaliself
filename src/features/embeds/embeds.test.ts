@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, test } from "vitest"
 import { embedRenderer } from "./EmbedFrame"
 import { frameDocument, prepareHtml, survivingLinks } from "./html"

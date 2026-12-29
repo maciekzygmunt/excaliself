@@ -25,3 +25,10 @@ User-facing docs live in `landing/src/content/docs/` and publish to `excaliself.
 - When a change adds or changes something a user or self-hoster sees (a feature, a setting, an env var, a deploy step, a limit), update the docs in the same PR.
 - A new page is a markdown file there, plus one entry in the sidebar in `landing/src/lib/docs.ts`.
 - Docs describe what is on `main`. Do not document unmerged work.
+
+## Checks in shared worktrees
+
+Run focused tests while iterating, for example `pnpm test src/features/mcp/review`.
+On a busy machine, pass `--maxWorkers=4` or fewer. Have one agent run the
+full checks in CONTRIBUTING.md for each final revision. Reviewers can reuse
+those results for the same commit and run focused checks for their findings.
