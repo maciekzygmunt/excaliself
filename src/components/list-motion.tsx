@@ -35,6 +35,11 @@ function lookAt(item: HTMLElement) {
 }
 type Look = ReturnType<typeof lookAt>
 
+function isInView(item: HTMLElement) {
+  const { top, bottom } = item.getBoundingClientRect()
+  return bottom > 0 && top < innerHeight
+}
+
 type Before = {
   /** The first slot on screen. */
   start: number
@@ -71,6 +76,7 @@ function lookAround(items: HTMLElement[], { start, onScreen }: Before) {
  */
 function copyOf({ item, width, height }: Look) {
   const copy = item.cloneNode(true) as HTMLElement
+  copy.removeAttribute("id")
   copy.removeAttribute("data-motion-id")
   copy.setAttribute("inert", "")
   copy.setAttribute("aria-hidden", "true")
@@ -108,7 +114,8 @@ type Props = {
 export class ListMotion extends Component<Props> {
   private layer = createRef<HTMLDivElement>()
   private observer: IntersectionObserver | undefined
-  private onScreen = new WeakSet<Element>()
+  /** Missing: the observer hasn't seen it, like a card that scrolling mounted. */
+  private onScreen = new WeakMap<Element, boolean>()
   private moves = new Set<Animation>()
   private copies = new Map<string, HTMLElement>()
 
@@ -122,8 +129,7 @@ export class ListMotion extends Component<Props> {
   componentDidMount() {
     this.observer = new IntersectionObserver((entries) => {
       for (const { target, isIntersecting } of entries)
-        if (isIntersecting) this.onScreen.add(target)
-        else this.onScreen.delete(target)
+        this.onScreen.set(target, isIntersecting)
     })
     for (const item of this.items()) this.observer.observe(item)
   }
@@ -137,7 +143,9 @@ export class ListMotion extends Component<Props> {
     if (![...marked].some((id) => previous.includes(id) !== ids.includes(id)))
       return null
     const items = this.items()
-    const onScreen = items.filter((item) => this.onScreen.has(item))
+    const onScreen = items.filter(
+      (item) => this.onScreen.get(item) ?? isInView(item),
+    )
     return {
       start: Math.max(0, items.indexOf(onScreen[0])),
       onScreen: new Map(onScreen.map((item) => [idOf(item), lookAt(item)])),

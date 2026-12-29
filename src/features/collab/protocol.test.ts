@@ -74,6 +74,21 @@ test("selectedElementIds is rebuilt, so a peer can't smuggle arbitrary values th
   })
 })
 
+test.each([
+  ["absent", {}],
+  ["not an object", { selectedElementIds: ["a"], selectionSeq: "1" }],
+])(
+  "a selection that is %s is left out, not read as nothing selected",
+  (_label, extra) => {
+    const cursor = { pointer: { x: 0, y: 0, tool: "pointer" }, button: "up" }
+    const raw = JSON.stringify({
+      type: "MOUSE_LOCATION",
+      payload: { ...cursor, ...extra },
+    })
+    expect(parseClientMessage(raw)?.payload).toEqual(cursor)
+  },
+)
+
 test("garbage and unknown types are ignored rather than thrown", () => {
   expect(parseClientMessage('{"type":"UNKNOWN","payload":{}}')).toBeNull()
   expect(parseClientMessage("not json")).toBeNull()

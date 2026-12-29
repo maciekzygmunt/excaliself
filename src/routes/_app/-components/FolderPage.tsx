@@ -234,7 +234,7 @@ function FolderPath({ folder, path }: { folder: Folder; path: Folder[] }) {
   return (
     // Clear of a collapsed sidebar's reopen button, until the page is wide
     // enough to leave it the corner.
-    <div className="min-w-0 text-sm max-md:w-full md:-ml-1.5 md:flex md:grow md:min-h-8 md:items-center pointer-coarse:md:-my-1.5 md:max-xl:group-has-[[data-collapsible=offcanvas]]/sidebar-wrapper:pl-6">
+    <div className="min-w-0 text-sm max-md:w-full md:-ml-1.5 md:flex md:grow md:min-h-8 md:items-center pointer-coarse:md:-my-1.5 md:max-xl:group-data-[state=collapsed]/sidebar-wrapper:pl-6">
       <nav
         aria-label={m.folder_path()}
         className="max-md:-mx-4 md:contents pointer-coarse:max-md:relative"
