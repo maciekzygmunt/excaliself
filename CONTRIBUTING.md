@@ -20,6 +20,11 @@ pnpm lint
 
 The tests need Node 22.
 
+For a local bundling check, use `pnpm build:check`. It builds the client and
+server but skips Nitro's gzip and Brotli files. It writes the same `.output`
+directory as `pnpm build`. Run `pnpm build` again before deploying that
+directory or checking how the server delivers compressed assets.
+
 ## Updating Excalidraw
 
 `@excalidraw/excalidraw` is pinned to an exact pre-release build from
