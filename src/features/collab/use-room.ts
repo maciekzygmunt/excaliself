@@ -141,6 +141,8 @@ export function useRoom(options: {
   const fullSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const checkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const recheckRef = useRef(0)
+  /** The latest `takeEdits`, which queues the check that needs it. */
+  const takeEditsRef = useRef((_: readonly OrderedExcalidrawElement[]) => {})
   const pointersRef = useRef(new Map<string, PointerUpdate>())
   /** The selection last sent on this connection. Null `ids`: none yet. */
   const selectionRef = useRef<{
@@ -275,7 +277,10 @@ export function useRoom(options: {
       // The check still waits its turn on a slow uplink.
       if (isBackedUp()) return awaitCheck()
       const elements = apiRef.current?.getSceneElementsIncludingDeleted()
-      if (elements) sendScene(broadcasterRef.current.full(elements))
+      if (!elements) return
+      // As in `answerCheck`.
+      takeEditsRef.current(elements)
+      sendScene(broadcasterRef.current.full(elements))
     }, CHECK_TIMEOUT_MS)
   }, [sendScene, isBackedUp])
 
@@ -310,6 +315,7 @@ export function useRoom(options: {
     },
     [sendScene, queueFullSync],
   )
+  takeEditsRef.current = takeEdits
 
   const onChange = useCallback(
     (

@@ -928,6 +928,20 @@ test("a tab whose Room never answers the check sends its whole scene", async () 
   expect(graces.scene()).toEqual(adas.scene())
 })
 
+test("an edit first sent with the whole scene still counts as saved", async () => {
+  const { room, ada, adas } = await sharedRoom()
+  room.break({ toRoom: lose("SCENE_CHECK") })
+  ada.change([element("a", 2), element("b", 1), element("c", 1)])
+  const late = [element("a", 2), element("b", 2), element("c", 1)]
+  adas.setScene(late)
+  await room.fullSync()
+  expect(idsSent(ada.socket).at(-1)).toEqual(["a", "b", "c"])
+  // The canvas reports it only now.
+  ada.change(late)
+  await room.settle()
+  expect(ada.isUnsaved()).toBe(false)
+})
+
 test("a repair that is lost too is made again, but not forever", async () => {
   const { room, ada, adas, graces } = await sharedRoom()
   const ids = [["a"], ["a"]]
