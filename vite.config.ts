@@ -158,6 +158,35 @@ const config = defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              // The code Excalidraw shares with the app. Left to the default
+              // split, it sits in chunks that app changes rename, and every
+              // chunk importing them is renamed too: each release would make
+              // browsers download an unchanged Excalidraw again.
+              groups: [
+                {
+                  // Every page needs these.
+                  name: "vendor",
+                  test: /vite.preload-helper|[\\/]node_modules[\\/](react|react-dom|scheduler|use-sync-external-store|@floating-ui[\\/]utils)[\\/]/,
+                  priority: 1,
+                },
+                {
+                  // Kept apart: sign-in does not need the rest.
+                  name: "floating-ui",
+                  test: /[\\/]node_modules[\\/]@floating-ui[\\/]/,
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
   plugins: [
     // Compiles messages/*.json into src/paraglide; options in
     // project.inlang/paraglide.config.ts.
