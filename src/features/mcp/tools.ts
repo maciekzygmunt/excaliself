@@ -1114,9 +1114,10 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         )
       }
       try {
-        await updateDrawingFields(db, member, id, {
+        const space = await updateDrawingFields(db, member, id, {
           folderId: folderId ?? null,
         })
+        notifySpaces(member.id, [space], LISTS_CHANGED)
       } catch (error) {
         // The engine can't tell a hidden drawing from a Space mismatch.
         if (error instanceof Error && error.message === "Drawing not found") {
@@ -1126,7 +1127,6 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         }
         throw error
       }
-      await notifyItems(db, drawings, member.id, [id], LISTS_CHANGED)
       const folder = folderId
         ? folderPaths(await listFolders(db, member)).get(folderId)
         : undefined

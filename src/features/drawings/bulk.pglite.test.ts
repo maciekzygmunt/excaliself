@@ -64,11 +64,25 @@ test("a move to folder is all or nothing, and stays inside one space", async () 
   ).rejects.toThrow("Drawing not found")
   expect((await rows(["b-1"]))[0]?.folderId).toBeNull()
 
-  await moveDrawingsToFolder(db, member.id, ["b-1", "b-2"], "b-folder")
+  const spaces = await moveDrawingsToFolder(
+    db,
+    member.id,
+    ["b-1", "b-2"],
+    "b-folder",
+  )
+  expect(new Set(spaces)).toEqual(new Set(["private"]))
   expect((await rows(["b-1", "b-2"])).map((r) => r.folderId)).toEqual([
     "b-folder",
     "b-folder",
   ])
+
+  const mixed = await moveDrawingsToFolder(
+    db,
+    member.id,
+    ["b-1", "team-1"],
+    null,
+  )
+  expect(new Set(mixed)).toEqual(new Set(["private", "team"]))
 }, 30_000)
 
 test("trash makes each drawing its own unit, and fails whole on one it can't reach", async () => {

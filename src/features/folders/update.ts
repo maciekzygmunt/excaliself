@@ -14,13 +14,13 @@ export async function updateFolderFields(
   userId: string,
   id: string,
   fields: { name?: string; parentId?: string | null },
-): Promise<void> {
+): Promise<Space> {
   const update = async (tx: Pick<Db, "update">, space?: Space) => {
     // Access is enforced in the statement itself; zero rows means "not
     // found" so others can't tell a private folder exists. Trashed folders
     // are treated the same — no edits while in the trash — and so is a move
     // into a folder of another space.
-    const updated = await tx
+    const [updated] = await tx
       .update(folders)
       .set({ ...fields, updatedAt: new Date() })
       .where(
@@ -31,13 +31,14 @@ export async function updateFolderFields(
           space === undefined ? undefined : eq(folders.space, space),
         ),
       )
-      .returning({ id: folders.id })
-    if (updated.length === 0) throw new Error("Folder not found")
+      .returning({ space: folders.space })
+    if (!updated) throw new Error("Folder not found")
+    return updated.space
   }
 
   const { parentId } = fields
   if (parentId === undefined) return update(db)
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     if (parentId)
       return update(tx, await assertFolderTarget(tx, userId, parentId, id))
     const [space] = await lockFolderTreeOf(tx, "change", userId, folders, [id])
