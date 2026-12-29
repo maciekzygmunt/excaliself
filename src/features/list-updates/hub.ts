@@ -3,15 +3,7 @@
 
 import { processSingleton } from "@/lib/process-singleton"
 import { registerShutdownFlush } from "@/lib/socket/shutdown"
-import {
-  DRAWINGS_CHANGED,
-  drawingsChanged,
-  drawingsEdited,
-  FOLDERS_CHANGED,
-  LISTS_CHANGED,
-  type ListUpdate,
-  MAX_NAMED_DRAWINGS,
-} from "./protocol"
+import { DRAWINGS_CHANGED, LISTS_CHANGED, type ListUpdate } from "./protocol"
 
 type Listener = {
   userId: string
@@ -34,8 +26,6 @@ type Notice = Audience & { update: ListUpdate }
 export const QUIET_MS = 200
 /** A burst that never pauses still sends this often. */
 export const MAX_WAIT_MS = 1000
-/** Scene saves never stop while people draw, so they go out this often. */
-export const EDITS_WAIT_MS = 10_000
 /**
  * A page loads its lists before its socket opens. Changes this recent are
  * repeated to a new socket, so that gap loses nothing.
@@ -46,35 +36,13 @@ const hears = (listener: Listener, { to, exceptTab }: Audience) =>
   (!to || to.includes(listener.userId)) &&
   !(exceptTab && exceptTab === listener.tabId)
 
-const isEdit = (update: ListUpdate) => update.startsWith("edited:")
-
-/**
- * Sends each listener every frame it should hear, once. The drawings named to
- * it go in one frame.
- */
+/** Sends each listener every frame it should hear, once. */
 function send(listener: Listener, notices: Iterable<Notice>) {
   const updates = new Set<ListUpdate>()
-  const changed = new Set<string>()
-  const edited = new Set<string>()
-  for (const notice of notices) {
-    if (!hears(listener, notice)) continue
-    const ids = notice.update.split(":drawings:")[1]
-    const named = isEdit(notice.update) ? edited : changed
-    if (ids === undefined) updates.add(notice.update)
-    else for (const id of ids.split(",")) named.add(id)
-  }
-  if (Math.max(changed.size, edited.size) > MAX_NAMED_DRAWINGS)
-    updates.add(DRAWINGS_CHANGED)
-  // The whole list covers the drawings named.
-  if (!updates.has(LISTS_CHANGED) && !updates.has(DRAWINGS_CHANGED)) {
-    if (changed.size > 0) updates.add(drawingsChanged([...changed]))
-    if (edited.size > 0) updates.add(drawingsEdited([...edited]))
-  }
+  for (const notice of notices)
+    if (hears(listener, notice)) updates.add(notice.update)
   // A Private folder change covers a shared drawing change only for its owner.
-  if (updates.has(LISTS_CHANGED)) {
-    updates.delete(DRAWINGS_CHANGED)
-    updates.delete(FOLDERS_CHANGED)
-  }
+  if (updates.has(LISTS_CHANGED)) updates.delete(DRAWINGS_CHANGED)
   for (const update of updates) listener.notify(update)
 }
 
@@ -84,8 +52,6 @@ export function createListUpdateHub() {
   let hangUps = 0
   const pending = new Map<string, Notice>()
   let timer: ReturnType<typeof setTimeout> | undefined
-  const pendingEdits = new Map<string, Notice>()
-  let editsTimer: ReturnType<typeof setTimeout> | undefined
   let burstStartedAt = 0
   let recent: { at: number; notices: Notice[] }[] = []
 
@@ -94,9 +60,9 @@ export function createListUpdateHub() {
     recent = recent.filter(({ at }) => at >= oldest)
   }
 
-  const flush = (waiting: Map<string, Notice>) => {
-    const notices = [...waiting.values()]
-    waiting.clear()
+  const flush = () => {
+    const notices = [...pending.values()]
+    pending.clear()
     forgetOld()
     recent.push({ at: Date.now(), notices })
     for (const listener of listeners) send(listener, notices)
@@ -118,21 +84,12 @@ export function createListUpdateHub() {
       return () => listeners.delete(listener)
     },
 
-    /**
-     * Tells the audience's tabs, a moment later so a burst is one frame. An
-     * edit names one drawing, whose newest audience counts.
-     */
+    /** Tells the audience's tabs, a moment later so a burst is one frame. */
     notify(update: ListUpdate, audience: Audience = {}) {
       if (closing) return
-      const { to, exceptTab } = audience
-      if (isEdit(update)) {
-        if (pendingEdits.size === 0)
-          editsTimer = setTimeout(flush, EDITS_WAIT_MS, pendingEdits)
-        pendingEdits.set(update, { update, to, exceptTab })
-        return
-      }
       const now = Date.now()
       if (pending.size === 0) burstStartedAt = now
+      const { to, exceptTab } = audience
       // Only the newest library version matters.
       const key = update.startsWith("library:")
         ? "library"
@@ -142,7 +99,6 @@ export function createListUpdateHub() {
       timer = setTimeout(
         flush,
         Math.min(QUIET_MS, burstStartedAt + MAX_WAIT_MS - now),
-        pending,
       )
     },
 
@@ -166,7 +122,6 @@ export function createListUpdateHub() {
     closeAll() {
       closing = true
       clearTimeout(timer)
-      clearTimeout(editsTimer)
       for (const listener of listeners) listener.close()
     },
   }

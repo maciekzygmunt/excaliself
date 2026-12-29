@@ -12,8 +12,7 @@ import {
 import { useCanEditSpace } from "@/components/space-label"
 import { isFileDrag } from "@/features/drawings/file-drop"
 import { useImportDrawingFiles } from "@/features/drawings/import-files"
-import { useOptimisticDrawings } from "@/features/drawings/mutations"
-import { drawingsQueryOptions } from "@/features/drawings/queries"
+import { type Drawing, drawingsQueryOptions } from "@/features/drawings/queries"
 import { updateDrawing } from "@/features/drawings/server"
 import { type Folder, foldersQueryOptions } from "@/features/folders/queries"
 import { updateFolder } from "@/features/folders/server"
@@ -44,10 +43,11 @@ function useSidebarDnDValue({ foldersById }: Options) {
   const importFiles = useImportDrawingFiles()
   const canEditSpace = useCanEditSpace()
 
-  const { mutate: moveDrawing } = useOptimisticDrawings<
+  const { mutate: moveDrawing } = useOptimisticListMutation<
+    Drawing,
     Parameters<typeof updateDrawing>[0]
   >({
-    idsOf: ({ data }) => [data.id],
+    queryKey: drawingsQueryOptions().queryKey,
     mutationFn: updateDrawing,
     optimisticUpdate: (list, { data }) =>
       patchById(list, data.id, { folderId: data.updateData.folderId }),

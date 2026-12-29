@@ -1,5 +1,4 @@
 import {
-  focusManager,
   QueryClient,
   QueryClientProvider,
   QueryObserver,
@@ -15,7 +14,7 @@ import {
 import { getDrawingEdit } from "@/features/drawing-edits/server"
 import { useToggleStarDrawing } from "@/features/drawings/mutations"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
-import { getDrawingRows, getDrawings } from "@/features/drawings/server"
+import { getDrawings } from "@/features/drawings/server"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { getFolders } from "@/features/folders/server"
 import type { Library } from "@/features/library/queries"
@@ -28,10 +27,7 @@ import { RECONNECT_MAX_DELAY_MS } from "@/lib/socket/backoff"
 import {
   commentsChanged,
   DRAWINGS_CHANGED,
-  drawingsChanged,
-  drawingsEdited,
   editsChanged,
-  FOLDERS_CHANGED,
   LISTS_CHANGED,
   LIVE_CHANGED,
   libraryChanged,
@@ -45,7 +41,6 @@ import { useListUpdates } from "./use-list-updates"
 vi.mock("@/features/drawing-edits/server", () => ({ getDrawingEdit: vi.fn() }))
 vi.mock("@/features/drawings/server", () => ({
   getDrawings: vi.fn(),
-  getDrawingRows: vi.fn(),
   setDrawingStarred: vi.fn(async () => {}),
 }))
 vi.mock("@/features/folders/server", () => ({ getFolders: vi.fn() }))
@@ -127,7 +122,6 @@ test("each frame refetches only what it names", async () => {
   for (const [frame, keys] of [
     [LISTS_CHANGED, [LIST, ["folders"], DETAIL]],
     [DRAWINGS_CHANGED, [LIST, DETAIL]],
-    [FOLDERS_CHANGED, [["folders"]]],
     ["changed:unknown", [LIST, ["folders"], DETAIL]],
     [TRASH_CHANGED, [["trash"], DETAIL]],
     [
@@ -176,40 +170,6 @@ test.each([
     stopFolders()
   },
 )
-
-test("a frame that names drawings fetches their rows, and a hidden tab holds saves until it shows", async () => {
-  const { queryClient } = renderListUpdates()
-  sockets[0].open()
-  vi.mocked(getDrawings).mockClear()
-  vi.mocked(getDrawingRows).mockResolvedValue([])
-  const options = drawingsQueryOptions()
-  queryClient.setQueryData(options.queryKey, [])
-  const stop = new QueryObserver(queryClient, options).subscribe(() => {})
-  const receive = (frame: string) =>
-    act(async () => {
-      sockets[0].receive(frame)
-      await vi.advanceTimersByTimeAsync(0)
-    })
-  const asked = () =>
-    vi.mocked(getDrawingRows).mock.calls.map(([call]) => call.data)
-
-  await receive(drawingsChanged(["d1", "d2"]))
-  await receive(drawingsEdited(["d3"]))
-  expect(asked()).toEqual([["d1", "d2"], ["d3"]])
-
-  focusManager.setFocused(false)
-  await receive(drawingsEdited(["d4"]))
-  await receive(drawingsEdited(["d5", "d4"]))
-  expect(asked()).toHaveLength(2)
-  await act(async () => {
-    focusManager.setFocused(true)
-    await vi.advanceTimersByTimeAsync(0)
-  })
-  expect(asked().slice(2)).toEqual([["d4", "d5"]])
-  expect(getDrawings).not.toHaveBeenCalled()
-  focusManager.setFocused(undefined)
-  stop()
-})
 
 test("a list change leaves an open drawing alone, unless it left the list", async () => {
   const { queryClient } = renderListUpdates()

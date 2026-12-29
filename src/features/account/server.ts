@@ -16,10 +16,6 @@ import { ssoOnly } from "@/features/auth/sso"
 import { endRooms, rooms } from "@/features/collab/room-registry"
 import { evictUser } from "@/features/collab/room-session"
 import { listUpdates } from "@/features/list-updates/hub"
-import {
-  creditedDrawingIds,
-  notifyDrawings,
-} from "@/features/list-updates/notify"
 import { SPACES_CHANGED } from "@/features/list-updates/protocol"
 import { sharedSpacesOf } from "@/features/spaces/shared-spaces"
 import { auth } from "@/lib/auth"
@@ -116,7 +112,6 @@ export const changeEmail = createServerFn({ method: "POST" })
       throw error
     }
     listUpdates.notify(SPACES_CHANGED, { to: [userId] })
-    await notifyDrawings(db, await creditedDrawingIds(db, userId))
     return { ok: true }
   })
 
@@ -144,7 +139,6 @@ export const updateProfile = createServerFn({ method: "POST" })
       .set({ name: data.name, updatedAt: new Date() })
       .where(eq(users.id, userId))
     listUpdates.notify(SPACES_CHANGED, { to: [userId] })
-    await notifyDrawings(db, await creditedDrawingIds(db, userId))
   })
 
 // Session tokens are credentials — rows go to the client keyed by id only,
@@ -226,7 +220,6 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const userId = context.session.user.id
     const shared = await sharedDrawingIds(db, userId)
-    const credited = await creditedDrawingIds(db, userId)
     await hardDeleteUser(db, userId)
     // Hang up on their shared drawings' Rooms (the flush finds no row and
     // writes nothing), and on their seats in every other Room.
@@ -234,7 +227,6 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
     await Promise.all([endRooms(shared), evictUser(rooms, userId)])
     // The last other member leaving can hide Team.
     listUpdates.notify(SPACES_CHANGED)
-    await notifyDrawings(db, credited)
     // The session rows died with the user; sign out to clear the browser's
     // session cookie. Best-effort: the client hard-redirects to /login anyway.
     try {

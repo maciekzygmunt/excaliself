@@ -70,14 +70,12 @@ test("imports each new scene and keeps going past a failed one", async () => {
   vi.mocked(importExcalidrawPlusScene)
     .mockResolvedValueOnce({
       status: "imported",
-      id: "d1",
       space: "team",
       skippedImages: 1,
     })
     .mockRejectedValueOnce(new Error("Excalidraw+ answered 500: boom"))
     .mockResolvedValueOnce({
       status: "imported",
-      id: "d2",
       space: "team",
       skippedImages: 0,
     })

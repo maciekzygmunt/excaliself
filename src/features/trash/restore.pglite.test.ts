@@ -132,7 +132,6 @@ test("a Team folder unit restores whole for any member, under the nearest live f
 
   expect(await restoreFolderUnit(db, bea.id, "unit")).toEqual({
     originalParentGone: false,
-    drawingIds: ["swept"],
   })
 
   const rows = await db

@@ -1,7 +1,6 @@
 // This process's live Rooms. In-memory, so the app stays single-replica.
 
 import { db } from "@/db"
-import { notifyEdited } from "@/features/list-updates/notify"
 import { processSingleton } from "@/lib/process-singleton"
 import { registerShutdownFlush } from "@/lib/socket/shutdown"
 import {
@@ -17,15 +16,9 @@ import { loadRoomScene, saveRoomScene } from "./scene-store"
 
 /** One per process, so SIGTERM gets one shutdown handler, not one per bundle. */
 export const rooms: RoomRegistry = processSingleton("collab-rooms", () => {
-  const registry: RoomRegistry = createRoomRegistry(
+  const registry = createRoomRegistry(
     (roomId) => loadRoomScene(db, roomId),
-    async (roomId, elements, state) => {
-      const stored = await saveRoomScene(db, roomId, elements, state)
-      // Its lists show the edit time and search the text. Not on shutdown:
-      // every tab catches up on its next connection.
-      if (!registry.closing) void notifyEdited(db, roomId)
-      return stored
-    },
+    (roomId, elements, state) => saveRoomScene(db, roomId, elements, state),
   )
   registerShutdownFlush(() => closeAllRooms(registry))
   // Unref'd, so it never holds the process open.

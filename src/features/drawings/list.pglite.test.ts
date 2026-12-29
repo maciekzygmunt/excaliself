@@ -59,17 +59,6 @@ test("another member's huge Team drawing reaches the list cut short", async () =
   expect(huge?.name).toBe("n".repeat(MAX_NAME_LENGTH))
 }, 30_000)
 
-test("asking for rows by id returns only those the member can see", async () => {
-  await db.insert(drawings).values([
-    { id: "mine", name: "", createdBy: member.id },
-    { id: "unasked", name: "", createdBy: member.id },
-    { id: "theirs", name: "", createdBy: demoAdmin.id },
-    { id: "binned", name: "", createdBy: member.id, deletedAt: new Date() },
-  ])
-  const rows = await listDrawings(db, member.id, ["mine", "theirs", "binned"])
-  expect(rows.map(({ id }) => id)).toEqual(["mine"])
-}, 30_000)
-
 test("another member's Team folder name reaches the list cut short", async () => {
   await db.insert(folders).values({
     id: "long",

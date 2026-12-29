@@ -3,7 +3,6 @@ import { toast } from "sonner"
 import {
   drawingQueryOptions,
   drawingsQueryOptions,
-  refetchDrawingRows,
 } from "@/features/drawings/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { collectFolderSubtreeIds } from "@/features/folders/subtree"
@@ -80,7 +79,10 @@ export function useMoveToSpace() {
         void queryClient.invalidateQueries({
           queryKey: drawingShareQueryOptions(id).queryKey,
         })
-      void refetchDrawingRows(queryClient, drawingIds)
+      void queryClient.invalidateQueries({
+        queryKey: drawingsQueryOptions().queryKey,
+        exact: true,
+      })
       void queryClient.invalidateQueries(foldersQueryOptions())
       toast(m.spaces_moved({ space: cachedSpaceName(queryClient, space) }))
     },

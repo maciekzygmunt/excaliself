@@ -5,18 +5,10 @@ import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
 import { drawings, spaceMembers, spaces, users } from "@/db/schema"
 import { listUpdates } from "./hub"
-import {
-  notifyComments,
-  notifyDrawings,
-  notifyEdited,
-  notifyItems,
-} from "./notify"
+import { notifyComments, notifyItems } from "./notify"
 import {
   COMMENTS_CHANGED,
   commentsChanged,
-  DRAWINGS_CHANGED,
-  drawingsChanged,
-  drawingsEdited,
   LISTS_CHANGED,
   TRASH_CHANGED,
 } from "./protocol"
@@ -58,52 +50,18 @@ test("a change that touches a shared item is for everyone", async () => {
   expect(notify.mock.calls).toEqual([[LISTS_CHANGED, {}]])
 })
 
-const heard = () =>
-  notify.mock.calls.map(([update, audience]) => [
-    update,
-    audience?.to && [...audience.to].sort(),
-  ])
-
-test("a drawing is named only to those who can see it", async () => {
-  await notifyDrawings(db, ["adas", "acmes"])
-  await notifyEdited(db, "adas")
-  await notifyEdited(db, "acmes")
-  const acme = ["ada", "bo", demoAdmin.id].sort()
-  expect(heard()).toEqual([
-    [drawingsChanged(["adas"]), ["ada"]],
-    [drawingsChanged(["acmes"]), acme],
-    [drawingsEdited(["adas"]), ["ada"]],
-    [drawingsEdited(["acmes"]), acme],
-  ])
-})
-
-test("a drawing moved to another space is also named to the members who lose it", async () => {
-  await db.insert(spaces).values({ id: "beta", name: "Beta" })
-  await db.insert(spaceMembers).values({ spaceId: "beta", userId: "cy" })
-  await notifyDrawings(db, ["acmes"], "beta")
-  expect(heard()).toEqual([
-    [drawingsChanged(["acmes"]), ["ada", "bo", demoAdmin.id].sort()],
-    [drawingsChanged(["acmes"]), ["cy", demoAdmin.id].sort()],
-  ])
-})
-
-test("a failed viewer lookup still announces the change, without its drawing", async () => {
-  vi.spyOn(console, "error").mockImplementationOnce(() => {})
-  await notifyDrawings({} as Db, ["adas"])
-  expect(notify.mock.calls).toEqual([[DRAWINGS_CHANGED]])
-})
-
 test("a comment is announced only to those who can see its drawing", async () => {
   await notifyComments(db, "adas", "tab-1")
   await notifyComments(db, "acmes")
-  expect(heard()).toEqual([
-    [commentsChanged("adas"), ["ada"]],
-    // Its members, viewers too, and the admin. Not Cy.
-    [commentsChanged("acmes"), ["ada", "bo", demoAdmin.id].sort()],
+  const heard = notify.mock.calls.map(([update, audience]) => [
+    update,
+    audience?.to && [...audience.to].sort(),
+    audience?.exceptTab,
   ])
-  expect(notify.mock.calls.map(([, audience]) => audience?.exceptTab)).toEqual([
-    "tab-1",
-    undefined,
+  expect(heard).toEqual([
+    [commentsChanged("adas"), ["ada"], "tab-1"],
+    // Its members, viewers too, and the admin. Not Cy.
+    [commentsChanged("acmes"), ["ada", "bo", demoAdmin.id].sort(), undefined],
   ])
 })
 

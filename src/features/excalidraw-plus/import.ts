@@ -34,7 +34,7 @@ export type ImportScene = {
 }
 
 export type ImportResult =
-  | { status: "imported"; id: string; space: Space; skippedImages: number }
+  | { status: "imported"; space: Space; skippedImages: number }
   /** A drawing the member can see already came from this scene. */
   | { status: "exists" }
 
@@ -102,7 +102,6 @@ export async function importScene(
 
     return {
       status: "imported" as const,
-      id: drawingId,
       space,
       skippedImages: prepared.skippedImages,
     }

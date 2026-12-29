@@ -5,11 +5,8 @@ import { and, eq, ne } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { drawings, PRIVATE_SPACE } from "@/db/schema"
-import { notifyDrawings, notifySpaces } from "@/features/list-updates/notify"
-import {
-  FOLDERS_CHANGED,
-  TRASH_CHANGED,
-} from "@/features/list-updates/protocol"
+import { notifySpaces } from "@/features/list-updates/notify"
+import { LISTS_CHANGED, TRASH_CHANGED } from "@/features/list-updates/protocol"
 import { authMiddleware } from "@/middleware/auth"
 import { visibleLiveTo } from "./access"
 import { moveItemToSpace } from "./move-live"
@@ -40,10 +37,10 @@ export const moveToSpace = createServerFn({ method: "POST" })
       data.folderId,
       data.sourceSpace,
     )
-    await notifyDrawings(db, moved, data.sourceSpace)
+    notifySpaces(userId, [data.space], LISTS_CHANGED)
     // A folder takes the trashed items inside it along.
     if (data.item.type === "folder")
-      notifySpaces(userId, [data.space], FOLDERS_CHANGED, TRASH_CHANGED)
+      notifySpaces(userId, [data.space], TRASH_CHANGED)
     return moved
   })
 

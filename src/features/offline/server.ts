@@ -7,7 +7,7 @@ import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
 import { rooms } from "@/features/collab/room-registry"
 import { MAX_NAME_LENGTH } from "@/features/drawings/list-columns"
 import { listUpdates } from "@/features/list-updates/hub"
-import { drawingsChanged } from "@/features/list-updates/protocol"
+import { LISTS_CHANGED } from "@/features/list-updates/protocol"
 import { authMiddleware } from "@/middleware/auth"
 import { writeDeviceDrawing } from "./device-write"
 
@@ -37,6 +37,6 @@ export const syncDeviceDrawing = createServerFn({ method: "POST" })
       rooms,
     )
     // Only Private drawings are kept on a device.
-    listUpdates.notify(drawingsChanged([input.id]), { to: [userId] })
+    listUpdates.notify(LISTS_CHANGED, { to: [userId] })
     return result
   })

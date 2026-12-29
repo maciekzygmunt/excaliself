@@ -195,7 +195,7 @@ export function DrawingCanvas({
     enabled: !readOnly,
   })
 
-  // The pushed list also carries the space, so a tab that missed a move to a
+  // The polled list also carries the space, so a tab that missed a move to a
   // shared space (another tab, another device) flips without waiting for its
   // next save to be refused. Nothing moves back to Private, so either source
   // saying shared wins; the list, updated by every move, comes first.

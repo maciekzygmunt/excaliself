@@ -1,19 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import {
-  createListUpdateHub,
-  EDITS_WAIT_MS,
-  MAX_WAIT_MS,
-  QUIET_MS,
-  REPLAY_MS,
-} from "./hub"
+import { createListUpdateHub, MAX_WAIT_MS, QUIET_MS, REPLAY_MS } from "./hub"
 import {
   DRAWINGS_CHANGED,
-  drawingsChanged,
-  drawingsEdited,
-  FOLDERS_CHANGED,
   LISTS_CHANGED,
   libraryChanged,
-  MAX_NAMED_DRAWINGS,
   SPACES_CHANGED,
   TRASH_CHANGED,
 } from "./protocol"
@@ -136,60 +126,6 @@ test("only tabs hearing the full change skip the drawing frame, including on rep
     expect(tab.notify.mock.calls).toEqual([[LISTS_CHANGED]])
   for (const tab of [bob, join("bob")])
     expect(tab.notify.mock.calls).toEqual([[DRAWINGS_CHANGED]])
-})
-
-test("a tab hears one frame naming only its own drawings, also on replay", () => {
-  const { hub, join } = setup()
-  const ada = join("ada")
-  const bob = join("bob")
-  hub.notify(drawingsChanged(["team"]), { to: ["ada", "bob"] })
-  hub.notify(drawingsChanged(["adas", "team"]), { to: ["ada"] })
-  hub.notify(FOLDERS_CHANGED)
-  settle()
-
-  for (const tab of [ada, join("ada")])
-    expect(tab.notify.mock.calls).toEqual([
-      [FOLDERS_CHANGED],
-      [drawingsChanged(["team", "adas"])],
-    ])
-  for (const tab of [bob, join("bob")])
-    expect(tab.notify.mock.calls).toEqual([
-      [FOLDERS_CHANGED],
-      [drawingsChanged(["team"])],
-    ])
-})
-
-test("a whole-list change covers named drawings, and too many of them become one", () => {
-  const { hub, join } = setup()
-  const ada = join("ada")
-  hub.notify(drawingsChanged(["d1"]))
-  hub.notify(FOLDERS_CHANGED)
-  hub.notify(LISTS_CHANGED)
-  settle()
-  for (let i = 0; i <= MAX_NAMED_DRAWINGS; i++)
-    hub.notify(drawingsChanged([`d${i}`]))
-  settle()
-  expect(ada.notify.mock.calls).toEqual([[LISTS_CHANGED], [DRAWINGS_CHANGED]])
-})
-
-test("scene saves go out together, each drawing once, and don't hold up a change", () => {
-  const { hub, join } = setup()
-  const ada = join("ada")
-  const bob = join("bob")
-  for (let waited = 0; waited < EDITS_WAIT_MS; waited += 1000) {
-    hub.notify(drawingsEdited(["d1"]), { to: ["ada", "bob"] })
-    hub.notify(drawingsEdited(["adas"]), { to: ["ada"] })
-    if (waited === 0) hub.notify(drawingsChanged(["d2"]))
-    vi.advanceTimersByTime(1000)
-  }
-  expect(ada.notify.mock.calls).toEqual([
-    [drawingsChanged(["d2"])],
-    [drawingsEdited(["d1", "adas"])],
-  ])
-  expect(bob.notify.mock.calls).toEqual([
-    [drawingsChanged(["d2"])],
-    [drawingsEdited(["d1"])],
-  ])
 })
 
 test("a burst that never pauses still gets through", () => {

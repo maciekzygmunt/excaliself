@@ -144,13 +144,12 @@ export async function restoreDrawingUnits(
  * Restores a folder trash unit: everything trashFolder(id) swept, with the
  * subtree intact. The root folder lands like a drawing does (see
  * restoreDrawingUnit), flagged as `originalParentGone` for the toast.
- * `drawingIds`: the drawings that came back with it.
  */
 export async function restoreFolderUnit(
   db: Db,
   actor: Actor,
   id: string,
-): Promise<{ originalParentGone: boolean; drawingIds: string[] }> {
+): Promise<{ originalParentGone: boolean }> {
   return db.transaction(async (tx) => {
     const [space] = await lockFolderTreeOf(tx, "change", actor, folders, [id])
     if (space === undefined) throw new Error("Folder not found")
@@ -168,14 +167,12 @@ export async function restoreFolderUnit(
     const root = restored.find((folder) => folder.id === id)
     if (!root) throw new Error("Folder not found")
 
-    const swept = await tx
+    await tx
       .update(drawings)
       .set(UNTRASHED)
       .where(and(eq(drawings.trashRootId, id), editableBy(drawings, actor)))
-      .returning({ id: drawings.id })
-    const drawingIds = swept.map((drawing) => drawing.id)
 
-    if (!root.parentId) return { originalParentGone: false, drawingIds }
+    if (!root.parentId) return { originalParentGone: false }
 
     const landingOf = await landingsIn(tx, actor, [space])
     const { landingId, originalGone } = landingOf(space, root.parentId)
@@ -185,6 +182,6 @@ export async function restoreFolderUnit(
         .set({ parentId: landingId })
         .where(eq(folders.id, id))
     }
-    return { originalParentGone: originalGone, drawingIds }
+    return { originalParentGone: originalGone }
   })
 }

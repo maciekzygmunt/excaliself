@@ -10,9 +10,10 @@ import { drawings, PRIVATE_SPACE } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { endTrashedRooms } from "@/features/collab/room-registry"
 import { listUpdates } from "@/features/list-updates/hub"
-import { notifyDrawings, notifyItems } from "@/features/list-updates/notify"
+import { notifyItems, notifySpaces } from "@/features/list-updates/notify"
 import {
-  drawingsChanged,
+  DRAWINGS_CHANGED,
+  LISTS_CHANGED,
   TRASH_CHANGED,
 } from "@/features/list-updates/protocol"
 import { moveDrawingsToSpaceLive } from "@/features/spaces/move-live"
@@ -32,7 +33,7 @@ export const setDrawingsStarred = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const userId = context.session.user.id
     await starDrawings(db, userId, data.ids, data.starred)
-    listUpdates.notify(drawingsChanged(data.ids), { to: [userId] })
+    listUpdates.notify(DRAWINGS_CHANGED, { to: [userId] })
   })
 
 export const moveDrawingsToFolder = createServerFn({ method: "POST" })
@@ -40,8 +41,13 @@ export const moveDrawingsToFolder = createServerFn({ method: "POST" })
   .validator(z.object({ ids, folderId: z.string().nullable() }))
   .handler(async ({ data, context }) => {
     const userId = context.session.user.id
-    await moveDrawingsToFolderEngine(db, userId, data.ids, data.folderId)
-    await notifyDrawings(db, data.ids)
+    const spaces = await moveDrawingsToFolderEngine(
+      db,
+      userId,
+      data.ids,
+      data.folderId,
+    )
+    notifySpaces(userId, spaces, DRAWINGS_CHANGED)
   })
 
 export const trashDrawings = createServerFn({ method: "POST" })
@@ -54,8 +60,7 @@ export const trashDrawings = createServerFn({ method: "POST" })
       userId,
       name: userDisplayName(context.session.user),
     })
-    await notifyDrawings(db, data)
-    await notifyItems(db, drawings, userId, data, TRASH_CHANGED)
+    await notifyItems(db, drawings, userId, data, LISTS_CHANGED, TRASH_CHANGED)
   })
 
 /** Undo for trashDrawings. Each drawing lands as a single restore does. */
@@ -65,8 +70,7 @@ export const restoreDrawings = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const userId = context.session.user.id
     await restoreDrawingUnits(db, userId, data)
-    await notifyDrawings(db, data)
-    await notifyItems(db, drawings, userId, data, TRASH_CHANGED)
+    await notifyItems(db, drawings, userId, data, LISTS_CHANGED, TRASH_CHANGED)
   })
 
 /**
@@ -91,5 +95,5 @@ export const moveDrawingsToSpace = createServerFn({ method: "POST" })
       data.space,
       data.sourceSpace,
     )
-    await notifyDrawings(db, data.ids, data.sourceSpace)
+    notifySpaces(userId, [data.space], LISTS_CHANGED)
   })
