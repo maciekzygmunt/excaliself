@@ -108,7 +108,7 @@ test("a long list links every item, and fills in the rows that come near", () =>
   const nodes = drawings(500)
   render(tree(nodes), { wrapper: list })
   expect(names()).toEqual(nodes.map(nameOf))
-  expect(fullRows()).toHaveLength(40)
+  expect(fullRows()).toHaveLength(41)
 
   fillNext()
   expect(isFull("Drawing d59")).toBe(true)
@@ -133,7 +133,9 @@ test("the server sends the open row, or the folder it is in, as a full one", () 
 })
 
 test("a light row opens its page in the app, and its full row takes over its focus", () => {
-  render(tree([...drawings(400), folder("f1")]), { wrapper: list })
+  render(tree([...drawings(400), folder("f1"), drawing("last")]), {
+    wrapper: list,
+  })
   const row = link("Drawing d45")
   act(() => row.focus())
   fireEvent.click(row)
@@ -156,7 +158,9 @@ test("a light row opens its page in the app, and its full row takes over its foc
 })
 
 test("a drop on a light folder goes into it", () => {
-  render(tree([...drawings(400), folder("f1")]), { wrapper: list })
+  render(tree([...drawings(400), folder("f1"), drawing("last")]), {
+    wrapper: list,
+  })
   fireEvent.drop(link("Folder f1"))
   expect(drop).toHaveBeenCalledWith({ type: "folder", id: "f1", space: "team" })
 })

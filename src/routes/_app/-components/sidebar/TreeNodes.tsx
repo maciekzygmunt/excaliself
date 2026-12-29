@@ -19,8 +19,8 @@ const GROUP = 20
  * lead to it, so switching drawings leaves every other memoized row alone.
  *
  * A full row costs a lot more than its name: a menu, a rename, drag and drop.
- * In a long list only the first rows and those around the open item start with
- * them. The rest are links of the same height until they are near the screen.
+ * In a long list only the first rows, the last (where Shift+Tab comes in) and
+ * those around the open item start with them. The rest are links of the same height until they are near the screen.
  * A full row stays one, so it keeps its focus, rename and open folders.
  */
 export function TreeNodes({
@@ -37,7 +37,9 @@ export function TreeNodes({
   const [light, setLight] = useState<ReadonlySet<string>>(
     () =>
       new Set(
-        nodes.length > PLAIN_LIMIT ? nodes.slice(FIRST).map(treeNodeKey) : [],
+        nodes.length > PLAIN_LIMIT
+          ? nodes.slice(FIRST, -1).map(treeNodeKey)
+          : [],
       ),
   )
   const fillIn = (nodes: TreeNode[]) =>
