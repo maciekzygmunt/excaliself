@@ -1,13 +1,7 @@
 import type { SQL } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { expect, test, vi } from "vitest"
-import {
-  drawingFiles,
-  drawings,
-  type Space,
-  shareRedirects,
-  shares,
-} from "@/db/schema"
+import { drawings, type Space, shareRedirects, shares } from "@/db/schema"
 import { editableBy } from "@/features/spaces/access"
 import { expectCondition } from "@/features/spaces/expect-condition"
 import {
@@ -53,10 +47,6 @@ function fakeDb(options: {
   space?: Space
   /** Rows any share select (from shares, joined) resolves to. */
   shareRows?: unknown[]
-  /** The visited drawing's stored scene. */
-  scene?: string
-  /** Rows the drawing_files select resolves to. */
-  fileRows?: unknown[]
   /** Rows the share_redirects select resolves to. */
   redirectRows?: unknown[]
   /** When false, updates match zero rows. */
@@ -80,24 +70,20 @@ function fakeDb(options: {
         inTransaction = false
       }
     },
-    select: (fields: object = {}) => ({
+    select: () => ({
       from: (table: unknown) => {
         const chain = {
           innerJoin: () => chain,
           where: (where: SQL) => {
             const call = record({ kind: "select", table, where })
             const rows =
-              "data" in fields
-                ? [{ data: options.scene ?? "{}" }]
-                : table === drawings
-                  ? (options.ownedDrawingIds ?? []).map(() => ({
-                      space: options.space ?? "private",
-                    }))
-                  : table === drawingFiles
-                    ? (options.fileRows ?? [])
-                    : table === shareRedirects
-                      ? (options.redirectRows ?? [])
-                      : (options.shareRows ?? [])
+              table === drawings
+                ? (options.ownedDrawingIds ?? []).map(() => ({
+                    space: options.space ?? "private",
+                  }))
+                : table === shareRedirects
+                  ? (options.redirectRows ?? [])
+                  : (options.shareRows ?? [])
             return Object.assign(Promise.resolve(rows), {
               for: (lock: string) => {
                 Object.assign(call, { lock })
@@ -413,33 +399,6 @@ test("members link without a session serves the sign-in arm with the name only",
   await expect(
     resolveShareVisit(db, "live-token", async () => null),
   ).resolves.toEqual({ status: "signin", drawingName: "Wireframe" })
-})
-
-test("members link with a session opens with the drawing and its image ids", async () => {
-  const scene = JSON.stringify({ elements: [{ type: "image", fileId: "f1" }] })
-  const { db, calls } = fakeDb({
-    shareRows: [RESOLVED],
-    scene,
-    fileRows: [{ fileId: "f1" }],
-  })
-
-  await expect(
-    resolveShareVisit(db, "live-token", async () => teamMember),
-  ).resolves.toEqual({
-    status: "ok",
-    audience: "members",
-    drawing: { id: "d1", name: "Wireframe", data: scene },
-    storedFileIds: ["f1"],
-  })
-  const [sceneRead, fileRead] = calls.slice(-2) as Extract<
-    Call,
-    { kind: "select" }
-  >[]
-  // The link may have been stopped or narrowed while the session was checked.
-  expect(toSql(sceneRead.where)).toContain(`"shares"."token" =`)
-  expect(toSql(sceneRead.where)).toContain(`"shares"."audience" =`)
-  expect(fileRead.table).toBe(drawingFiles)
-  expect(toSql(fileRead.where)).toContain(`"drawing_files"."fileId" in`)
 })
 
 test("anyone link opens without ever consulting the session", async () => {

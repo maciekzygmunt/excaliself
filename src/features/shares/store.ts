@@ -1,7 +1,7 @@
 // Share-link persistence, kept out of server.ts so tests can use a fake db.
 
 import { randomBytes, randomUUID } from "node:crypto"
-import { and, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, eq, exists, inArray, isNull, sql } from "drizzle-orm"
 import type { Db } from "@/db"
 import {
   drawingFiles,
@@ -17,6 +17,7 @@ import {
   editableBy,
   isSharedSpace,
   type SpaceMember,
+  teamMembership,
 } from "@/features/spaces/access"
 import {
   resolveShareAccess,
@@ -285,53 +286,60 @@ export async function resolveShareVisit(
       : { status: "dead" }
   }
 
+  const visitor = resolved.audience === "members" ? await member() : null
   const access = resolveShareAccess({
     share: resolved,
-    viewer:
-      resolved.audience === "members"
-        ? shareViewerOf(await member())
-        : "anonymous",
+    viewer: shareViewerOf(visitor),
   })
 
   if (access === "dead") return { status: "dead" }
   if (access === "signin")
     return { status: "signin", drawingName: resolved.drawing.name }
 
-  const { id, name } = resolved.drawing
-  let data = resolved.drawing.data
-  if (resolved.audience === "members") {
-    // The link or drawing may have changed while we checked membership.
+  const { id } = resolved.drawing
+  // Each later read must still be authorized for this drawing, including
+  // the file ID lookup if access changed after we read the scene.
+  const liveLink = and(
+    eq(shares.token, token),
+    eq(shares.drawingId, id),
+    eq(shares.audience, resolved.audience),
+    isNull(drawings.deletedAt),
+    visitor ? exists(teamMembership(db, visitor.id)) : undefined,
+  )
+  let snapshot = {
+    name: resolved.drawing.name,
+    data: resolved.drawing.data,
+    permission: resolved.permission,
+  }
+  if (visitor) {
     const [stored] = await db
-      .select({ data: drawings.data })
+      .select({
+        name: drawings.name,
+        data: drawings.data,
+        permission: shares.permission,
+      })
       .from(shares)
       .innerJoin(drawings, eq(shares.drawingId, drawings.id))
-      .where(
-        and(
-          eq(shares.token, token),
-          eq(shares.audience, resolved.audience),
-          isNull(drawings.deletedAt),
-        ),
-      )
-    data = stored?.data ?? null
+      .where(liveLink)
+    if (!stored) return { status: "dead" }
+    snapshot = stored
   }
+  const { name, data, permission } = snapshot
   if (data === null) return { status: "dead" }
   const live = liveScene(data)
   const files = live?.fileIds.size
     ? await db
         .select({ fileId: drawingFiles.fileId })
-        .from(drawingFiles)
-        .where(
-          and(
-            eq(drawingFiles.drawingId, id),
-            inArray(drawingFiles.fileId, [...live.fileIds]),
-          ),
-        )
+        .from(shares)
+        .innerJoin(drawings, eq(shares.drawingId, drawings.id))
+        .innerJoin(drawingFiles, eq(drawingFiles.drawingId, drawings.id))
+        .where(and(liveLink, inArray(drawingFiles.fileId, [...live.fileIds])))
     : []
 
   return {
     status: "ok",
     audience: resolved.audience,
-    permission: resolved.permission,
+    permission,
     drawing: { id, name, data: live?.data ?? data },
     storedFileIds: files.map((file) => file.fileId),
   }
