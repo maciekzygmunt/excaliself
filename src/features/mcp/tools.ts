@@ -11,6 +11,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import { McpServer } from "@modelcontextprotocol/server"
 import { and, eq } from "drizzle-orm"
+import type { SelectedFields } from "drizzle-orm/pg-core"
 import type { z } from "zod"
 import type { Db } from "@/db"
 import { drawings, folders, PRIVATE_SPACE, TEAM_SPACE } from "@/db/schema"
@@ -250,15 +251,12 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
   >["list"][number]
 
   /** A drawing the member can see and that is not trashed. */
-  const findDrawing = async (id: string) => {
+  const selectDrawing = async <T extends SelectedFields>(
+    id: string,
+    fields: T,
+  ) => {
     const [drawing] = await db
-      .select({
-        name: drawings.name,
-        data: drawings.data,
-        space: drawings.space,
-        folderId: drawings.folderId,
-        updatedAt: drawings.updatedAt,
-      })
+      .select(fields)
       .from(drawings)
       .where(and(eq(drawings.id, id), visibleLiveTo(drawings, member)))
     // Same answer for a missing drawing and one the member can't see.
@@ -269,6 +267,15 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     }
     return drawing
   }
+
+  const findDrawing = (id: string) =>
+    selectDrawing(id, {
+      name: drawings.name,
+      data: drawings.data,
+      space: drawings.space,
+      folderId: drawings.folderId,
+      updatedAt: drawings.updatedAt,
+    })
 
   /** The scene now: a live Room holds newer edits than the stored scene. */
   const currentElements = async (id: string, data: string) => {
@@ -1108,12 +1115,11 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         })
       // toSpace only ever previews; its own Space is refused, not moved within.
       if (destination !== undefined) {
-        const drawing = await findDrawing(id)
-        return previewSpaceMove(
-          { ...item, name: drawing.name, space: drawing.space },
-          destination,
-          folderId,
-        )
+        const drawing = await selectDrawing(id, {
+          name: drawings.name,
+          space: drawings.space,
+        })
+        return previewSpaceMove({ ...item, ...drawing }, destination, folderId)
       }
       try {
         const space = await updateDrawingFields(db, member, id, {

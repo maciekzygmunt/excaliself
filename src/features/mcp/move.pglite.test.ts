@@ -139,6 +139,7 @@ test("a move to another shared Space moves nothing until it is confirmed with th
   })
   expect(preview).toMatchObject({
     moved: false,
+    name: "Plan",
     from: { id: "team", name: "Team" },
     to: { id: "design", name: "Design" },
     folder: "In",
@@ -162,6 +163,18 @@ test("a move to another shared Space moves nothing until it is confirmed with th
     /Nothing moved.*no longer in "Team"/,
   )
   expect(await placeOf(id)).toEqual({ space: "design", folderId: target.id })
+}, 30_000)
+
+test("a move preview treats hidden and trashed drawings as missing", async () => {
+  await db.insert(drawings).values([
+    { id: "hidden", name: "Hidden", space: "ops" },
+    { id: "trashed", name: "Old", space: "team", deletedAt: new Date() },
+  ])
+  for (const id of ["missing", "hidden", "trashed"]) {
+    expect(await refused("move_drawing", { id, toSpace: "design" })).toBe(
+      "No drawing has that id. Find one with list_drawings or search_drawings.",
+    )
+  }
 }, 30_000)
 
 test("moves into or out of Private and foreign Spaces are refused", async () => {
