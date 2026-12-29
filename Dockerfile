@@ -6,8 +6,12 @@ RUN npm install -g pnpm@11.14.0
 
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+# A release changes package.json's version without changing dependencies.
+# Keep the download layer reusable, then validate the real manifest offline.
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch
+COPY package.json ./
+RUN pnpm install --offline --frozen-lockfile
 
 COPY . .
 
