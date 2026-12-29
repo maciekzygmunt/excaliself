@@ -26,10 +26,12 @@ import {
   SCENE_UNREADABLE_CLOSE_REASON,
 } from "./protocol"
 import {
+  isSameEdit,
   orderByFractionalIndex,
   reconcileElements,
   shouldDiscardRemoteElement,
 } from "./reconcile"
+import { bucketOf, bucketsHeld } from "./scene-digest"
 import type { SaveState, StoredScene } from "./scene-store"
 import { isSyncableElement } from "./scene-sync"
 
@@ -437,6 +439,8 @@ export async function joinRoom(
   peer: RoomPeer,
   identity: ParticipantIdentity,
   seats: number = MAX_ROOM_PARTICIPANTS,
+  /** The `digestScene` of what the tab holds. Null from an older tab. */
+  have: string | null = null,
 ): Promise<RoomJoinResult> {
   // A Room made now would never get its final write.
   if (registry.closing) return { status: "closing" }
@@ -511,9 +515,22 @@ export async function joinRoom(
     // copy; a joiner never needs them.
     const now = registry.now()
     const elements = sceneOf(room).filter((el) => isSyncableElement(el, now))
-    peer.send(frameOf({ type: "SCENE_INIT", payload: { elements } }))
+    peer.send(frameOf(sceneInit(elements, have)))
   }
   return { status: "ok" }
+}
+
+function sceneInit(
+  elements: SceneElement[],
+  have: string | null,
+): ServerMessage {
+  const same = have === null ? [] : bucketsHeld(have, elements)
+  if (same.length === 0) return { type: "SCENE_INIT", payload: { elements } }
+  const held = new Set(same)
+  const rest = elements.filter(
+    (el) => el.isDeleted || !held.has(bucketOf(el.id)),
+  )
+  return { type: "SCENE_INIT", payload: { elements: rest, same } }
 }
 
 const followersOf = (room: Room, followedId: string) => [
@@ -620,12 +637,6 @@ export function exceedsRoomLimits(
     (after.length > before.length || bytes > sceneBytes(before))
   )
 }
-
-/** The same edit: a merge would keep either. The index can move on its own. */
-const isSameEdit = (a: SceneElement, b: SceneElement) =>
-  a.version === b.version &&
-  a.versionNonce === b.versionNonce &&
-  a.index === b.index
 
 /**
  * Merges a delta; others get what changed, the sender only its corrections.

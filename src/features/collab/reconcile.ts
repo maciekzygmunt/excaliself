@@ -30,6 +30,12 @@ export function shouldDiscardRemoteElement(
   )
 }
 
+/** The same edit: a merge would keep either. The index can move on its own. */
+export const isSameEdit = (a: SceneElement, b: SceneElement) =>
+  a.version === b.version &&
+  a.versionNonce === b.versionNonce &&
+  a.index === b.index
+
 /** Upstream's comparator, quirks included. */
 export function orderByFractionalIndex(
   elements: SceneElement[],

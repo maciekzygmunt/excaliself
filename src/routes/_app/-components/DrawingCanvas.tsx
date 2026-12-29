@@ -263,6 +263,7 @@ export function DrawingCanvas({
     onLinkDead: handleLinkDead,
     onSceneUnreadable: handleSceneUnreadable,
     storedFileIds,
+    openedWith: initialData?.elements,
   })
   // In a space the member can only view: no edits, but presence, comments and
   // following still work. The Room's answer wins, as it enforces it.

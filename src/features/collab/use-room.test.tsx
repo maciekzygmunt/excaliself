@@ -24,6 +24,7 @@ import {
   SCENE_UNREADABLE_CLOSE_CODE,
 } from "./protocol"
 import { reconcileElements } from "./reconcile"
+import { createRoomRegistry, joinRoom } from "./room-session"
 import { roomPathForToken } from "./room-url"
 import type { ConnectionStatus } from "./use-room"
 import { useRoom } from "./use-room"
@@ -237,12 +238,14 @@ function renderRoom(
       onLinkDead,
       onSceneUnreadable,
       storedFileIds,
+      openedWith,
     })
     onChange = room.onChange as never
     status = room.connectionStatus
     flushUploads = room.flushUploads
     return null
   }
+  const openedWith = api.getSceneElementsIncludingDeleted() as never
   const { rerender } = render(<Harness token={TOKEN} />)
   // Wire the fake's updateScene back into the hook, the way Excalidraw does.
   api.onChange = (elements) => onChange?.(elements, null, api.files)
@@ -464,6 +467,113 @@ test("a restarted server is re-told everything, not just the newest edits", () =
   expect(next.scenesSent.map((els) => els.map((e) => e.id))).toEqual([
     ["drawn-before-crash"],
   ])
+})
+
+/** What a real Room with this scene answers to the socket's dial. */
+async function answerFromRoom(socket: FakeSocket, elements: SceneElement[]) {
+  const registry = createRoomRegistry(
+    async () => ({
+      elements,
+      access: null,
+      readable: true,
+      saveState: { envelope: {}, fileIds: null, sweptAt: 0 },
+    }),
+    async () => undefined,
+  )
+  const frames: ServerMessage[] = []
+  await joinRoom(
+    registry,
+    "drawing",
+    {
+      id: "me",
+      bufferedAmount: 0,
+      send: (frame) => void frames.push(JSON.parse(frame)),
+      publish: () => {},
+      subscribe: () => {},
+      close: () => {},
+    },
+    {
+      userId: null,
+      sessionId: null,
+      displayName: null,
+      image: null,
+      canEdit: true,
+      spaces: new Map(),
+    },
+    undefined,
+    new URL(socket.url).searchParams.get("have"),
+  )
+  act(() => {
+    for (const frame of frames) socket.receive(frame)
+  })
+  const init = frames.find((frame) => frame.type === "SCENE_INIT")
+  return init?.type === "SCENE_INIT" ? init.payload.elements : []
+}
+
+const twelve = () =>
+  Array.from({ length: 12 }, (_, i) =>
+    element(`el-${i}`, 1, { index: `a${i.toString(36)}` }),
+  )
+
+test("a first join of the scene the page loaded sends none of it again", async () => {
+  const api = fakeExcalidraw(twelve())
+  api.loaded = false
+  const { socket, isUnsaved } = renderRoom(api)
+  const [canvasObject] = api.scene()
+
+  expect(await answerFromRoom(socket, twelve())).toEqual([])
+  act(() => api.onLoaded())
+
+  expect(api.scene()).toEqual(twelve())
+  // A copy would be drawn anew.
+  expect(api.scene()[0]).toBe(canvasObject)
+  expect(socket.scenesSent).toEqual([])
+  expect(isUnsaved()).toBe(false)
+})
+
+test("a rejoin gets what changed while it was away, and gives what it changed", async () => {
+  const api = fakeExcalidraw(twelve())
+  const { socket, change, latest, isUnsaved } = renderRoom(api)
+  await answerFromRoom(socket, twelve())
+  act(() => socket.close(1006))
+  change(api.scene().map((el, i) => (i === 3 ? { ...el, version: 2 } : el)))
+  waitOutBackoff()
+  const next = latest()
+  act(() => next.open())
+  // While the dial is in the air, in place, as the canvas does it.
+  const scene = [...api.scene()]
+  scene[5].version = 2
+  change(scene)
+
+  const room = twelve()
+  room[7] = { ...room[7], version: 2, isDeleted: true, updated: Date.now() }
+  room.splice(1, 1, element("theirs", 1, { index: "a1" }))
+  const sent = await answerFromRoom(next, room)
+
+  expect(sent.length).toBeLessThan(room.length)
+  expect(
+    api.scene().flatMap((el) => (el.isDeleted ? [] : [[el.id, el.version]])),
+  ).toEqual([
+    ["el-0", 1],
+    // Never in this Room, so it is sent there.
+    ["el-1", 1],
+    ["theirs", 1],
+    ["el-2", 1],
+    ["el-3", 2],
+    ["el-4", 1],
+    ["el-5", 2],
+    ["el-6", 1],
+    ["el-8", 1],
+    ["el-9", 1],
+    ["el-10", 1],
+    ["el-11", 1],
+  ])
+  expect(next.scenesSent.map((els) => els.map((e) => e.id))).toEqual([
+    ["el-1", "el-3", "el-5"],
+  ])
+  expect(isUnsaved()).toBe(true)
+  act(() => next.acknowledge())
+  expect(isUnsaved()).toBe(false)
 })
 
 test("a member let back in as a guest has lost their session", () => {

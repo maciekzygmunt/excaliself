@@ -114,7 +114,7 @@ test("frames past a socket's budget are dropped unread", async () => {
 })
 
 const recheckedPeer = (ip: string) => ({
-  request: from(ip),
+  request: new Request("http://app.test/ws/x?have=a.b", from(ip)),
   // No epoch matches 0, so `open` reads the access again.
   context: { roomId: "drawing-1", identity: admitted.identity, accessEpoch: 0 },
   close: vi.fn(),
@@ -139,7 +139,7 @@ test.each([
     await entry.open(peer)
 
     expect(joinRoom.mock.calls).toEqual([
-      [rooms, "drawing-1", peer, identity, undefined],
+      [rooms, "drawing-1", peer, identity, undefined, "a.b"],
     ])
   },
 )

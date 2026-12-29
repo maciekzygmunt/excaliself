@@ -86,8 +86,14 @@ export type ServerMessage =
       type: "MOUSE_LOCATION"
       payload: PointerUpdate & { connectionId: string }
     }
-  /** The Room's whole scene, once per join. */
-  | { type: "SCENE_INIT"; payload: { elements: SceneElement[] } }
+  /**
+   * The Room's whole scene, once per join. Without the live elements of the
+   * `same` buckets, which this tab said it holds; see `scene-digest.ts`.
+   */
+  | {
+      type: "SCENE_INIT"
+      payload: { elements: SceneElement[]; same?: number[] }
+    }
   /** Changed elements; the Room's copy wherever the incoming one lost. */
   | { type: "SCENE_UPDATE"; payload: { elements: SceneElement[] } }
   /**
@@ -344,9 +350,13 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   if (decoded.type === "SCENE_INIT" || decoded.type === "SCENE_UPDATE") {
     const scene = parseSceneMessage(payload)
     if (!scene) return null
-    return decoded.type === "SCENE_INIT"
-      ? { type: "SCENE_INIT", payload: scene }
-      : { type: "SCENE_UPDATE", payload: scene }
+    if (decoded.type === "SCENE_UPDATE")
+      return { type: "SCENE_UPDATE", payload: scene }
+    const { same } = payload
+    if (same === undefined) return { type: "SCENE_INIT", payload: scene }
+    // Read as a whole scene, it would be missing elements.
+    if (!Array.isArray(same) || !same.every(isFiniteNumber)) return null
+    return { type: "SCENE_INIT", payload: { ...scene, same } }
   }
 
   if (decoded.type === "FOLLOWED_BY") {

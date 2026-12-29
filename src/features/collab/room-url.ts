@@ -14,12 +14,14 @@ export const roomPathForToken = (token: string): RoomPath =>
 export const roomPathForDrawing = (drawingId: string): RoomPath =>
   `drawings/${encodeURIComponent(drawingId)}`
 
+/** `have` is the `digestScene` of what this tab holds. */
 export function roomSocketUrl(
   room: RoomPath,
   location: { protocol: string; host: string },
+  have: string,
 ): string {
   const scheme = location.protocol === "https:" ? "wss:" : "ws:"
-  return `${scheme}//${location.host}/ws/${room}`
+  return `${scheme}//${location.host}/ws/${room}?have=${have}`
 }
 
 /** One image's URL, for both its POST and GET. Relative, so host-agnostic. */

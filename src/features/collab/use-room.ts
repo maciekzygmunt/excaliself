@@ -12,6 +12,7 @@ import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/ty
 import type {
   BinaryFiles,
   ExcalidrawImperativeAPI,
+  ExcalidrawInitialDataState,
   SocketId,
   UserToFollow,
 } from "@excalidraw/excalidraw/types"
@@ -35,7 +36,9 @@ import {
   ROOM_FULL_CLOSE_CODE,
   SCENE_UNREADABLE_CLOSE_CODE,
 } from "./protocol"
+import { isSameEdit, orderByFractionalIndex } from "./reconcile"
 import { type RoomPath, roomSocketUrl } from "./room-url"
+import { bucketOf, digestScene } from "./scene-digest"
 import {
   createSceneBroadcaster,
   SYNC_FULL_SCENE_INTERVAL_MS,
@@ -102,6 +105,8 @@ export function useRoom(options: {
   onSceneUnreadable: () => void
   /** Images the server holds. Must be referentially stable. */
   storedFileIds: readonly string[]
+  /** The scene the canvas opens with; the first dial happens before it loads. */
+  openedWith: ExcalidrawInitialDataState["elements"]
 }) {
   const {
     room,
@@ -112,6 +117,7 @@ export function useRoom(options: {
     onLinkDead,
     onSceneUnreadable,
     storedFileIds,
+    openedWith,
   } = options
 
   const [participants, setParticipants] = useState<Participant[]>([])
@@ -138,6 +144,8 @@ export function useRoom(options: {
   // Refs keep the socket effect keyed on the room only; a rename must not reconnect.
   const apiRef = useRef(excalidrawAPI)
   apiRef.current = excalidrawAPI
+  const openedWithRef = useRef(openedWith)
+  openedWithRef.current = openedWith
   const nameRef = useRef(name)
   nameRef.current = name
   const onRoomFullRef = useRef(onRoomFull)
@@ -151,6 +159,8 @@ export function useRoom(options: {
   // API. The room is dialed before that; what it sends for the canvas waits.
   const canvasReadyRef = useRef(false)
   const heldRef = useRef<CanvasMessage[]>([])
+  /** What this tab told the Room it holds, copied, as edits change elements in place. */
+  const dialedWithRef = useRef<SceneElement[]>([])
 
   const cursorFrameRef = useRef(0)
   const pushCollaborators = useCallback(() => {
@@ -285,14 +295,29 @@ export function useRoom(options: {
     [uploadPending, takeEdits],
   )
 
-  /** Restores and reconciles a remote frame, kept out of the undo stack. */
+  /**
+   * Restores and reconciles a remote frame, kept out of the undo stack. `kept`
+   * is the rest of a whole scene: what this tab dialed with and the Room has.
+   */
   const applyRemoteScene = useCallback(
-    (remote: SceneElement[], isWhole: boolean) => {
+    (sent: SceneElement[], isWhole: boolean, kept: SceneElement[] = []) => {
       const api = apiRef.current
       if (!api) return null
-      // Casts: wire elements are unproven until `restoreElements` validates them.
-      const restored = restoreElements(remote as never, null)
+      const remote = [...kept, ...sent]
       const local = api.getSceneElementsIncludingDeleted()
+      // Casts: wire elements are unproven until `restoreElements` validates them.
+      let restored: SceneElement[] = restoreElements(sent as never, null)
+      if (kept.length > 0) {
+        const localById = new Map<string, SceneElement>(
+          local.map((element) => [element.id, element]),
+        )
+        // The canvas's own object where nothing changed: it draws a copy anew.
+        const own = kept.map((element) => {
+          const mine = localById.get(element.id)
+          return mine && isSameEdit(mine, element) ? mine : element
+        })
+        restored = orderByFractionalIndex([...own, ...restored])
+      }
       // `onChange` lags the scene. After the merge, an edit it hasn't reported
       // yet would pass for part of it and never be sent.
       takeEdits(local)
@@ -327,8 +352,14 @@ export function useRoom(options: {
           return
 
         case "SCENE_INIT": {
-          const merged = applyRemoteScene(message.payload.elements, true)
+          const { elements, same } = message.payload
+          const buckets = new Set(same)
+          const kept = dialedWithRef.current.filter((element) =>
+            buckets.has(bucketOf(element.id)),
+          )
+          const merged = applyRemoteScene(elements, true, kept)
           if (!merged) return
+          dialedWithRef.current = []
           sceneInitializedRef.current = true
           if (sendScene(broadcasterRef.current.catchUp(merged))) queueFullSync()
           return
@@ -387,7 +418,15 @@ export function useRoom(options: {
     let everJoined = false
 
     const connect = () => {
-      const socket = new WebSocket(roomSocketUrl(room, window.location))
+      const holding: readonly SceneElement[] | null | undefined =
+        canvasReadyRef.current
+          ? apiRef.current?.getSceneElementsIncludingDeleted()
+          : openedWithRef.current
+      dialedWithRef.current = (holding ?? []).flatMap((element) =>
+        element.isDeleted ? [] : [{ ...element }],
+      )
+      const have = digestScene(dialedWithRef.current)
+      const socket = new WebSocket(roomSocketUrl(room, window.location, have))
       socketRef.current = socket
       beat = createHeartbeat({
         ping: () => send({ type: "PING", payload: {} }),

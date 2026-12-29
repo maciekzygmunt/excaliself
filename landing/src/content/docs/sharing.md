@@ -94,8 +94,8 @@ never contains the name or the content of the drawing.
   save, and the drawing shows **Not saved**. Changes that do not make the drawing
   larger still sync.
 - A connection that stops reading is closed when its unread data passes the
-  size of the drawing plus 8 MB. The app reconnects by itself and loads the
-  drawing again.
+  size of the drawing plus 8 MB. The app reconnects by itself and gets what it
+  missed.
 - Guests, and members who are not in Team, do not see the
   [Team library](/docs/team-library/).
 - In a live drawing, only the drawing elements (shapes, text, arrows, and
