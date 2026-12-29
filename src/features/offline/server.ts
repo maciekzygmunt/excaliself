@@ -4,6 +4,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { db } from "@/db"
 import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
+import { rooms } from "@/features/collab/room-registry"
 import { MAX_NAME_LENGTH } from "@/features/drawings/list-columns"
 import { listUpdates } from "@/features/list-updates/hub"
 import { drawingsChanged } from "@/features/list-updates/protocol"
@@ -28,7 +29,13 @@ export const syncDeviceDrawing = createServerFn({ method: "POST" })
   .handler(async ({ data: { owner, ...input }, context }) => {
     const userId = context.session.user.id
     if (owner !== userId) return { status: "wrong-account" as const }
-    const result = await writeDeviceDrawing(db, userId, input, MAX_IMAGE_BYTES)
+    const result = await writeDeviceDrawing(
+      db,
+      userId,
+      input,
+      MAX_IMAGE_BYTES,
+      rooms,
+    )
     // Only Private drawings are kept on a device.
     listUpdates.notify(drawingsChanged([input.id]), { to: [userId] })
     return result

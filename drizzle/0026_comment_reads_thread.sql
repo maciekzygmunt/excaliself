@@ -1,0 +1,1 @@
+CREATE INDEX "comment_reads_thread" ON "comment_reads" USING btree ("threadId");

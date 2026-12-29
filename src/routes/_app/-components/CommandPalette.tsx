@@ -158,14 +158,22 @@ const actionRows = (): PaletteRow[] => [
 const matchesQuery = (q: string, label: string) =>
   q === "" || fuzzysort.single(q, label) !== null
 
+/** Best match first; equal scores keep the order of `items`. */
 const rankedByFuzzy = <T,>(
   q: string,
   items: T[],
   name: (item: T) => string,
-): T[] =>
-  q === ""
-    ? items
-    : fuzzysort.go(q, items, { key: name }).map((result) => result.obj)
+): T[] => {
+  if (q === "") return items
+  const indexed = items.map((item, index) => ({ item, index }))
+  // fuzzysort returns ties in no particular order
+  return [...fuzzysort.go(q, indexed, { key: ({ item }) => name(item) })]
+    .sort((a, b) => b.score - a.score || a.obj.index - b.obj.index)
+    .map((result) => result.obj.item)
+}
+
+// Rendering thousands of rows blocks typing for over a second
+const MAX_DRAWING_ROWS = 50
 
 type CommandPaletteProps = {
   open: boolean
@@ -255,44 +263,53 @@ function PaletteBody({
   )
 
   // getDrawings already excludes trashed rows; filter again so a stale cache
-  // write can never surface one (trash is found via Trash).
-  const visibleDrawings = useMemo(
-    () => (drawings ?? []).filter((d) => d.deletedAt === null),
+  // write can never surface one (trash is found via Trash). Sorted here rather
+  // than trusting cache order, since only updatedAt defines "most recent".
+  const recentDrawings = useMemo(
+    () =>
+      sortDrawings(
+        (drawings ?? []).filter((d) => d.deletedAt === null),
+        "last-edited",
+      ),
     [drawings],
   )
 
   // Empty input is the launcher: the 5 most recent drawings lead the list, so
   // ⌘K → Enter reopens the last-edited drawing from anywhere (spec §3.2).
-  // Sorted here rather than trusting cache order, since only updatedAt defines
-  // "most recent". Typing swaps the section to a fuzzy search over titles,
-  // best match first, then drawings whose scene text contains the query.
-  // Scene text is substring-only: fuzzy over a whole scene matches nearly
-  // anything.
-  const drawingRows = useMemo<PaletteRow[]>(() => {
+  // Typing swaps the section to a fuzzy search over titles, best match first,
+  // then drawings whose scene text contains the query. Scene text is
+  // substring-only: fuzzy over a whole scene matches nearly anything. The cut
+  // comes after ranking, so the best matches always show.
+  const { drawingRows, drawingMatches } = useMemo(() => {
     const titleMatches =
       q === ""
-        ? sortDrawings(visibleDrawings, "last-edited").slice(0, 5)
-        : rankedByFuzzy(q, visibleDrawings, (d) => d.name)
+        ? recentDrawings.slice(0, 5)
+        : rankedByFuzzy(q, recentDrawings, (d) => d.name)
     const titleMatchIds = new Set(titleMatches.map((d) => d.id))
-    const sceneMatches = visibleDrawings.flatMap((d) => {
+    const sceneMatches = recentDrawings.flatMap((d) => {
       if (titleMatchIds.has(d.id)) return []
       const snippet = findInScene(d, q)
       return snippet === null ? [] : [{ drawing: d, snippet }]
     })
-    return [
+    const matches = [
       ...titleMatches.map((drawing) => ({ drawing, snippet: undefined })),
       ...sceneMatches,
-    ].map(({ drawing: d, snippet }) => ({
-      kind: "goto",
-      id: `drawing-${d.id}`,
-      label: d.name,
-      detail: snippet,
-      space: spacesEnabled ? d.space : undefined,
-      icon: File,
-      to: "/draw/$id",
-      params: { id: d.id },
-    }))
-  }, [visibleDrawings, q, spacesEnabled])
+    ]
+    const drawingRows = matches.slice(0, MAX_DRAWING_ROWS).map(
+      ({ drawing: d, snippet }): PaletteRow => ({
+        kind: "goto",
+        id: `drawing-${d.id}`,
+        label: d.name,
+        detail: snippet,
+        space: spacesEnabled ? d.space : undefined,
+        icon: File,
+        to: "/draw/$id",
+        params: { id: d.id },
+      }),
+    )
+    return { drawingRows, drawingMatches: matches.length }
+  }, [recentDrawings, q, spacesEnabled])
+  const drawingsCut = !folderPicker && drawingMatches > drawingRows.length
 
   // Folders are never static Go to rows — they only appear while typing
   const folderRows = useMemo<PaletteRow[]>(
@@ -497,6 +514,7 @@ function PaletteBody({
           role="combobox"
           aria-expanded="true"
           aria-controls="command-palette-list"
+          aria-describedby={drawingsCut ? "command-palette-cut" : undefined}
           aria-activedescendant={
             rows[activeIndex]
               ? `command-palette-row-${rows[activeIndex].id}`
@@ -530,6 +548,17 @@ function PaletteBody({
                   onSelect={onRowSelect}
                 />
               ))}
+              {drawingsCut && section.rows === drawingRows && (
+                <p
+                  id="command-palette-cut"
+                  className="px-2.5 py-1.5 text-xs text-faint-foreground"
+                >
+                  {m.palette_drawings_cut({
+                    shown: drawingRows.length,
+                    total: drawingMatches,
+                  })}
+                </p>
+              )}
             </Fragment>
           ))
         ) : (

@@ -30,6 +30,8 @@ import {
 } from "@/features/collab/scene-store"
 import {
   addReply,
+  CommentRefused,
+  checkCommentText,
   createThread,
   listThreads,
   openThreadCount,
@@ -110,6 +112,7 @@ import {
   type newDrawing,
   toolDefinitions,
 } from "./tool-definitions"
+import { ToolRefused } from "./tool-error"
 
 export type Member = {
   id: string
@@ -264,7 +267,7 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
       .where(and(eq(drawings.id, id), visibleLiveTo(drawings, member)))
     // Same answer for a missing drawing and one the member can't see.
     if (!drawing) {
-      throw new Error(
+      throw new ToolRefused(
         "No drawing has that id. Find one with list_drawings or search_drawings.",
       )
     }
@@ -285,7 +288,7 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
   const currentElements = async (id: string, data: string) => {
     const elements = (await roomElements(rooms, id)) ?? parseSceneElements(data)
     if (!elements)
-      throw new Error("This drawing's data is damaged and can't be read.")
+      throw new ToolRefused("This drawing's data is damaged and can't be read.")
     return elements as Record<string, unknown>[]
   }
 
@@ -1281,19 +1284,28 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     "add_comment",
     toolDefinitions.add_comment,
     async ({ id, body, elementId }) => {
-      const drawing = await findDrawing(id)
-      const anchor = anchorForTool(
-        await currentElements(id, drawing.data),
-        elementId,
-      )
-      const threadId = await createThread(db, member, {
-        drawingId: id,
-        anchor,
-        body,
-        via: member.client,
-      })
-      await notifyComments(db, id)
-      return json({ threadId, url: drawingUrl(id) })
+      try {
+        checkCommentText(id)
+        const drawing = await findDrawing(id)
+        const anchor = anchorForTool(
+          await currentElements(id, drawing.data),
+          elementId,
+        )
+        const threadId = await createThread(db, member, {
+          drawingId: id,
+          anchor,
+          body,
+          via: member.client,
+        })
+        await notifyComments(db, id)
+        return json({ threadId, url: drawingUrl(id) })
+      } catch (error) {
+        // The SDK sends thrown messages to clients. A failed query can
+        // include all bound parameters, even Spaces the member has left.
+        if (error instanceof ToolRefused || error instanceof CommentRefused)
+          throw error
+        return { isError: true, ...text("Could not add comment.") }
+      }
     },
   )
 
