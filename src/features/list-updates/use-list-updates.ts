@@ -168,7 +168,8 @@ export function useListUpdates() {
     const refetchAll = () => {
       for (const kind of [LISTS_CHANGED, TRASH_CHANGED, SPACES_CHANGED])
         receive(kind)
-      refetchLive()
+      // SPACES_CHANGED already refreshed badges unless a mutation queued it.
+      if (queryClient.isMutating() > 0) refetchLive()
       refetch(EDITS_KEY)
       library.add(() => restart(LIBRARY_KEY))
       comments.add(() => restart(COMMENTS_KEY))

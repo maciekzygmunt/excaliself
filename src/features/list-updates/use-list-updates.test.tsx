@@ -283,15 +283,30 @@ test("a change during this tab's own mutation waits for it to settle", async () 
   expect(invalidatedKeys()).toEqual([LIST, ["folders"], DETAIL])
 })
 
+function observeLive(queryClient: QueryClient) {
+  const queryFn = vi.fn(async () => [])
+  const stop = new QueryObserver(queryClient, {
+    queryKey: ["drawings", "live"],
+    queryFn,
+    initialData: [],
+    staleTime: Number.POSITIVE_INFINITY,
+  }).subscribe(() => {})
+  return { queryFn, stop }
+}
+
 test("the first open refetches nothing; a reconnect catches up on it all", async () => {
-  const { invalidatedKeys } = renderListUpdates()
+  const { queryClient, invalidatedKeys } = renderListUpdates()
+  const live = observeLive(queryClient)
   act(() => sockets[0].open())
   expect(invalidatedKeys()).toEqual([])
+  expect(live.queryFn).not.toHaveBeenCalled()
   act(() => sockets[0].close(1006))
 
   waitOutBackoff()
   expect(sockets).toHaveLength(2)
   await act(async () => sockets[1].open())
+  expect(live.queryFn).toHaveBeenCalledTimes(1)
+  live.stop()
   for (const key of [
     LIST,
     ["folders"],
@@ -303,6 +318,34 @@ test("the first open refetches nothing; a reconnect catches up on it all", async
     ["comments"],
   ])
     expect(invalidatedKeys()).toContainEqual(key)
+})
+
+test("a reconnect during a mutation refreshes live badges now and again when spaces catch up", async () => {
+  const { queryClient, invalidatedKeys } = renderListUpdates()
+  const live = observeLive(queryClient)
+  act(() => sockets[0].open())
+  act(() => sockets[0].close(1006))
+  waitOutBackoff()
+
+  let finish = () => {}
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const settled = queryClient
+    .getMutationCache()
+    .build(queryClient, { mutationFn: () => pending })
+    .execute(undefined)
+  await act(async () => sockets[1].open())
+  expect(live.queryFn).toHaveBeenCalledTimes(1)
+  expect(invalidatedKeys()).not.toContainEqual(["account", "currentUser"])
+
+  await act(async () => {
+    finish()
+    await settled
+  })
+  expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
+  expect(live.queryFn).toHaveBeenCalledTimes(2)
+  live.stop()
 })
 
 test("a shell opened again in the same page catches up on it all", async () => {
