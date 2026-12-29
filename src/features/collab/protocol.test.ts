@@ -74,6 +74,21 @@ test("selectedElementIds is rebuilt, so a peer can't smuggle arbitrary values th
   })
 })
 
+test.each([
+  ["absent", {}],
+  ["not an object", { selectedElementIds: ["a"], selectionSeq: "1" }],
+])(
+  "a selection that is %s is left out, not read as nothing selected",
+  (_label, extra) => {
+    const cursor = { pointer: { x: 0, y: 0, tool: "pointer" }, button: "up" }
+    const raw = JSON.stringify({
+      type: "MOUSE_LOCATION",
+      payload: { ...cursor, ...extra },
+    })
+    expect(parseClientMessage(raw)?.payload).toEqual(cursor)
+  },
+)
+
 test("garbage and unknown types are ignored rather than thrown", () => {
   expect(parseClientMessage('{"type":"UNKNOWN","payload":{}}')).toBeNull()
   expect(parseClientMessage("not json")).toBeNull()
@@ -307,15 +322,19 @@ test("an element missing what the merge rule reads rejects the whole delta", () 
 })
 
 test("a partial scene is never read as a whole one", () => {
-  const init = (same: unknown) =>
+  const init = (payload: object) =>
     parseServerMessage(
-      JSON.stringify({ type: "SCENE_INIT", payload: { elements: [], same } }),
-    )
-  expect(init([0, 7])).toEqual({
-    type: "SCENE_INIT",
-    payload: { elements: [], same: [0, 7] },
+      JSON.stringify({
+        type: "SCENE_INIT",
+        payload: { elements: [], ...payload },
+      }),
+    )?.payload
+  expect(init({ same: [0, 7], digest: "d" })).toEqual({
+    elements: [],
+    same: [0, 7],
+    digest: "d",
   })
-  expect(init("all")).toBeNull()
+  expect(init({ same: "all" })).toEqual({ elements: [], same: [], digest: "" })
 })
 
 test("the heartbeat round-trips as the smallest frame the protocol has", () => {

@@ -36,9 +36,8 @@ import {
   ROOM_FULL_CLOSE_CODE,
   SCENE_UNREADABLE_CLOSE_CODE,
 } from "./protocol"
-import { isSameEdit, orderByFractionalIndex } from "./reconcile"
 import { type RoomPath, roomSocketUrl } from "./room-url"
-import { bucketOf, digestScene } from "./scene-digest"
+import { digestScene, withHeld } from "./scene-digest"
 import {
   createSceneBroadcaster,
   SYNC_FULL_SCENE_INTERVAL_MS,
@@ -139,6 +138,13 @@ export function useRoom(options: {
   const flushedRef = useRef<(() => void)[]>([])
   const fullSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pointersRef = useRef(new Map<string, PointerUpdate>())
+  /** The selection last sent on this connection. Null `ids`: none yet. */
+  const selectionRef = useRef<{
+    ids: PointerUpdate["selectedElementIds"] | null
+    seq: number
+    /** The Room has it, so cursors leave it out. */
+    acknowledged: boolean
+  }>({ ids: null, seq: 0, acknowledged: false })
   const participantsRef = useRef<Participant[]>([])
   const selfConnectionIdRef = useRef<string | null>(null)
   // Refs keep the socket effect keyed on the room only; a rename must not reconnect.
@@ -159,8 +165,6 @@ export function useRoom(options: {
   // API. The room is dialed before that; what it sends for the canvas waits.
   const canvasReadyRef = useRef(false)
   const heldRef = useRef<CanvasMessage[]>([])
-  /** What this tab told the Room it holds, copied, as edits change elements in place. */
-  const dialedWithRef = useRef<SceneElement[]>([])
 
   const cursorFrameRef = useRef(0)
   const pushCollaborators = useCallback(() => {
@@ -295,29 +299,14 @@ export function useRoom(options: {
     [uploadPending, takeEdits],
   )
 
-  /**
-   * Restores and reconciles a remote frame, kept out of the undo stack. `kept`
-   * is the rest of a whole scene: what this tab dialed with and the Room has.
-   */
+  /** Restores and reconciles a remote frame, kept out of the undo stack. */
   const applyRemoteScene = useCallback(
-    (sent: SceneElement[], isWhole: boolean, kept: SceneElement[] = []) => {
+    (remote: SceneElement[], isWhole: boolean) => {
       const api = apiRef.current
       if (!api) return null
-      const remote = [...kept, ...sent]
-      const local = api.getSceneElementsIncludingDeleted()
       // Casts: wire elements are unproven until `restoreElements` validates them.
-      let restored: SceneElement[] = restoreElements(sent as never, null)
-      if (kept.length > 0) {
-        const localById = new Map<string, SceneElement>(
-          local.map((element) => [element.id, element]),
-        )
-        // The canvas's own object where nothing changed: it draws a copy anew.
-        const own = kept.map((element) => {
-          const mine = localById.get(element.id)
-          return mine && isSameEdit(mine, element) ? mine : element
-        })
-        restored = orderByFractionalIndex([...own, ...restored])
-      }
+      const restored = restoreElements(remote as never, null)
+      const local = api.getSceneElementsIncludingDeleted()
       // `onChange` lags the scene. After the merge, an edit it hasn't reported
       // yet would pass for part of it and never be sent.
       takeEdits(local)
@@ -352,14 +341,8 @@ export function useRoom(options: {
           return
 
         case "SCENE_INIT": {
-          const { elements, same } = message.payload
-          const buckets = new Set(same)
-          const kept = dialedWithRef.current.filter((element) =>
-            buckets.has(bucketOf(element.id)),
-          )
-          const merged = applyRemoteScene(elements, true, kept)
+          const merged = applyRemoteScene(message.payload.elements, true)
           if (!merged) return
-          dialedWithRef.current = []
           sceneInitializedRef.current = true
           if (sendScene(broadcasterRef.current.catchUp(merged))) queueFullSync()
           return
@@ -395,6 +378,7 @@ export function useRoom(options: {
     selfConnectionIdRef.current = null
     setSelfConnectionId(null)
     pointersRef.current.clear()
+    selectionRef.current.ids = null
     heldRef.current = []
     setRoster([])
     followRef.current.reset()
@@ -416,27 +400,42 @@ export function useRoom(options: {
     let disposed = false
     let beat: Heartbeat | null = null
     let everJoined = false
+    // Dials in a row that brought no scene.
+    let misses = 0
+    let digestWorked = false
+    let digestFailed = false
 
-    const connect = () => {
-      const holding: readonly SceneElement[] | null | undefined =
+    /** The live elements, copied, as the canvas changes its own in place. */
+    const liveCopies = (): SceneElement[] => {
+      const elements: readonly SceneElement[] | null | undefined =
         canvasReadyRef.current
           ? apiRef.current?.getSceneElementsIncludingDeleted()
           : openedWithRef.current
-      dialedWithRef.current = (holding ?? []).flatMap((element) =>
+      return (elements ?? []).flatMap((element) =>
         element.isDeleted ? [] : [{ ...element }],
       )
-      const have = digestScene(dialedWithRef.current)
-      const socket = new WebSocket(roomSocketUrl(room, window.location, have))
+    }
+
+    const connect = () => {
+      // A proxy may refuse the longer URL, so some dials go without: the one
+      // after a first miss, and now and then in a long outage.
+      const sendsDigest =
+        !digestFailed && (misses === 0 || (digestWorked && misses % 8 !== 0))
+      misses++
+      let held = sendsDigest ? liveCopies() : []
+      const socket = new WebSocket(
+        roomSocketUrl(
+          room,
+          window.location,
+          held.length > 0 ? digestScene(held).buckets : null,
+        ),
+      )
       socketRef.current = socket
       beat = createHeartbeat({
         ping: () => send({ type: "PING", payload: {} }),
         // Died without a FIN. The browser waits up to a minute for the other
         // side before it fires `close`, so don't.
-        onSilent: () => {
-          disconnected()
-          redial(0)
-          socket.close()
-        },
+        onSilent: () => rejoin(),
       })
       const ownBeat = beat
       // From the dial on: on a dead network that hangs too.
@@ -446,6 +445,11 @@ export function useRoom(options: {
         ownBeat.stop()
         socketRef.current = null
         forgetConnection()
+      }
+      const rejoin = () => {
+        disconnected()
+        redial(0)
+        socket.close()
       }
       const redial = (delay: number) => {
         // Still full, as far as anyone knows, until a join lands.
@@ -459,6 +463,7 @@ export function useRoom(options: {
         // A slow dial doesn't count against the open socket.
         ownBeat.stop()
         ownBeat.start()
+        send({ type: "KEEPS_SELECTIONS", payload: {} })
         const name = nameRef.current
         if (name !== null) send({ type: "JOIN", payload: { name } })
       })
@@ -468,6 +473,22 @@ export function useRoom(options: {
         const message = parseServerMessage(event.data)
         if (!message) return
 
+        if (message.type === "SCENE_INIT") {
+          const { elements, same, digest } = message.payload
+          if (same && digest !== undefined) {
+            const scene = withHeld({ elements, same, digest }, held)
+            if (!scene) {
+              digestFailed = true
+              rejoin()
+              return
+            }
+            message.payload = { elements: scene }
+          }
+          misses = 0
+          if (held.length > 0) digestWorked = true
+          held = []
+        }
+
         switch (message.type) {
           case "PONG":
             ownBeat.acknowledge()
@@ -476,6 +497,11 @@ export function useRoom(options: {
           case "SCENE_ACK":
             deliveryRef.current.acknowledged(message.payload.seq)
             settleFlushes()
+            return
+
+          case "SELECTION_ACK":
+            if (message.payload.seq === selectionRef.current.seq)
+              selectionRef.current.acknowledged = true
             return
 
           case "ROOM_JOINED": {
@@ -504,7 +530,12 @@ export function useRoom(options: {
 
           case "MOUSE_LOCATION": {
             const { connectionId, ...pointer } = message.payload
-            pointersRef.current.set(connectionId, pointer)
+            pointersRef.current.set(connectionId, {
+              ...pointer,
+              selectedElementIds:
+                pointer.selectedElementIds ??
+                pointersRef.current.get(connectionId)?.selectedElementIds,
+            })
             queueCollaborators()
             return
           }
@@ -602,14 +633,21 @@ export function useRoom(options: {
       if (socket?.readyState !== WebSocket.OPEN) return
       if (isBackedUp()) return
       if (!allowCursor.current()) return
+      const ids = apiRef.current?.getAppState().selectedElementIds
+      // The canvas keeps the same object until the selection changes.
+      if (ids !== selectionRef.current.ids)
+        selectionRef.current = {
+          ids,
+          seq: selectionRef.current.seq + 1,
+          acknowledged: false,
+        }
+      const { seq, acknowledged } = selectionRef.current
+      const cursor = { pointer: move.pointer, button: move.button }
       send({
         type: "MOUSE_LOCATION",
-        payload: {
-          pointer: move.pointer,
-          button: move.button,
-          selectedElementIds:
-            apiRef.current?.getAppState().selectedElementIds ?? {},
-        },
+        payload: acknowledged
+          ? cursor
+          : { ...cursor, selectedElementIds: ids ?? {}, selectionSeq: seq },
       })
     },
     [send, isBackedUp],

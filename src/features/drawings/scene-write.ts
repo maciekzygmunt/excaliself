@@ -1,15 +1,16 @@
-// Solo scene save, kept out of server.ts so tests can drive it with a fake db.
+// Solo scene save, kept out of server.ts so tests can drive it directly.
 
 import { randomUUID } from "node:crypto"
 import { and, eq, inArray, isNull, notExists, sql } from "drizzle-orm"
 import type { Db } from "@/db"
-import { drawingFiles, drawings, PRIVATE_SPACE, shares } from "@/db/schema"
+import { drawingFiles, drawings, shares } from "@/db/schema"
 import {
   MAX_DRAWING_IMAGE_BYTES,
   parseFileUpload,
   type RoomFileUpload,
 } from "@/features/collab/room-files"
-import { editableBy, isSharedSpace } from "@/features/spaces/access"
+import type { RoomRegistry } from "@/features/collab/room-session"
+import { editableBy, inPrivateSpaceOf } from "@/features/spaces/access"
 import { bodyToBytes, bytesToDataUrl } from "./file-bytes"
 import type { PersistedFile } from "./scene"
 import { sceneRevision, storedSceneRevision } from "./scene-revision"
@@ -64,8 +65,12 @@ export async function writeDrawingScene(
   },
   /** The instance's per-image cap. */
   maxImageBytes: number,
+  registry?: RoomRegistry,
 ): Promise<SceneWriteResult> {
   const { id, data: sceneData } = input
+  const roomOwnsScene = () =>
+    registry?.stoppingLinks.has(id) || registry?.rooms.has(id)
+  const startedLive = roomOwnsScene()
   const files = input.files.flatMap((upload) => {
     const parsed = parseFileUpload(upload.fileId, upload, maxImageBytes)
     return parsed.status === "ok" ? [parsed] : []
@@ -76,32 +81,44 @@ export async function writeDrawingScene(
     ? [input.baseRevision, await sceneRevision(sceneData)]
     : null
 
-  return db.transaction(async (tx) => {
+  const save = async (tx: Db) => {
     const now = new Date()
 
-    // One query for both gates, so the share check never answers for a drawing
-    // the caller can't access.
+    // Exclude Room drawings before taking a lock. A stale solo tab should
+    // be able to join the Room even while it is saving or accepting uploads.
+    const live = and(eq(drawings.id, id), isNull(drawings.deletedAt))
+    const solo = and(
+      live,
+      inPrivateSpaceOf(drawings, userId),
+      notExists(
+        tx.select({ one: sql`1` }).from(shares).where(eq(shares.drawingId, id)),
+      ),
+    )
     const [target] = await tx
-      .select({ id: drawings.id, space: drawings.space, shareId: shares.id })
+      .select({ id: drawings.id })
       .from(drawings)
-      .leftJoin(shares, eq(shares.drawingId, drawings.id))
-      .where(
-        and(
-          eq(drawings.id, id),
-          editableBy(drawings, userId),
-          isNull(drawings.deletedAt),
-        ),
-      )
+      .where(solo)
+      .for("no key update")
     if (!target) {
+      // Only classify the refusal here. Even if sharing ended in between,
+      // we never write without having locked the drawing.
+      const [editable] = await tx
+        .select({ id: drawings.id })
+        .from(drawings)
+        .where(and(live, editableBy(drawings, userId)))
+      if (editable) return { status: "shared" as const }
       if (revisions) return { status: "conflict" as const }
       throw new Error("Drawing not found")
     }
-    if (target.shareId || isSharedSpace(target.space))
-      return { status: "shared" as const }
 
-    // Re-check on the UPDATE: another tab may share, trash, or move it to a
-    // shared space in between. The join-time reconcile covers what still slips through.
-    const written = await tx
+    // After unsharing, a Room can still be flushing or waiting to retry.
+    // Never wait on it under the drawing lock needed by that same flush.
+    if (startedLive || roomOwnsScene()) return { status: "shared" as const }
+
+    // A share, save, upload or sweep may have committed while the gate
+    // waited for the drawing lock. READ COMMITTED gives this next statement
+    // a fresh snapshot for both the guards and the file list.
+    const update = tx
       .update(drawings)
       .set({
         data: sceneData,
@@ -110,31 +127,30 @@ export async function writeDrawingScene(
       })
       .where(
         and(
-          eq(drawings.id, id),
-          eq(drawings.space, PRIVATE_SPACE),
-          isNull(drawings.deletedAt),
-          notExists(
-            tx
-              .select({ one: sql`1` })
-              .from(shares)
-              .where(eq(shares.drawingId, id)),
-          ),
+          solo,
           revisions
             ? inArray(storedSceneRevision(drawings.data), revisions)
             : undefined,
         ),
       )
       .returning({ id: drawings.id })
-    if (written.length === 0)
-      return { status: revisions ? "conflict" : "shared" } as const
-
-    const existing = await tx
+    const written = tx.$with("written").as(update)
+    const rows = await tx
+      .with(written)
       .select({
         fileId: drawingFiles.fileId,
-        size: sql<number>`octet_length(${drawingFiles.bytes})`,
+        size: sql<number | null>`octet_length(${drawingFiles.bytes})`,
       })
-      .from(drawingFiles)
-      .where(eq(drawingFiles.drawingId, id))
+      .from(written)
+      // Bind the id directly so Postgres can use the drawing_files index.
+      .leftJoin(drawingFiles, eq(drawingFiles.drawingId, id))
+    if (rows.length === 0)
+      return { status: revisions ? "conflict" : "shared" } as const
+
+    // A successful write with no files produces one null-extended row.
+    const existing = rows.filter(
+      (row): row is { fileId: string; size: number } => row.fileId !== null,
+    )
     const existingFileIds = new Set(existing.map((row) => row.fileId))
     // Drop only files no live image uses. The payload can miss some: a tab
     // that hasn't fetched a guest's upload yet still keeps its image.
@@ -216,7 +232,8 @@ export async function writeDrawingScene(
       evictedFiles,
       updatedAt: now,
     }
-  })
+  }
+  return db.transaction(save, { isolationLevel: "read committed" })
 }
 
 /**

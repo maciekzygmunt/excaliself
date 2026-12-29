@@ -6,6 +6,7 @@
  * remote edit is echoed back or a local one is dropped on the floor.
  */
 
+import type { Collaborator } from "@excalidraw/excalidraw/types"
 import { act, cleanup, render } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SIGNED_OUT_CLOSE_CODE } from "@/features/list-updates/protocol"
@@ -26,6 +27,7 @@ import {
 import { reconcileElements } from "./reconcile"
 import { createRoomRegistry, joinRoom } from "./room-session"
 import { roomPathForToken } from "./room-url"
+import { CURSOR_INTERVAL_MS } from "./throttle"
 import type { ConnectionStatus } from "./use-room"
 import { useRoom } from "./use-room"
 
@@ -60,6 +62,7 @@ class FakeSocket {
   static readonly OPEN = 1
   readonly sent: string[] = []
   readyState = 0
+  bufferedAmount = 0
   private listeners = new Map<string, Set<(event: unknown) => void>>()
 
   constructor(readonly url: string) {
@@ -129,6 +132,14 @@ class FakeSocket {
         })
   }
 
+  /** The cursors this tab has put on the wire, payload only. */
+  get cursorsSent() {
+    return this.sent
+      .map((raw) => JSON.parse(raw))
+      .filter((message) => message.type === "MOUSE_LOCATION")
+      .map((message) => message.payload)
+  }
+
   get typesSent() {
     return this.sent.map((raw) => JSON.parse(raw).type as string)
   }
@@ -182,13 +193,21 @@ function fakeExcalidraw(initial: SceneElement[] = [], files: FakeFiles = {}) {
     files,
     onChange: (_elements: readonly SceneElement[]) => {},
     getSceneElementsIncludingDeleted: () => scene,
-    getAppState: () => ({ collaborators: new Map() }),
+    selectedElementIds: {} as Record<string, true>,
+    getAppState: () => ({
+      collaborators: new Map(),
+      selectedElementIds: api.selectedElementIds,
+    }),
     getFiles: () => api.files,
     addFiles: vi.fn((added: { id: string; dataURL: string }[]) => {
       for (const file of added) api.files[file.id] = file
     }),
     updateScene: vi.fn(
-      (data: { elements?: SceneElement[]; captureUpdate?: string }) => {
+      (data: {
+        elements?: SceneElement[]
+        captureUpdate?: string
+        collaborators?: Map<string, Collaborator>
+      }) => {
         if (!data.elements) return
         scene = data.elements
         api.onChange(scene)
@@ -262,6 +281,14 @@ function renderRoom(
     flushUploads: () => flushUploads(),
     isUnsaved: () => room.isUnsaved(),
     flushScene: () => room.flushScene(),
+    /** One cursor move, past the throttle. */
+    movePointer: () => {
+      vi.advanceTimersByTime(CURSOR_INTERVAL_MS)
+      room.onPointerUpdate({
+        pointer: { x: 1, y: 2, tool: "pointer" },
+        button: "up",
+      })
+    },
     showsUnsaved: () => room.unsaved,
     shutOut: () => room.shutOut,
     lostSession: () => room.lostSession,
@@ -470,7 +497,11 @@ test("a restarted server is re-told everything, not just the newest edits", () =
 })
 
 /** What a real Room with this scene answers to the socket's dial. */
-async function answerFromRoom(socket: FakeSocket, elements: SceneElement[]) {
+async function answerFromRoom(
+  socket: FakeSocket,
+  elements: SceneElement[],
+  tamper: (message: ServerMessage) => void = () => {},
+) {
   const registry = createRoomRegistry(
     async () => ({
       elements,
@@ -504,7 +535,10 @@ async function answerFromRoom(socket: FakeSocket, elements: SceneElement[]) {
     new URL(socket.url).searchParams.get("have"),
   )
   act(() => {
-    for (const frame of frames) socket.receive(frame)
+    for (const frame of frames) {
+      tamper(frame)
+      socket.receive(frame)
+    }
   })
   const init = frames.find((frame) => frame.type === "SCENE_INIT")
   return init?.type === "SCENE_INIT" ? init.payload.elements : []
@@ -519,14 +553,10 @@ test("a first join of the scene the page loaded sends none of it again", async (
   const api = fakeExcalidraw(twelve())
   api.loaded = false
   const { socket, isUnsaved } = renderRoom(api)
-  const [canvasObject] = api.scene()
-
   expect(await answerFromRoom(socket, twelve())).toEqual([])
   act(() => api.onLoaded())
 
   expect(api.scene()).toEqual(twelve())
-  // A copy would be drawn anew.
-  expect(api.scene()[0]).toBe(canvasObject)
   expect(socket.scenesSent).toEqual([])
   expect(isUnsaved()).toBe(false)
 })
@@ -574,6 +604,61 @@ test("a rejoin gets what changed while it was away, and gives what it changed", 
   expect(isUnsaved()).toBe(true)
   act(() => next.acknowledge())
   expect(isUnsaved()).toBe(false)
+})
+
+const digests = (socket: FakeSocket) =>
+  new URL(socket.url).searchParams.has("have")
+
+test("a rebuilt scene that isn't the Room's is dropped for a whole one", async () => {
+  // This tab's copy of el-3 is older, but its bucket is said to match.
+  const api = fakeExcalidraw(twelve())
+  const { socket, latest } = renderRoom(api)
+  const room = twelve()
+  room[3] = { ...room[3], version: 2, x: 99 }
+  await answerFromRoom(socket, room, (message) => {
+    if (message.type !== "SCENE_INIT") return
+    message.payload.elements = []
+    message.payload.same = Array.from({ length: 64 }, (_, bucket) => bucket)
+  })
+  expect(api.updateScene).not.toHaveBeenCalledWith(
+    expect.objectContaining({ elements: expect.anything() }),
+  )
+
+  act(() => {
+    vi.advanceTimersByTime(0)
+  })
+  const next = latest()
+  expect(next).not.toBe(socket)
+  expect(digests(next)).toBe(false)
+  act(() => next.open())
+  expect(await answerFromRoom(next, room)).toHaveLength(12)
+  expect(api.scene()[3]).toMatchObject({ version: 2, x: 99 })
+
+  // It stays on whole scenes.
+  act(() => next.close(1006))
+  waitOutBackoff()
+  expect(digests(latest())).toBe(false)
+})
+
+test("a dial refused over its longer URL is followed by one without", async () => {
+  const api = fakeExcalidraw(twelve())
+  const { socket, latest } = renderRoom(api)
+  expect(digests(socket)).toBe(true)
+  act(() => socket.close(1006))
+  waitOutBackoff()
+  expect(digests(latest())).toBe(false)
+  await answerFromRoom(latest(), twelve())
+
+  // Once a join with a digest has worked, an outage keeps it for a while.
+  act(() => latest().close(1006))
+  waitOutBackoff()
+  await answerFromRoom(latest(), twelve())
+  const dials = Array.from({ length: 9 }, () => {
+    act(() => latest().close(1006))
+    waitOutBackoff()
+    return digests(latest())
+  })
+  expect(dials).toEqual([...Array.from({ length: 8 }, () => true), false])
 })
 
 test("a member let back in as a guest has lost their session", () => {
@@ -1303,4 +1388,110 @@ test("a burst of cursors redraws the canvas once per frame", () => {
   expect(api.updateScene).not.toHaveBeenCalled()
   act(() => vi.advanceTimersToNextFrame())
   expect(api.updateScene).toHaveBeenCalledTimes(1)
+})
+
+test("a cursor carries the selection until the Room has it, and after a change", () => {
+  const api = fakeExcalidraw()
+  const { socket, movePointer } = renderRoom(api)
+  const lastSelection = () => socket.cursorsSent.at(-1)?.selectedElementIds
+  const acknowledge = () =>
+    socket.receive({
+      type: "SELECTION_ACK",
+      payload: { seq: socket.cursorsSent.at(-1)?.selectionSeq },
+    })
+  api.selectedElementIds = { a: true }
+
+  movePointer()
+  expect(lastSelection()).toEqual({ a: true })
+  // The Room may have dropped it.
+  movePointer()
+  expect(lastSelection()).toEqual({ a: true })
+  acknowledge()
+  movePointer()
+  expect(lastSelection()).toBeUndefined()
+
+  api.selectedElementIds = {}
+  movePointer()
+  expect(lastSelection()).toEqual({})
+  // An answer about an earlier selection says nothing about this one.
+  socket.receive({ type: "SELECTION_ACK", payload: { seq: 1 } })
+  movePointer()
+  expect(lastSelection()).toEqual({})
+})
+
+test("a selection held back by a full buffer goes out with the next cursor", () => {
+  const api = fakeExcalidraw()
+  const { socket, movePointer } = renderRoom(api)
+  socket.bufferedAmount = 1024 * 1024
+  api.selectedElementIds = { a: true }
+  movePointer()
+  expect(socket.cursorsSent).toEqual([])
+
+  socket.bufferedAmount = 0
+  movePointer()
+  expect(socket.cursorsSent.at(-1)?.selectedElementIds).toEqual({ a: true })
+})
+
+test("a rejoin sends the unchanged selection again", () => {
+  const api = fakeExcalidraw()
+  const { socket, latest, movePointer } = renderRoom(api)
+  api.selectedElementIds = { a: true }
+  movePointer()
+  socket.receive({ type: "SELECTION_ACK", payload: { seq: 1 } })
+
+  act(() => socket.close(1006))
+  waitOutBackoff()
+  act(() => latest().open())
+  // Late, from the connection that is gone.
+  socket.receive({ type: "SELECTION_ACK", payload: { seq: 1 } })
+  movePointer()
+
+  expect(latest()).not.toBe(socket)
+  expect(latest().typesSent).toContain("KEEPS_SELECTIONS")
+  expect(latest().cursorsSent.at(-1)?.selectedElementIds).toEqual({ a: true })
+})
+
+test("a cursor without a selection leaves the peer's last one in place", () => {
+  const api = fakeExcalidraw()
+  const { socket } = renderRoom(api)
+  const shown = () =>
+    api.updateScene.mock.calls.at(-1)?.[0].collaborators?.get("peer")
+  const cursor = (x: number, selectedElementIds?: Record<string, true>) =>
+    act(() => {
+      socket.receive({
+        type: "MOUSE_LOCATION",
+        payload: {
+          connectionId: "peer",
+          pointer: { x, y: 0, tool: "pointer" },
+          button: "up",
+          selectedElementIds,
+        },
+      })
+      vi.advanceTimersToNextFrame()
+    })
+  act(() =>
+    socket.receive({
+      type: "PARTICIPANTS",
+      payload: {
+        participants: [
+          {
+            connectionId: "peer",
+            name: "Wren",
+            color: PARTICIPANT_COLORS[0],
+            isGuest: true,
+            image: null,
+          },
+        ],
+      },
+    }),
+  )
+
+  cursor(1, { a: true })
+  cursor(2)
+  expect(shown()).toMatchObject({
+    pointer: { x: 2 },
+    selectedElementIds: { a: true },
+  })
+  cursor(3, {})
+  expect(shown()?.selectedElementIds).toEqual({})
 })

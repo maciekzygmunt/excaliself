@@ -2,14 +2,32 @@
  * A tab that joins mostly holds the Room's scene already, so it says what it
  * has and gets only the rest. Both sides split their live elements into
  * buckets by id and digest each one: a bucket that matches stays off the wire.
+ * The tab puts the whole scene back together and checks it against the Room's
+ * digest of all of it. If that fails, it joins again for the whole scene.
  *
  * Tombstones are left out, as a visitor's copy may lack them. The Room always
  * sends those.
  */
 
 import type { SceneElement } from "./protocol"
+import { orderByFractionalIndex } from "./reconcile"
 
 const BUCKETS = 64
+/** Per bucket. Short, as it goes in a URL: about 25 bits. */
+const BUCKET_CHARS = 5
+
+/** What a tab holds, in a few hundred characters that are safe in a URL. */
+export const DIGEST_CHARS = BUCKETS * BUCKET_CHARS
+
+/** `SCENE_INIT` without what the tab holds. */
+export type PartialScene = {
+  /** The rest, with every tombstone. */
+  elements: SceneElement[]
+  /** The buckets left out. */
+  same: number[]
+  /** The Room's, of every element, tombstones too. */
+  digest: string
+}
 
 function hash(text: string, seed: number, factor: number): number {
   let h = seed
@@ -21,45 +39,81 @@ function hash(text: string, seed: number, factor: number): number {
 }
 
 /** Which bucket an element is in, whatever its version. */
-export const bucketOf = (id: string) =>
+const bucketOf = (id: string) =>
   (hash(id, 0x811c9dc5, 0x01000193) >>> 0) % BUCKETS
 
-const toText = (half: number) => (half >>> 0).toString(36).padStart(7, "0")
+const toText = (n: number, chars: number) =>
+  (n >>> 0).toString(36).padStart(chars, "0")
 
-/**
- * 64 bits per bucket, whatever the order of the elements, joined by dots. Safe
- * in a URL. The index counts too, as it can change without a new version.
- */
-export function digestScene(elements: readonly SceneElement[]): string {
-  const high = new Int32Array(BUCKETS)
-  const low = new Int32Array(BUCKETS)
+/** Whatever the order. The index counts, as it can change without a new version. */
+export function digestScene(elements: readonly SceneElement[]) {
+  const buckets = new Int32Array(BUCKETS)
+  let high = 0
+  let low = 0
   for (const { id, version, versionNonce, index, isDeleted } of elements) {
-    if (isDeleted) continue
     const text = `${version},${versionNonce},${index},${id}`
-    const bucket = bucketOf(id)
-    high[bucket] += hash(text, 0x9747b28c, 0x01000193)
-    low[bucket] += hash(text, 0x41c6ce57, 0x5bd1e995)
+    const half = hash(text, 0x9747b28c, 0x01000193)
+    if (!isDeleted) buckets[bucketOf(id)] += half
+    high = (high + half) | 0
+    low = (low + hash(text, 0x41c6ce57, 0x5bd1e995)) | 0
   }
-  return Array.from(high, (half, bucket) =>
-    half === 0 && low[bucket] === 0 ? "" : toText(half) + toText(low[bucket]),
-  ).join(".")
+  return {
+    /** Of the live elements, `DIGEST_CHARS` long. */
+    buckets: Array.from(buckets, (n) => toText(n >>> 7, BUCKET_CHARS)).join(""),
+    /** Of all of them. */
+    whole: toText(high, 7) + toText(low, 7),
+  }
+}
+
+/** Layers follow the index, and no two elements share one. */
+function isInOrder(elements: readonly SceneElement[]): boolean {
+  let last = ""
+  for (const { index } of elements) {
+    if (!index || index <= last) return false
+    last = index
+  }
+  return true
 }
 
 /**
- * The buckets a joiner holds exactly as the Room does. None if the scene isn't
- * in index order, as the joiner puts its two parts back together by index.
+ * The Room's side: what a joiner that holds `have` needs. Null if that is the
+ * whole scene, also when `have` was cut short on its way, or when the scene
+ * couldn't be put back in order.
  */
-export function bucketsHeld(
-  have: string,
+export function withoutHeld(
   elements: readonly SceneElement[],
-): number[] {
-  let last = ""
-  for (const { index } of elements) {
-    if (!index || index <= last) return []
-    last = index
+  have: string,
+): PartialScene | null {
+  if (have.length !== DIGEST_CHARS || !isInOrder(elements)) return null
+  const { buckets, whole } = digestScene(elements)
+  const same = new Set<number>()
+  for (let bucket = 0; bucket < BUCKETS; bucket++) {
+    const at = bucket * BUCKET_CHARS
+    const end = at + BUCKET_CHARS
+    if (buckets.slice(at, end) === have.slice(at, end)) same.add(bucket)
   }
-  const theirs = have.split(".")
-  return digestScene(elements)
-    .split(".")
-    .flatMap((digest, bucket) => (digest === theirs[bucket] ? [bucket] : []))
+  if (same.size === 0) return null
+  return {
+    elements: elements.filter(
+      (el) => el.isDeleted || !same.has(bucketOf(el.id)),
+    ),
+    same: [...same],
+    digest: whole,
+  }
+}
+
+/**
+ * The tab's side: the Room's whole scene, from the elements the tab said it
+ * holds and the rest. Null if it isn't exactly that scene.
+ */
+export function withHeld(
+  { elements, same, digest }: PartialScene,
+  held: readonly SceneElement[],
+): SceneElement[] | null {
+  const buckets = new Set(same)
+  const scene = orderByFractionalIndex([
+    ...held.filter((el) => buckets.has(bucketOf(el.id))),
+    ...elements,
+  ])
+  return digestScene(scene).whole === digest ? scene : null
 }

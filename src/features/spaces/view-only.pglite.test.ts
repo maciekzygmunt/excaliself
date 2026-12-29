@@ -11,6 +11,7 @@ import {
   spaces,
   users,
 } from "@/db/schema"
+import { createRoomRegistry } from "@/features/collab/room-session"
 import { createThread, listThreads } from "@/features/comments/store"
 import {
   moveDrawingsToFolder,
@@ -191,7 +192,13 @@ const writes: Record<string, (db: Db) => Promise<unknown>> = {
   "change a share link": (db) =>
     setShareLinkPermission(db, student, "lesson", "view"),
   "regenerate a share link": (db) => regenerateShareLink(db, student, "lesson"),
-  "stop a share link": (db) => stopSharingDrawing(db, student, "lesson"),
+  "stop a share link": (db) =>
+    stopSharingDrawing(
+      db,
+      student,
+      "lesson",
+      createRoomRegistry(vi.fn(), vi.fn()),
+    ),
 }
 
 test.each(Object.keys(writes))("a view-only member can't %s", async (name) => {

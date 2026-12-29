@@ -15,7 +15,12 @@ import {
 } from "@/lib/socket/shutdown"
 import { utf8ByteLength } from "./frame-cap"
 import { guestNameForConnection, pickParticipantColor } from "./identity"
-import type { Participant, SceneElement, ServerMessage } from "./protocol"
+import type {
+  ClientMessage,
+  Participant,
+  SceneElement,
+  ServerMessage,
+} from "./protocol"
 import {
   DRAWING_TRASHED_CLOSE_CODE,
   LINK_DEAD_CLOSE_CODE,
@@ -26,12 +31,11 @@ import {
   SCENE_UNREADABLE_CLOSE_REASON,
 } from "./protocol"
 import {
-  isSameEdit,
   orderByFractionalIndex,
   reconcileElements,
   shouldDiscardRemoteElement,
 } from "./reconcile"
-import { bucketOf, bucketsHeld } from "./scene-digest"
+import { withoutHeld } from "./scene-digest"
 import type { SaveState, StoredScene } from "./scene-store"
 import { isSyncableElement } from "./scene-sync"
 
@@ -96,6 +100,12 @@ export type Seat = {
   spaces: MemberSpaces
   /** Last frame time, for the ghost sweep. */
   lastSeenAt: number
+  /** Said KEEPS_SELECTIONS. */
+  keepsSelections: boolean
+  /** Its last selection that wasn't too large to keep. */
+  selection: { ids: Record<string, true>; seq?: number } | null
+  /** Someone new hasn't heard its selection, so its next cursor carries it. */
+  selectionDue: boolean
 }
 
 export type Room = {
@@ -131,6 +141,8 @@ export type Room = {
 /** One Room per drawing, in-memory per process. */
 export type RoomRegistry = {
   rooms: Map<string, Room>
+  /** Link removals in progress, including the gap before socket eviction. */
+  stoppingLinks: Map<string, number>
   loadScene: SceneLoader
   saveScene: SceneSaver
   /** Injected for the ghost sweep. */
@@ -157,6 +169,7 @@ export function createRoomRegistry(
 ): RoomRegistry {
   return {
     rooms: new Map(),
+    stoppingLinks: new Map(),
     loadScene,
     saveScene,
     now,
@@ -305,6 +318,14 @@ function flushRoom(registry: RoomRegistry, room: Room): Promise<void> {
   return room.flushing
 }
 
+/** Retry a final write before a Private canvas reloads. A failed reload
+ * keeps autosave paused instead of starting from the previous scene. */
+export async function finishRoomWrite(registry: RoomRegistry, room: Room) {
+  await flushRoom(registry, room)
+  if (room.dirty || room.queuedWrites)
+    throw new Error("Drawing is still saving")
+}
+
 /**
  * Shutdown: refuse joins, then end every Room. Edits after the final write
  * are refused, so they stay on the client and are re-sent after the restart.
@@ -439,7 +460,7 @@ export async function joinRoom(
   peer: RoomPeer,
   identity: ParticipantIdentity,
   seats: number = MAX_ROOM_PARTICIPANTS,
-  /** The `digestScene` of what the tab holds. Null from an older tab. */
+  /** The digest of what the tab holds. Null, as from an older tab: nothing. */
   have: string | null = null,
 ): Promise<RoomJoinResult> {
   // A Room made now would never get its final write.
@@ -488,6 +509,9 @@ export async function joinRoom(
     canEdit: identity.canEdit,
     spaces: identity.spaces,
     lastSeenAt: registry.now(),
+    keepsSelections: false,
+    selection: null,
+    selectionDue: false,
   })
   // An empty Room's retry may be minutes away; new edits can't wait for it.
   if (room.dirty && room.seats.size === 1) {
@@ -515,22 +539,10 @@ export async function joinRoom(
     // copy; a joiner never needs them.
     const now = registry.now()
     const elements = sceneOf(room).filter((el) => isSyncableElement(el, now))
-    peer.send(frameOf(sceneInit(elements, have)))
+    const payload = (have && withoutHeld(elements, have)) || { elements }
+    peer.send(frameOf({ type: "SCENE_INIT", payload }))
   }
   return { status: "ok" }
-}
-
-function sceneInit(
-  elements: SceneElement[],
-  have: string | null,
-): ServerMessage {
-  const same = have === null ? [] : bucketsHeld(have, elements)
-  if (same.length === 0) return { type: "SCENE_INIT", payload: { elements } }
-  const held = new Set(same)
-  const rest = elements.filter(
-    (el) => el.isDeleted || !held.has(bucketOf(el.id)),
-  )
-  return { type: "SCENE_INIT", payload: { elements: rest, same } }
 }
 
 const followersOf = (room: Room, followedId: string) => [
@@ -638,6 +650,12 @@ export function exceedsRoomLimits(
   )
 }
 
+/** The same edit: a merge would keep either. The index can move on its own. */
+const isSameEdit = (a: SceneElement, b: SceneElement) =>
+  a.version === b.version &&
+  a.versionNonce === b.versionNonce &&
+  a.index === b.index
+
 /**
  * Merges a delta; others get what changed, the sender only its corrections.
  * Costs the delta's size, unless it adds or moves an element: only then is
@@ -736,6 +754,52 @@ const sceneUpdate = (elements: SceneElement[]): ServerMessage => ({
   payload: { elements },
 })
 
+/**
+ * A cursor frame larger than this (some 35,000 selected elements) is relayed,
+ * but its selection isn't kept or acknowledged, which caps a seat's memory.
+ */
+export const MAX_KEPT_SELECTION_LENGTH = 1024 * 1024
+
+/**
+ * Relays a cursor, with the selection only if someone may not have it. One tab
+ * that doesn't keep selections makes every cursor carry it.
+ */
+function relayCursor(
+  room: Room,
+  seat: Seat,
+  payload: Extract<ClientMessage, { type: "MOUSE_LOCATION" }>["payload"],
+  keep: boolean,
+) {
+  const { selectedElementIds: ids, selectionSeq: seq, ...cursor } = payload
+  const isKnown =
+    ids === undefined || (seq !== undefined && seq === seat.selection?.seq)
+  if (ids && keep) {
+    seat.selection = { ids, seq }
+    if (seq !== undefined)
+      seat.peer.send(frameOf({ type: "SELECTION_ACK", payload: { seq } }))
+  }
+
+  const carriesSelection =
+    !isKnown ||
+    seat.selectionDue ||
+    [...room.seats.values()].some((other) => !other.keepsSelections)
+  seat.selectionDue = false
+  publish(
+    room,
+    seat.peer,
+    frameOf({
+      type: "MOUSE_LOCATION",
+      payload: {
+        ...cursor,
+        selectedElementIds: carriesSelection
+          ? (ids ?? seat.selection?.ids)
+          : undefined,
+        connectionId: seat.peer.id,
+      },
+    }),
+  )
+}
+
 /** `evicted`: the seat is gone, so the transport must close to make it rejoin. */
 export type FrameOutcome = "ok" | "evicted"
 
@@ -807,14 +871,17 @@ export async function receiveFromPeer(
       return "ok"
     }
 
+    case "KEEPS_SELECTIONS":
+      seat.keepsSelections = true
+      for (const other of room.seats.values()) other.selectionDue = true
+      return "ok"
+
     case "MOUSE_LOCATION":
-      publish(
+      relayCursor(
         room,
-        peer,
-        frameOf({
-          type: "MOUSE_LOCATION",
-          payload: { ...message.payload, connectionId: peer.id },
-        }),
+        seat,
+        message.payload,
+        raw.length <= MAX_KEPT_SELECTION_LENGTH,
       )
       return "ok"
 

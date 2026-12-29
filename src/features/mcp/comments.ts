@@ -2,6 +2,7 @@
 // and where add_comment pins a thread. Reads untyped scene JSON.
 
 import type { NewAnchor, ThreadAnchor } from "@/features/comments/anchor"
+import { ToolRefused } from "./tool-error"
 
 type Element = Record<string, unknown>
 
@@ -65,7 +66,7 @@ export function anchorForTool(
   }
   let element = shown.find((el) => el.id === elementId)
   if (!element)
-    throw new Error(
+    throw new ToolRefused(
       "No element has that id in this drawing. Find one with read_drawing.",
     )
   const container = shown.find((el) => el.id === element?.containerId)
