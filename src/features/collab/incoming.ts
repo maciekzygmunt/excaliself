@@ -40,8 +40,8 @@ export function createIncomingEdits(
   const timeMerge = (startedAt: number) =>
     setTimeout(() =>
       setTimeout(() => {
-        costs = [now() - startedAt, ...costs].slice(0, SLOW_MERGES)
-        restUntil = now() + rest()
+        costs = [performance.now() - startedAt, ...costs].slice(0, SLOW_MERGES)
+        restUntil = performance.now() + rest()
       }),
     )
 
@@ -60,7 +60,7 @@ export function createIncomingEdits(
     if (timer !== null) clearTimeout(timer)
     timer = null
     if (waiting.size === 0) return
-    const startedAt = now()
+    const startedAt = performance.now()
     // A hidden tab has nothing to keep smooth, and its timers are held back.
     if (document.hidden) return flush()
     if (startedAt < restUntil) {
@@ -69,7 +69,7 @@ export function createIncomingEdits(
     }
     flush()
     // Until this one is timed.
-    restUntil = now() + rest()
+    restUntil = performance.now() + rest()
     timeMerge(startedAt)
   }
 
