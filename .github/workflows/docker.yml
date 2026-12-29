@@ -41,7 +41,9 @@ jobs:
           # must match the image name in the compose files
           tags: ghcr.io/maciekzygmunt/excaliself:smoke
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # PR caches are private to the merge ref. Read main's layers, but
+          # only pay for an export when publishing can reuse this build.
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}
 
       - name: Boot docker-compose.yaml
         env:
