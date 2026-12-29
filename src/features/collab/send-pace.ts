@@ -5,7 +5,7 @@
  * Ordinary edits never come near either limit and are never held.
  */
 
-import { INBOUND_BYTES_PER_SECOND } from "./inbound-budget"
+import { INBOUND_BYTE_BURST, INBOUND_BYTES_PER_SECOND } from "./inbound-budget"
 
 /** Above 50 dragged shapes at 60 Hz with a 150 ms round trip. */
 export const MAX_UNANSWERED_BYTES = 384 * 1024
@@ -22,8 +22,11 @@ export const ANSWER_TIMEOUT_MS = 10_000
  */
 export const BIG_BATCH_BYTES = 128 * 1024
 
-/** What smaller ones may use at once, then per second: under the Room's own budget. */
-const BURST_BYTES = INBOUND_BYTES_PER_SECOND
+/**
+ * What smaller ones may use at once, then per second. Under the Room's own
+ * budget, which also has to fit full syncs.
+ */
+const BURST_BYTES = INBOUND_BYTE_BURST / 2
 const BYTES_PER_MS = (INBOUND_BYTES_PER_SECOND * 0.9) / 1000
 
 /** One per connection. Sizes are string lengths, close enough to bytes here. */

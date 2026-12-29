@@ -42,6 +42,17 @@ test("answered big batches are spaced by size, smaller ones are not", () => {
   expect(waitAfter(3, BIG_BATCH_BYTES * 8)).toBeGreaterThan(wait * 7)
 })
 
+test("a 100-shape drag has seconds at full speed, and that ends", () => {
+  const pace = createPace()
+  for (let seq = 0; pace.wait() === 0; seq++) {
+    pace.sent(seq, 110_000)
+    pace.acknowledged(seq)
+    now += 1000 / 60
+  }
+  expect(now).toBeGreaterThan(4_000)
+  expect(now).toBeLessThan(10_000)
+})
+
 test("a Room that never answers holds edits once, not each time", () => {
   const pace = createPace()
   pace.sent(0, MAX_UNANSWERED_BYTES * 2)
@@ -53,7 +64,7 @@ test("a Room that never answers holds edits once, not each time", () => {
   expect(pace.wait()).toBe(0)
 })
 
-test.each([40_000, 430_000, 860_000, 4_300_000])(
+test.each([40_000, 120_000, 430_000, 860_000, 4_300_000])(
   "a two-minute drag of %i bytes a step stays within the Room's budget",
   (size) => {
     const pace = createPace()
