@@ -1,6 +1,7 @@
 import type { Db } from "@/db"
 import { drawings } from "@/db/schema"
 import type { RoomFileUpload } from "@/features/collab/room-files"
+import type { RoomRegistry } from "@/features/collab/room-session"
 import { sceneRevision } from "@/features/drawings/scene-revision"
 import { writeDrawingScene } from "@/features/drawings/scene-write"
 
@@ -20,6 +21,7 @@ export async function writeDeviceDrawing(
     files: RoomFileUpload[]
   },
   maxImageBytes: number,
+  registry?: RoomRegistry,
 ) {
   const { id, name, data, files } = input
   if (input.baseRevision === null) {
@@ -38,5 +40,6 @@ export async function writeDeviceDrawing(
       baseRevision: input.baseRevision ?? (await sceneRevision(data)),
     },
     maxImageBytes,
+    registry,
   )
 }

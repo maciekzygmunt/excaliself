@@ -11,6 +11,7 @@ import {
   shares,
   TEAM_SPACE,
 } from "@/db/schema"
+import { endLinkRoom, type RoomRegistry } from "@/features/collab/room-session"
 import { referencedFileIds } from "@/features/drawings/scene-write"
 import {
   canSee,
@@ -113,9 +114,21 @@ export async function stopSharingDrawing(
   db: Db,
   userId: string,
   drawingId: string,
+  registry: RoomRegistry,
 ) {
   await requireEditableLiveDrawing(db, userId, drawingId)
-  await db.delete(shares).where(eq(shares.drawingId, drawingId))
+  // Block solo saves before removing the link. A socket admitted just before
+  // deletion can still be joining until endLinkRoom advances the access epoch.
+  const stops = registry.stoppingLinks
+  stops.set(drawingId, (stops.get(drawingId) ?? 0) + 1)
+  try {
+    await db.delete(shares).where(eq(shares.drawingId, drawingId))
+    await endLinkRoom(registry, drawingId)
+  } finally {
+    const remaining = (stops.get(drawingId) ?? 1) - 1
+    if (remaining) stops.set(drawingId, remaining)
+    else stops.delete(drawingId)
+  }
 }
 
 export async function regenerateShareLink(

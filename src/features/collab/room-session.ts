@@ -129,6 +129,8 @@ export type Room = {
 /** One Room per drawing, in-memory per process. */
 export type RoomRegistry = {
   rooms: Map<string, Room>
+  /** Link removals in progress, including the gap before socket eviction. */
+  stoppingLinks: Map<string, number>
   loadScene: SceneLoader
   saveScene: SceneSaver
   /** Injected for the ghost sweep. */
@@ -155,6 +157,7 @@ export function createRoomRegistry(
 ): RoomRegistry {
   return {
     rooms: new Map(),
+    stoppingLinks: new Map(),
     loadScene,
     saveScene,
     now,

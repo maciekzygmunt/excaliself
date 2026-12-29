@@ -12,6 +12,17 @@ import {
   TEAM_SPACE,
   users,
 } from "@/db/schema"
+import { saveRoomFile } from "@/features/collab/room-file-store"
+import {
+  createRoomRegistry,
+  joinRoom,
+  receiveFromPeer,
+  terminateRoom,
+} from "@/features/collab/room-session"
+import { loadRoomScene, saveRoomScene } from "@/features/collab/scene-store"
+import { writeDeviceDrawing } from "@/features/offline/device-write"
+import { createShareLink, stopSharingDrawing } from "@/features/shares/store"
+import { sceneRevision } from "./scene-revision"
 import { writeDrawingScene } from "./scene-write"
 
 // Three four-byte images fill a drawing.
@@ -226,4 +237,83 @@ test("a failed file insert rolls back both the scene and file removal", async ()
   await expect(save(id, ["new"], ["new", "new"])).rejects.toThrow()
   expect(await drawing(id)).toEqual(before)
   expect(await stored(id)).toEqual(["original"])
+})
+
+test("unsharing protects a guest image through the final Room write and a failed flush", async () => {
+  const id = await createDrawing()
+  await createShareLink(db, owner, id, "anyone", "edit")
+  const input = { id, data: '{"elements":[]}', files: [] }
+  const draft = { ...input, name: id, baseRevision: await sceneRevision("{}") }
+  const attempts: string[] = []
+  const registry = createRoomRegistry(
+    (id) => loadRoomScene(db, id),
+    async (id, elements, state) => {
+      if (!attempts.length) {
+        attempts.push(
+          (await writeDrawingScene(db, owner, input, 1024, registry)).status,
+        )
+        throw new Error("first flush failed")
+      }
+      return saveRoomScene(db, id, elements, state)
+    },
+  )
+  const peer = {
+    id: "guest",
+    bufferedAmount: 0,
+    send: vi.fn(),
+    publish: vi.fn(),
+    subscribe: vi.fn(),
+    close: vi.fn(),
+  }
+  await joinRoom(registry, id, peer, {
+    userId: null,
+    sessionId: null,
+    displayName: null,
+    image: null,
+    canEdit: true,
+    spaces: new Map(),
+  })
+  await saveRoomFile(db, id, {
+    fileId: "guest-image",
+    mimeType: "image/png",
+    bytes: Buffer.from("ABCD"),
+  })
+  const element = {
+    id: "picture",
+    type: "image",
+    fileId: "guest-image",
+    version: 1,
+    versionNonce: 7,
+    index: "a0",
+  }
+  await receiveFromPeer(
+    registry,
+    id,
+    peer,
+    JSON.stringify({ type: "SCENE_UPDATE", payload: { elements: [element] } }),
+  )
+  const error = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    await stopSharingDrawing(db, owner, id, registry)
+    expect(attempts).toEqual(["shared"])
+    expect(registry.stoppingLinks.has(id)).toBe(false)
+    expect(registry.rooms.has(id)).toBe(true)
+    expect(await writeDeviceDrawing(db, owner, draft, 1024, registry)).toEqual({
+      status: "shared",
+    })
+    expect(await stored(id)).toEqual(["guest-image"])
+    await expect(
+      writeDrawingScene(db, "other", input, 1024, registry),
+    ).rejects.toThrow("Drawing not found")
+  } finally {
+    error.mockRestore()
+    await terminateRoom(registry, id)
+  }
+  expect(registry.rooms.has(id)).toBe(false)
+  const data = (await drawing(id)).data
+  expect(JSON.parse(data).elements).toMatchObject([{ fileId: "guest-image" }])
+  expect(
+    await writeDrawingScene(db, owner, { ...input, data }, 1024, registry),
+  ).toMatchObject({ status: "saved", missingFileIds: [] })
+  expect(await stored(id)).toEqual(["guest-image"])
 })

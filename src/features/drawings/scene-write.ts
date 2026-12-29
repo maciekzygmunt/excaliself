@@ -9,6 +9,7 @@ import {
   parseFileUpload,
   type RoomFileUpload,
 } from "@/features/collab/room-files"
+import type { RoomRegistry } from "@/features/collab/room-session"
 import { editableBy, inPrivateSpaceOf } from "@/features/spaces/access"
 import { bodyToBytes, bytesToDataUrl } from "./file-bytes"
 import type { PersistedFile } from "./scene"
@@ -64,8 +65,12 @@ export async function writeDrawingScene(
   },
   /** The instance's per-image cap. */
   maxImageBytes: number,
+  registry?: RoomRegistry,
 ): Promise<SceneWriteResult> {
   const { id, data: sceneData } = input
+  const roomOwnsScene = () =>
+    registry?.stoppingLinks.has(id) || registry?.rooms.has(id)
+  const startedLive = roomOwnsScene()
   const files = input.files.flatMap((upload) => {
     const parsed = parseFileUpload(upload.fileId, upload, maxImageBytes)
     return parsed.status === "ok" ? [parsed] : []
@@ -105,6 +110,10 @@ export async function writeDrawingScene(
       if (revisions) return { status: "conflict" as const }
       throw new Error("Drawing not found")
     }
+
+    // After unsharing, a Room can still be flushing or waiting to retry.
+    // Never wait on it under the drawing lock needed by that same flush.
+    if (startedLive || roomOwnsScene()) return { status: "shared" as const }
 
     // A share, save, upload or sweep may have committed while the gate
     // waited for the drawing lock. READ COMMITTED gives this next statement

@@ -157,7 +157,13 @@ export const saveDrawingScene = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) =>
-    writeDrawingScene(db, context.session.user.id, data, MAX_IMAGE_BYTES),
+    writeDrawingScene(
+      db,
+      context.session.user.id,
+      data,
+      MAX_IMAGE_BYTES,
+      rooms,
+    ),
   )
 
 export const trashDrawing = createServerFn({ method: "POST" })
