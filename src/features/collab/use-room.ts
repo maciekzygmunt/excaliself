@@ -131,13 +131,20 @@ export function useRoom(options: {
   const deliveryRef = useRef(createDelivery())
   const nextSeqRef = useRef(0)
   const paceRef = useRef(createSendPace())
-  /** The scene with edits not sent yet; see `sendWaiting`. */
+  /** The scene with edits held by the pace; null for ordinary edits. */
   const waitingRef = useRef<readonly OrderedExcalidrawElement[] | null>(null)
-  const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** Waiting in `flushScene`. */
   const flushedRef = useRef<(() => void)[]>([])
   const fullSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pointersRef = useRef(new Map<string, PointerUpdate>())
+  /** The selection last sent on this connection. Null `ids`: none yet. */
+  const selectionRef = useRef<{
+    ids: PointerUpdate["selectedElementIds"] | null
+    seq: number
+    /** The Room has it, so cursors leave it out. */
+    acknowledged: boolean
+  }>({ ids: null, seq: 0, acknowledged: false })
   const participantsRef = useRef<Participant[]>([])
   const selfConnectionIdRef = useRef<string | null>(null)
   // Refs keep the socket effect keyed on the room only; a rename must not reconnect.
@@ -222,18 +229,18 @@ export function useRoom(options: {
   followRef.current = follow
 
   /**
-   * Splits large scenes so no frame trips the server's size cap. Returns the
-   * size sent, 0 for nothing.
+   * Splits large scenes so no frame trips the server's size cap. Only edits
+   * count for the pace: they need not wait for the answer to a full sync.
    */
   const sendScene = useCallback(
-    (elements: SceneElement[]) => {
-      let sent = 0
+    (elements: SceneElement[], areEdits = false) => {
+      let sent = false
       for (const frame of splitSceneFrames(elements, nextSeqRef.current)) {
         nextSeqRef.current = frame.seq + 1
         if (!sendFrame(frame.json)) continue
         deliveryRef.current.sent(frame.seq, frame.elements)
-        paceRef.current.frameSent(frame.seq, frame.json.length)
-        sent += frame.json.length
+        if (areEdits) paceRef.current.sent(frame.seq, frame.json.length)
+        sent = true
       }
       return sent
     },
@@ -261,7 +268,7 @@ export function useRoom(options: {
     }, SYNC_FULL_SCENE_INTERVAL_MS)
   }, [sendScene])
 
-  /** Sends the waiting edits as they are now, not each step that led there. */
+  /** Sends the held edits as they are now, not each step that led there. */
   const sendNow = useCallback(() => {
     const elements = waitingRef.current
     if (!elements) return
@@ -269,19 +276,17 @@ export function useRoom(options: {
     // The canvas changes elements in place before it reports them. Unnoted, a
     // change sent here would pass for a later edit that never went out.
     deliveryRef.current.changed(elements)
-    const size = sendScene(broadcasterRef.current.catchUp(elements))
-    if (size === 0) return
-    paceRef.current.batchSent(size)
-    queueFullSync()
+    if (sendScene(broadcasterRef.current.catchUp(elements), true))
+      queueFullSync()
   }, [sendScene, queueFullSync])
 
-  /** Sends the waiting edits once the pace allows, at once after a pause. */
+  /** Sends the held edits, if any, once the pace allows. */
   const sendWaiting = useCallback(() => {
-    if (batchTimerRef.current !== null) clearTimeout(batchTimerRef.current)
-    batchTimerRef.current = null
+    if (holdTimerRef.current !== null) clearTimeout(holdTimerRef.current)
+    holdTimerRef.current = null
     if (!waitingRef.current) return
     const wait = paceRef.current.wait()
-    if (wait > 0) batchTimerRef.current = setTimeout(sendWaiting, wait)
+    if (wait > 0) holdTimerRef.current = setTimeout(sendWaiting, wait)
     else sendNow()
   }, [sendNow])
 
@@ -295,18 +300,25 @@ export function useRoom(options: {
     })
   }, [sendNow, settleFlushes])
 
-  // Edits wait for SCENE_INIT, or the catch-up would skip those made while
+  // Deltas wait for SCENE_INIT, or the catch-up would skip edits made while
   // dialing.
   const takeEdits = useCallback(
     (elements: readonly OrderedExcalidrawElement[]) => {
       if (canvasReadyRef.current) deliveryRef.current.changed(elements)
       if (!sceneInitializedRef.current) return
-      if (!waitingRef.current && !broadcasterRef.current.hasMoved(elements))
+      const broadcaster = broadcasterRef.current
+      if (
+        waitingRef.current ||
+        (paceRef.current.wait() > 0 && broadcaster.hasMoved(elements))
+      ) {
+        waitingRef.current = elements
+        sendWaiting()
         return
-      waitingRef.current = elements
-      sendWaiting()
+      }
+      const delta = broadcaster.delta(elements)
+      if (delta && sendScene(delta, true)) queueFullSync()
     },
-    [sendWaiting],
+    [sendScene, queueFullSync, sendWaiting],
   )
 
   const onChange = useCallback(
@@ -401,6 +413,7 @@ export function useRoom(options: {
     selfConnectionIdRef.current = null
     setSelfConnectionId(null)
     pointersRef.current.clear()
+    selectionRef.current.ids = null
     heldRef.current = []
     setRoster([])
     followRef.current.reset()
@@ -408,8 +421,8 @@ export function useRoom(options: {
       clearTimeout(fullSyncTimerRef.current)
       fullSyncTimerRef.current = null
     }
-    if (batchTimerRef.current !== null) clearTimeout(batchTimerRef.current)
-    batchTimerRef.current = null
+    if (holdTimerRef.current !== null) clearTimeout(holdTimerRef.current)
+    holdTimerRef.current = null
     // Still on the canvas, so the rejoin's catch-up has them.
     waitingRef.current = null
     paceRef.current = createSendPace()
@@ -462,6 +475,7 @@ export function useRoom(options: {
         // A slow dial doesn't count against the open socket.
         ownBeat.stop()
         ownBeat.start()
+        send({ type: "KEEPS_SELECTIONS", payload: {} })
         const name = nameRef.current
         if (name !== null) send({ type: "JOIN", payload: { name } })
       })
@@ -481,6 +495,11 @@ export function useRoom(options: {
             paceRef.current.acknowledged(message.payload.seq)
             sendWaiting()
             settleFlushes()
+            return
+
+          case "SELECTION_ACK":
+            if (message.payload.seq === selectionRef.current.seq)
+              selectionRef.current.acknowledged = true
             return
 
           case "ROOM_JOINED": {
@@ -509,7 +528,12 @@ export function useRoom(options: {
 
           case "MOUSE_LOCATION": {
             const { connectionId, ...pointer } = message.payload
-            pointersRef.current.set(connectionId, pointer)
+            pointersRef.current.set(connectionId, {
+              ...pointer,
+              selectedElementIds:
+                pointer.selectedElementIds ??
+                pointersRef.current.get(connectionId)?.selectedElementIds,
+            })
             queueCollaborators()
             return
           }
@@ -585,19 +609,21 @@ export function useRoom(options: {
     sendWaiting,
   ])
 
-  // The end of a gesture is what others wait for, and a tab in the background
-  // may be closed, or have its timers held back.
+  // Held edits don't outlive a gesture, or wait in a tab that may be closed or
+  // frozen. `beforeunload`: its prompt stops this tab's timers.
   useEffect(() => {
     if (!room) return
     // Excalidraw reports what the release changed after this event.
     const onPointerUp = () => setTimeout(sendNow)
     window.addEventListener("pointerup", onPointerUp)
     window.addEventListener("blur", sendNow)
+    window.addEventListener("beforeunload", sendNow)
     window.addEventListener("pagehide", sendNow)
     document.addEventListener("visibilitychange", sendNow)
     return () => {
       window.removeEventListener("pointerup", onPointerUp)
       window.removeEventListener("blur", sendNow)
+      window.removeEventListener("beforeunload", sendNow)
       window.removeEventListener("pagehide", sendNow)
       document.removeEventListener("visibilitychange", sendNow)
     }
@@ -628,14 +654,21 @@ export function useRoom(options: {
       if (socket?.readyState !== WebSocket.OPEN) return
       if (isBackedUp()) return
       if (!allowCursor.current()) return
+      const ids = apiRef.current?.getAppState().selectedElementIds
+      // The canvas keeps the same object until the selection changes.
+      if (ids !== selectionRef.current.ids)
+        selectionRef.current = {
+          ids,
+          seq: selectionRef.current.seq + 1,
+          acknowledged: false,
+        }
+      const { seq, acknowledged } = selectionRef.current
+      const cursor = { pointer: move.pointer, button: move.button }
       send({
         type: "MOUSE_LOCATION",
-        payload: {
-          pointer: move.pointer,
-          button: move.button,
-          selectedElementIds:
-            apiRef.current?.getAppState().selectedElementIds ?? {},
-        },
+        payload: acknowledged
+          ? cursor
+          : { ...cursor, selectedElementIds: ids ?? {}, selectionSeq: seq },
       })
     },
     [send, isBackedUp],

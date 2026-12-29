@@ -111,9 +111,17 @@ export function createSceneBroadcaster(now: () => number = () => Date.now()) {
   }
 
   return {
-    /** False for a pan, a selection, or the echo of a remote update. */
+    /** Whether `delta` has something, without taking it. */
     hasMoved: (elements: readonly SceneElement[]) =>
       getSceneVersion(elements) > lastSceneVersion,
+
+    /** Changed elements, or null if the scene hasn't moved (no echo of remote updates). */
+    delta(elements: readonly SceneElement[]): SceneElement[] | null {
+      const version = getSceneVersion(elements)
+      if (version <= lastSceneVersion) return null
+      lastSceneVersion = version
+      return select(elements, false)
+    },
 
     /** What the room lacks, even if the scene hasn't moved. */
     catchUp(elements: readonly SceneElement[]): SceneElement[] {

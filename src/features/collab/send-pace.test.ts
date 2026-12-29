@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "vitest"
 import { createInboundBudget } from "./inbound-budget"
 import {
   ANSWER_TIMEOUT_MS,
-  BATCH_INTERVAL_MS,
+  BIG_BATCH_BYTES,
   createSendPace,
   MAX_UNANSWERED_BYTES,
 } from "./send-pace"
@@ -13,52 +13,56 @@ beforeEach(() => {
 })
 const createPace = () => createSendPace(() => now)
 
-test("the first batch leaves at once, and so does one after a pause", () => {
+test("too much unanswered holds edits until the Room answers", () => {
   const pace = createPace()
+  const enough = MAX_UNANSWERED_BYTES / BIG_BATCH_BYTES
+  for (let seq = 0; seq < enough; seq++) pace.sent(seq, BIG_BATCH_BYTES)
   expect(pace.wait()).toBe(0)
-  pace.batchSent(100)
-  expect(pace.wait()).toBe(BATCH_INTERVAL_MS)
-  now += BATCH_INTERVAL_MS
-  expect(pace.wait()).toBe(0)
-})
-
-test("too much unanswered holds the next batch until the Room answers", () => {
-  const pace = createPace()
-  pace.frameSent(0, MAX_UNANSWERED_BYTES)
-  expect(pace.wait()).toBe(0)
-  pace.frameSent(1, 1)
+  pace.sent(enough, 1)
   expect(pace.wait()).toBeGreaterThan(0)
-  pace.acknowledged(0)
+  // An answer also settles the refused frames before it.
+  pace.acknowledged(enough)
   expect(pace.wait()).toBe(0)
 })
 
-test("an answer also settles the refused frames before it", () => {
+test("answered big batches are spaced by size, smaller ones are not", () => {
   const pace = createPace()
-  pace.frameSent(0, MAX_UNANSWERED_BYTES)
-  pace.frameSent(1, MAX_UNANSWERED_BYTES)
-  pace.frameSent(2, 1)
-  pace.acknowledged(2)
+  const waitAfter = (seq: number, size: number) => {
+    pace.sent(seq, size)
+    pace.acknowledged(seq)
+    return pace.wait()
+  }
+  expect(waitAfter(0, BIG_BATCH_BYTES)).toBe(0)
+  expect(waitAfter(1, BIG_BATCH_BYTES)).toBe(0)
+  const wait = waitAfter(2, BIG_BATCH_BYTES + 1)
+  expect(wait).toBeGreaterThan(30)
+  now += wait
   expect(pace.wait()).toBe(0)
+  now += 1_000
+  expect(waitAfter(3, BIG_BATCH_BYTES * 8)).toBeGreaterThan(wait * 7)
 })
 
-test("a Room that never answers holds edits up only for a while", () => {
+test("a Room that never answers holds edits once, not each time", () => {
   const pace = createPace()
-  pace.frameSent(0, MAX_UNANSWERED_BYTES * 2)
+  pace.sent(0, MAX_UNANSWERED_BYTES * 2)
   now += ANSWER_TIMEOUT_MS - 1
   expect(pace.wait()).toBe(1)
   now += 1
   expect(pace.wait()).toBe(0)
+  pace.sent(1, 1)
+  expect(pace.wait()).toBe(0)
 })
 
-test("a long drag of a big selection stays within the Room's budget", () => {
-  const pace = createPace()
-  const budget = createInboundBudget(now)
-  const size = 860_000
-  for (let seq = 0; now < 120_000; seq++) {
-    expect(budget.spend(size, now)).toBe(true)
-    pace.frameSent(seq, size)
-    pace.batchSent(size)
-    pace.acknowledged(seq)
-    now += pace.wait()
-  }
-})
+test.each([40_000, 430_000, 860_000, 4_300_000])(
+  "a two-minute drag of %i bytes a step stays within the Room's budget",
+  (size) => {
+    const pace = createPace()
+    const budget = createInboundBudget(now)
+    for (let seq = 0; now < 120_000; seq++) {
+      expect(budget.spend(size, now)).toBe(true)
+      pace.sent(seq, size)
+      pace.acknowledged(seq)
+      now += Math.max(1000 / 60, pace.wait())
+    }
+  },
+)

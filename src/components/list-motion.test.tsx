@@ -108,6 +108,21 @@ test("changes the person didn't make are still, and end running motion", () => {
   expect(played).toHaveLength(soFar)
 })
 
+test("an item that scrolling mounted slides too", () => {
+  const list = (ids: string[], mounted: string[]) => (
+    <ListMotion ids={ids}>
+      {mounted.map((id) => (
+        <div key={id} data-motion-id={id} style={{ opacity: 1 }} />
+      ))}
+    </ListMotion>
+  )
+  const { rerender } = render(list(["a", "b", "c"], ["a"]))
+  rerender(list(["a", "b", "c"], ["a", "b", "c"]))
+  markListChange(["b"])
+  rerender(list(["a", "c"], ["a", "c"]))
+  expect(slidOf("c")).toEqual(["0px 100px", "0px 0px"])
+})
+
 test("a mark that nothing used does not animate a later change", () => {
   const show = renderList(["a", "b"])
   markListChange(["b"])

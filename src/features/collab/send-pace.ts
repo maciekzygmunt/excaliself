@@ -1,35 +1,49 @@
 /**
- * When the next batch of scene edits may leave. A drag changes every selected
- * element on each frame, and each change goes out whole: unpaced, a slow
- * connection falls seconds behind, and a fast one runs into the Room's inbound
- * budget, which drops frames.
+ * Whether scene edits may leave now. A drag sends every selected element whole,
+ * on each frame: with a big selection, a slow connection falls seconds behind,
+ * and a fast one runs into the Room's inbound budget, which drops frames.
+ * Ordinary edits never come near either limit and are never held.
  */
 
 import { INBOUND_BYTES_PER_SECOND } from "./inbound-budget"
 
-export const BATCH_INTERVAL_MS = 50
+/** Above 50 dragged shapes at 60 Hz with a 150 ms round trip. */
+export const MAX_UNANSWERED_BYTES = 384 * 1024
 
-/** With more than this unanswered, wait: a later batch replaces this one. */
-export const MAX_UNANSWERED_BYTES = 256 * 1024
-
-/** The Room never answers a frame it refuses, so the wait ends without one. */
+/**
+ * The Room never answers a frame it refuses. Its answers count as lost after
+ * this, and edits flow as if nothing were waiting for one.
+ */
 export const ANSWER_TIMEOUT_MS = 10_000
 
-/** Leaves the rest of the budget to cursors, which carry the whole selection. */
-const BYTES_PER_MS = (INBOUND_BYTES_PER_SECOND * 0.75) / 1000
+/**
+ * About 150 elements. From here on batches are spaced by their size, as every
+ * tab that watches has to merge and draw each one.
+ */
+export const BIG_BATCH_BYTES = 128 * 1024
+
+/** What smaller ones may use at once, then per second: under the Room's own budget. */
+const BURST_BYTES = INBOUND_BYTES_PER_SECOND
+const BYTES_PER_MS = (INBOUND_BYTES_PER_SECOND * 0.9) / 1000
 
 /** One per connection. Sizes are string lengths, close enough to bytes here. */
-export function createSendPace(now: () => number = () => Date.now()) {
+export function createSendPace(now: () => number = () => performance.now()) {
   /** Frame number → size, oldest first. */
   const unanswered = new Map<number, number>()
   let unansweredBytes = 0
-  let lastFrameAt = Number.NEGATIVE_INFINITY
-  let restUntil = Number.NEGATIVE_INFINITY
+  let lastFrameAt = now()
+  /** What is left as of the last frame. Below zero after a big one. */
+  let allowance = BURST_BYTES
+
+  const allowanceNow = () =>
+    Math.min(BURST_BYTES, allowance + (now() - lastFrameAt) * BYTES_PER_MS)
 
   return {
-    frameSent(seq: number, size: number) {
+    sent(seq: number, size: number) {
       unanswered.set(seq, size)
       unansweredBytes += size
+      const left = allowanceNow()
+      allowance = (size > BIG_BATCH_BYTES ? Math.min(0, left) : left) - size
       lastFrameAt = now()
     },
 
@@ -42,17 +56,15 @@ export function createSendPace(now: () => number = () => Date.now()) {
       }
     },
 
-    batchSent(size: number) {
-      restUntil = now() + Math.max(BATCH_INTERVAL_MS, size / BYTES_PER_MS)
-    },
-
-    /** Milliseconds until the next batch may leave; an answer can cut it short. */
+    /** Milliseconds until edits may leave; an answer can cut it short. */
     wait(): number {
-      const answeredBy =
-        unansweredBytes > MAX_UNANSWERED_BYTES
-          ? lastFrameAt + ANSWER_TIMEOUT_MS
-          : Number.NEGATIVE_INFINITY
-      return Math.max(0, Math.max(restUntil, answeredBy) - now())
+      const refill = Math.max(0, -allowanceNow() / BYTES_PER_MS)
+      if (unansweredBytes <= MAX_UNANSWERED_BYTES) return refill
+      const patience = lastFrameAt + ANSWER_TIMEOUT_MS - now()
+      if (patience > 0) return Math.max(refill, patience)
+      unanswered.clear()
+      unansweredBytes = 0
+      return refill
     },
   }
 }
