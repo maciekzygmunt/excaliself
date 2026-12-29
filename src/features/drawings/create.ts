@@ -3,9 +3,13 @@
 
 import { randomUUID } from "node:crypto"
 import type { Db } from "@/db"
-import { drawings, type Space } from "@/db/schema"
+import { drawings, PRIVATE_SPACE, type Space } from "@/db/schema"
 import { lockPlacement } from "@/features/folders/ownership"
-import { type Actor, actorId } from "@/features/spaces/access"
+import {
+  type Actor,
+  actorId,
+  requireSpaceEditor,
+} from "@/features/spaces/access"
 import { sceneText } from "./search"
 
 /**
@@ -25,19 +29,28 @@ export async function insertDrawing(
 ): Promise<{ id: string; space: Space }> {
   const id = randomUUID()
   const now = new Date()
-  return db.transaction(async (tx) => {
-    const space = await lockPlacement(tx, actor, input.folderId, input.space)
+  const { folderId, space } = input
+  const insert = async (tx: Pick<Db, "insert">, space: Space) => {
     await tx.insert(drawings).values({
       id,
       name: input.name,
       data: JSON.stringify({ elements: input.elements, appState: {} }),
       searchText: sceneText(input.elements),
-      folderId: input.folderId,
+      folderId,
       space,
       createdBy: actorId(actor),
       createdAt: now,
       updatedAt: now,
     })
     return { id, space }
-  })
+  }
+
+  // At the top of Private there's no tree to lock and only one statement.
+  if (folderId === null && space === PRIVATE_SPACE) {
+    await requireSpaceEditor(db, actor, space)
+    return insert(db, space)
+  }
+  return db.transaction(async (tx) =>
+    insert(tx, await lockPlacement(tx, actor, folderId, space)),
+  )
 }

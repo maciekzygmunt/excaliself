@@ -1,8 +1,14 @@
 // @vitest-environment node
 import { eq } from "drizzle-orm"
-import { expect, test, vi } from "vitest"
+import { beforeEach, expect, test, vi } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import { spaceMembers, spaces, users } from "@/db/schema"
+import { listUpdates } from "@/features/list-updates/hub"
+import {
+  LISTS_CHANGED,
+  SPACES_CHANGED,
+  TRASH_CHANGED,
+} from "@/features/list-updates/protocol"
 
 // Server fns without the Start compiler: each one is its validator + handler.
 vi.mock("@tanstack/react-start", () => {
@@ -34,6 +40,11 @@ vi.mock("@/db", async () => {
 
 const { db } = await import("@/db")
 const { saveSpace, setSpaceMember } = await import("./admin-server")
+const notify = vi.spyOn(listUpdates, "notify").mockImplementation(() => {})
+beforeEach(() => {
+  notify.mockClear()
+  rejoinUser.mockClear()
+})
 
 const membersOf = async (spaceId: string) =>
   (
@@ -85,25 +96,48 @@ test("a save changes only the members the admin touched, and never an admin's ro
     "dan",
     "eve",
   ])
+  expect(notify).toHaveBeenCalledWith(SPACES_CHANGED)
 })
 
-test("one member's access changes alone, and an admin's never does", async () => {
-  rejoinUser.mockClear()
-  await db
-    .insert(users)
-    .values({ id: "flo", email: "flo@example.com", name: "Flo" })
+test("a rename without member changes still reaches everyone", async () => {
+  await saveSpace({
+    data: { id: "team", name: "Studio", icon: "rocket", set: [], remove: [] },
+  })
+  expect(notify.mock.calls).toEqual([[SPACES_CHANGED]])
+  expect(rejoinUser).not.toHaveBeenCalled()
+})
+
+test("only the member whose access changed rejoins and refreshes", async () => {
+  await db.insert(users).values([
+    { id: "flo", email: "flo@example.com", name: "Flo" },
+    { id: "sam", email: "sam@example.com", name: "Sam" },
+  ])
   await db.insert(spaces).values({ id: "zoo", name: "Zoo" })
-  await db.insert(spaceMembers).values({ spaceId: "zoo", userId: "bea" })
+  await db.insert(spaceMembers).values({ spaceId: "zoo", userId: "sam" })
   const set = (userId: string, permission: "edit" | "view" | null) =>
     setSpaceMember({ data: { spaceId: "zoo", userId, permission } })
 
-  await set("flo", "view")
-  await set("bea", null)
+  // An upsert returns the member even when the permission is unchanged.
+  for (const permission of ["edit", "view", "view", null] as const) {
+    await set("flo", permission)
+    expect(await membersOf("zoo")).toEqual(
+      permission ? [`flo: ${permission}`, "sam: edit"] : ["sam: edit"],
+    )
+    expect(rejoinUser.mock.calls.map(([, userId]) => userId)).toEqual(["flo"])
+    expect(notify.mock.calls).toEqual([
+      [SPACES_CHANGED, { to: ["flo"] }],
+      [LISTS_CHANGED, { to: ["flo"] }],
+      [TRASH_CHANGED, { to: ["flo"] }],
+    ])
+    rejoinUser.mockClear()
+    notify.mockClear()
+  }
+
+  await set("flo", null)
+  await set("missing", "edit")
   await set(demoAdmin.id, "view")
 
-  expect(await membersOf("zoo")).toEqual(["flo: view"])
-  expect(rejoinUser.mock.calls.map(([, userId]) => userId)).toEqual([
-    "flo",
-    "bea",
-  ])
+  expect(await membersOf("zoo")).toEqual(["sam: edit"])
+  expect(rejoinUser).not.toHaveBeenCalled()
+  expect(notify).not.toHaveBeenCalled()
 })

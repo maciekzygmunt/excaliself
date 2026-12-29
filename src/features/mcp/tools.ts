@@ -30,6 +30,8 @@ import {
 } from "@/features/collab/scene-store"
 import {
   addReply,
+  CommentRefused,
+  checkCommentText,
   createThread,
   listThreads,
   openThreadCount,
@@ -38,7 +40,6 @@ import {
 import { withEdit } from "@/features/drawing-edits/apply"
 import { type DrawingEdit, drawingEdits } from "@/features/drawing-edits/store"
 import { insertDrawing } from "@/features/drawings/create"
-import { listDrawings } from "@/features/drawings/list"
 import { importDrawing } from "@/features/drawings/scene-import"
 import {
   matchDrawing,
@@ -63,6 +64,7 @@ import {
   TRASH_CHANGED,
 } from "@/features/list-updates/protocol"
 import {
+  canUsePrivate,
   isSharedSpace,
   memberSpaces,
   visibleLiveTo,
@@ -75,7 +77,7 @@ import { purgeDeadline, TRASH_RETENTION_DAYS } from "@/features/trash/retention"
 import { trashDrawingUnit, trashFolderUnit } from "@/features/trash/trash"
 import packageJson from "../../../package.json"
 import { anchorForTool, anchorReader } from "./comments"
-import { pageOfDrawings } from "./drawings"
+import { drawingsForSearch, pageOfDrawings } from "./drawings"
 import { exportImage } from "./export/image"
 import {
   loadImageFiles,
@@ -109,6 +111,7 @@ import {
   type newDrawing,
   toolDefinitions,
 } from "./tool-definitions"
+import { ToolRefused } from "./tool-error"
 
 export type Member = {
   id: string
@@ -243,8 +246,10 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
   }
 
   /** The id of the Space `input` names, or an error a client can act on. */
-  const toSpace = async (input: string) =>
-    resolveSpace(await mcpSpaces(db, member), input)
+  const toSpace = async (input: string) => {
+    if (input === PRIVATE_SPACE && canUsePrivate(member)) return PRIVATE_SPACE
+    return resolveSpace(await mcpSpaces(db, member), input)
+  }
 
   type ListedDrawing = Awaited<
     ReturnType<typeof pageOfDrawings>
@@ -261,7 +266,7 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
       .where(and(eq(drawings.id, id), visibleLiveTo(drawings, member)))
     // Same answer for a missing drawing and one the member can't see.
     if (!drawing) {
-      throw new Error(
+      throw new ToolRefused(
         "No drawing has that id. Find one with list_drawings or search_drawings.",
       )
     }
@@ -282,7 +287,7 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
   const currentElements = async (id: string, data: string) => {
     const elements = (await roomElements(rooms, id)) ?? parseSceneElements(data)
     if (!elements)
-      throw new Error("This drawing's data is damaged and can't be read.")
+      throw new ToolRefused("This drawing's data is damaged and can't be read.")
     return elements as Record<string, unknown>[]
   }
 
@@ -337,14 +342,16 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     "search_drawings",
     toolDefinitions.search_drawings,
     async ({ query, space: input, limit }) => {
-      const [all, folders, space] = await Promise.all([
-        listDrawings(db, member),
+      const candidates = async () => {
+        const space = input && (await toSpace(input))
+        return drawingsForSearch(db, member, space)
+      }
+      const [all, folders] = await Promise.all([
+        candidates(),
         listFolders(db, member),
-        input && toSpace(input),
       ])
       const paths = folderPaths(folders)
       const results = all.flatMap((drawing) => {
-        if (space && drawing.space !== space) return []
         const found = matchDrawing(drawing, query)
         if (!found) return []
         const { match, snippet } = found
@@ -1281,19 +1288,28 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     "add_comment",
     toolDefinitions.add_comment,
     async ({ id, body, elementId }) => {
-      const drawing = await findDrawing(id)
-      const anchor = anchorForTool(
-        await currentElements(id, drawing.data),
-        elementId,
-      )
-      const threadId = await createThread(db, member, {
-        drawingId: id,
-        anchor,
-        body,
-        via: member.client,
-      })
-      await notifyComments(db, id)
-      return json({ threadId, url: drawingUrl(id) })
+      try {
+        checkCommentText(id)
+        const drawing = await findDrawing(id)
+        const anchor = anchorForTool(
+          await currentElements(id, drawing.data),
+          elementId,
+        )
+        const threadId = await createThread(db, member, {
+          drawingId: id,
+          anchor,
+          body,
+          via: member.client,
+        })
+        await notifyComments(db, id)
+        return json({ threadId, url: drawingUrl(id) })
+      } catch (error) {
+        // The SDK sends thrown messages to clients. A failed query can
+        // include all bound parameters, even Spaces the member has left.
+        if (error instanceof ToolRefused || error instanceof CommentRefused)
+          throw error
+        return { isError: true, ...text("Could not add comment.") }
+      }
     },
   )
 

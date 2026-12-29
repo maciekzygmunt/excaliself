@@ -38,7 +38,8 @@ export type Participant = {
 export type PointerUpdate = {
   pointer: { x: number; y: number; tool: "pointer" | "laser" }
   button: "up" | "down"
-  selectedElementIds: Record<string, true>
+  /** Absent when it is the sender's last known selection. `{}` is none. */
+  selectedElementIds?: Record<string, true>
 }
 
 /** Only the merge fields are typed; the rest passes through untouched. */
@@ -58,7 +59,19 @@ export type SceneBounds = readonly [number, number, number, number]
 export type ClientMessage =
   /** Sent once on open with the guest's stored name. */
   | { type: "JOIN"; payload: { name: string } }
-  | { type: "MOUSE_LOCATION"; payload: PointerUpdate }
+  /**
+   * Sent on open: this tab remembers each person's last selection. Older tabs
+   * never say so, and read a cursor without a selection as nothing selected.
+   */
+  | { type: "KEEPS_SELECTIONS"; payload: Record<string, never> }
+  /**
+   * `selectionSeq` numbers the selection for its SELECTION_ACK. Until that
+   * comes, every cursor carries the selection.
+   */
+  | {
+      type: "MOUSE_LOCATION"
+      payload: PointerUpdate & { selectionSeq?: number }
+    }
   /** A delta of changed elements. `seq` numbers the frame for its SCENE_ACK. */
   | {
       type: "SCENE_UPDATE"
@@ -86,6 +99,8 @@ export type ServerMessage =
       type: "MOUSE_LOCATION"
       payload: PointerUpdate & { connectionId: string }
     }
+  /** The Room keeps the selection with that `selectionSeq`. */
+  | { type: "SELECTION_ACK"; payload: { seq: number } }
   /** The Room's whole scene, once per join. */
   | { type: "SCENE_INIT"; payload: { elements: SceneElement[] } }
   /** Changed elements; the Room's copy wherever the incoming one lost. */
@@ -125,23 +140,25 @@ export function sanitizeName(value: unknown): string | null {
   return [...trimmed].slice(0, MAX_NAME_LENGTH).join("")
 }
 
-function parsePointerUpdate(payload: unknown): PointerUpdate | null {
-  if (!isRecord(payload)) return null
+function parsePointerUpdate(
+  payload: Record<string, unknown>,
+): PointerUpdate | null {
   const { pointer, button, selectedElementIds } = payload
   if (!isRecord(pointer)) return null
   if (!isFiniteNumber(pointer.x) || !isFiniteNumber(pointer.y)) return null
   if (pointer.tool !== "pointer" && pointer.tool !== "laser") return null
   if (button !== "up" && button !== "down") return null
 
-  const selected: Record<string, true> = {}
-  if (isRecord(selectedElementIds)) {
-    for (const id of Object.keys(selectedElementIds)) selected[id] = true
-  }
-  return {
+  const update: PointerUpdate = {
     pointer: { x: pointer.x, y: pointer.y, tool: pointer.tool },
     button,
-    selectedElementIds: selected,
   }
+  if (isRecord(selectedElementIds)) {
+    const selected: Record<string, true> = {}
+    for (const id of Object.keys(selectedElementIds)) selected[id] = true
+    update.selectedElementIds = selected
+  }
+  return update
 }
 
 function parseSceneBounds(value: unknown): SceneBounds | null {
@@ -227,6 +244,9 @@ export function parseClientMessage(raw: string): ClientMessage | null {
 
   if (decoded.type === "PING") return { type: "PING", payload: {} }
 
+  if (decoded.type === "KEEPS_SELECTIONS")
+    return { type: "KEEPS_SELECTIONS", payload: {} }
+
   if (decoded.type === "JOIN") {
     if (!isRecord(decoded.payload)) return null
     const name = sanitizeName(decoded.payload.name)
@@ -234,8 +254,16 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
 
   if (decoded.type === "MOUSE_LOCATION") {
+    if (!isRecord(decoded.payload)) return null
     const payload = parsePointerUpdate(decoded.payload)
-    return payload === null ? null : { type: "MOUSE_LOCATION", payload }
+    if (payload === null) return null
+    const { selectionSeq } = decoded.payload
+    return {
+      type: "MOUSE_LOCATION",
+      payload: isFiniteNumber(selectionSeq)
+        ? { ...payload, selectionSeq }
+        : payload,
+    }
   }
 
   if (decoded.type === "SCENE_UPDATE") {
@@ -311,9 +339,9 @@ export function parseServerMessage(raw: string): ServerMessage | null {
 
   if (decoded.type === "PONG") return { type: "PONG", payload: {} }
 
-  if (decoded.type === "SCENE_ACK") {
+  if (decoded.type === "SCENE_ACK" || decoded.type === "SELECTION_ACK") {
     if (!isFiniteNumber(payload.seq)) return null
-    return { type: "SCENE_ACK", payload: { seq: payload.seq } }
+    return { type: decoded.type, payload: { seq: payload.seq } }
   }
 
   if (decoded.type === "ROOM_JOINED" || decoded.type === "PARTICIPANTS") {
