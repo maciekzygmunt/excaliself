@@ -1,15 +1,34 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query"
 import { keepUnchangedRows } from "@/lib/keep-unchanged-rows"
 import { polled } from "@/lib/polling"
-import { getDrawing, getDrawings } from "./server"
+import { applyChanges, digestList } from "./list-digest"
+import { getDrawing, getDrawingChanges, getDrawings } from "./server"
 
 export type Drawing = Awaited<ReturnType<typeof getDrawings>>[number]
+
+const LIST_KEY = ["drawings", "list"] as const
+
+/** A shorter list arrives sooner whole than after a comparison. */
+const MIN_ROWS_TO_COMPARE = 300
+
+/** The whole list. One already held is only brought up to date. */
+async function fetchDrawings(queryClient: QueryClient): Promise<Drawing[]> {
+  const held = queryClient.getQueryData<Drawing[]>(LIST_KEY)
+  if (!held || held.length < MIN_ROWS_TO_COMPARE) return getDrawings()
+  try {
+    const changes = await getDrawingChanges({ data: digestList(held) })
+    return applyChanges(held, changes)
+  } catch {
+    // Also while a server from before an update answers.
+    return getDrawings()
+  }
+}
 
 /** Polled: teammates' Team drawings show up without a reload. */
 export const drawingsQueryOptions = () =>
   queryOptions({
-    queryKey: ["drawings", "list"] as const,
-    queryFn: () => getDrawings(),
+    queryKey: LIST_KEY,
+    queryFn: ({ client }) => fetchDrawings(client),
     structuralSharing: keepUnchangedRows,
     ...polled,
   })
