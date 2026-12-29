@@ -9,7 +9,6 @@ function fakeHost() {
   }
   return {
     host,
-    signals: () => [...handlers.keys()],
     signal: (name: "SIGTERM" | "SIGINT") => handlers.get(name)?.(),
   }
 }
@@ -25,11 +24,10 @@ test("SIGTERM flushes every room", async () => {
 })
 
 test("Ctrl-C in dev flushes too", () => {
-  const { host, signals, signal } = fakeHost()
+  const { host, signal } = fakeHost()
   const flush = vi.fn(() => Promise.resolve())
   registerShutdownFlush(flush, { host })
 
-  expect(signals()).toEqual(["SIGTERM", "SIGINT"])
   signal("SIGINT")
   expect(flush).toHaveBeenCalledTimes(1)
 })

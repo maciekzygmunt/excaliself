@@ -98,9 +98,10 @@ const SIGNIN: ShareResolution = { status: "signin", drawingName: "Roadmap Q3" }
 const DEAD: ShareResolution = { status: "dead" }
 const THROTTLED: ShareVisit = { status: "throttled" }
 
-async function renderShare(resolution: ShareVisit) {
+const { Route } = await import("./$token")
+
+function renderShare(resolution: ShareVisit) {
   loaderData = resolution
-  const { Route } = await import("./$token")
   const SharePage = (
     Route as unknown as { options: { component: React.ComponentType } }
   ).options.component
@@ -119,8 +120,8 @@ beforeEach(() => {
   search = {}
 })
 
-test("a dead token gets the generic page — no drawing name, no sign-in gate", async () => {
-  await renderShare(DEAD)
+test("a dead token gets the generic page — no drawing name, no sign-in gate", () => {
+  renderShare(DEAD)
   expect(
     screen.getByRole("heading", { name: "This link is no longer active" }),
   ).toBeDefined()
@@ -138,10 +139,10 @@ test("a dead token gets the generic page — no drawing name, no sign-in gate", 
   expect(screen.queryByText(/Roadmap Q3/)).toBeNull()
 })
 
-test("the dead page is branded — wordmark, drawing panel, always light", async () => {
+test("the dead page is branded — wordmark, drawing panel, always light", () => {
   window.localStorage.setItem("theme", "dark")
   document.documentElement.classList.add("dark")
-  const { container } = await renderShare(DEAD)
+  const { container } = renderShare(DEAD)
   expect(screen.getByText("Excaliself")).toBeDefined()
   expect(container.querySelector("[data-auth-panel]")).not.toBeNull()
   expect(document.documentElement.classList.contains("dark")).toBe(false)
@@ -149,7 +150,7 @@ test("the dead page is branded — wordmark, drawing panel, always light", async
 })
 
 test("a members-only link without a session gets the sign-in gate in place", async () => {
-  await renderShare(SIGNIN)
+  renderShare(SIGNIN)
   expect(
     screen.getByRole("heading", { name: "Sign in to open this drawing" }),
   ).toBeDefined()
@@ -165,7 +166,7 @@ test("a members-only link without a session gets the sign-in gate in place", asy
 
 test("signing in on the gate revalidates in place instead of navigating away", async () => {
   signInEmail.mockResolvedValueOnce({ error: null })
-  await renderShare(SIGNIN)
+  renderShare(SIGNIN)
   fireEvent.change(await screen.findByLabelText(/email/i), {
     target: { value: "member@example.com" },
   })
@@ -180,7 +181,7 @@ test("signing in on the gate revalidates in place instead of navigating away", a
 test("the gate stays pending until the revalidation it kicked off finishes", async () => {
   signInEmail.mockResolvedValueOnce({ error: null })
   invalidate.mockReturnValueOnce(new Promise(() => {}))
-  await renderShare(SIGNIN)
+  renderShare(SIGNIN)
   fireEvent.change(await screen.findByLabelText(/email/i), {
     target: { value: "member@example.com" },
   })
@@ -196,7 +197,7 @@ test("the gate stays pending until the revalidation it kicked off finishes", asy
 
 test("bad credentials on the gate leave the visitor on the gate", async () => {
   signInEmail.mockResolvedValueOnce({ error: { message: "Invalid password" } })
-  await renderShare(SIGNIN)
+  renderShare(SIGNIN)
   fireEvent.change(await screen.findByLabelText(/email/i), {
     target: { value: "member@example.com" },
   })
@@ -218,51 +219,45 @@ test("SSO_ONLY leaves only the provider buttons on the gate", async () => {
     ssoOnly: true,
     ssoAllowedDomains: [],
   })
-  await renderShare(SIGNIN)
+  renderShare(SIGNIN)
   expect(
     await screen.findByRole("button", { name: "Continue with Authentik" }),
   ).toBeDefined()
   expect(screen.queryByLabelText(/password/i)).toBeNull()
 })
 
-test("a live link renders the canvas", async () => {
-  await renderShare(OK)
-  expect(await screen.findByTestId("shared-canvas")).toBeDefined()
-})
-
 test("the canvas gets the token — it is what the room socket dials", async () => {
-  await renderShare(OK)
+  renderShare(OK)
   const canvas = await screen.findByTestId("shared-canvas")
   expect(canvas.getAttribute("data-token")).toBe(TOKEN)
 })
 
-test("the ?full flag renders the room-full state on a live link", async () => {
+test("the ?full flag renders the room-full state on a live link", () => {
   search = { full: true }
-  await renderShare(OK)
+  renderShare(OK)
   expect(
     screen.getByRole("heading", { name: "This drawing is full" }),
   ).toBeDefined()
   expect(screen.queryByTestId("shared-canvas")).toBeNull()
 })
 
-test("the ?full flag can't turn a dead token into any other page", async () => {
+test("the ?full flag can't turn a dead token into any other page", () => {
   search = { full: true }
-  await renderShare(DEAD)
+  renderShare(DEAD)
   expect(
     screen.getByRole("heading", { name: "This link is no longer active" }),
   ).toBeDefined()
 })
 
-test("retrying drops the flag that put the visitor on the full page", async () => {
+test("retrying drops the flag that put the visitor on the full page", () => {
   search = { full: true }
-  await renderShare(OK)
+  renderShare(OK)
   fireEvent.click(screen.getByRole("button", { name: "Try again" }))
   // Revalidating alone would land right back here — the flag has to go.
   expect(navigate).toHaveBeenCalledWith({ search: {}, replace: true })
 })
 
-test("every spelling of the flag the URL can carry turns the state on", async () => {
-  const { Route } = await import("./$token")
+test("every spelling of the flag the URL can carry turns the state on", () => {
   const validateSearch = (
     Route as unknown as {
       options: {
@@ -279,7 +274,7 @@ test("every spelling of the flag the URL can carry turns the state on", async ()
 })
 
 test("a refused join sends the visitor to the room-full state", async () => {
-  await renderShare(OK)
+  renderShare(OK)
   fireEvent.click(
     await screen.findByRole("button", { name: "Refuse the join" }),
   )
@@ -292,7 +287,7 @@ test("a refused join sends the visitor to the room-full state", async () => {
 })
 
 test("a damaged scene replaces the canvas with a page that says so", async () => {
-  await renderShare(OK)
+  renderShare(OK)
   fireEvent.click(
     await screen.findByRole("button", { name: "Refuse the scene" }),
   )
@@ -302,8 +297,8 @@ test("a damaged scene replaces the canvas with a page that says so", async () =>
   expect(screen.queryByTestId("shared-canvas")).toBeNull()
 })
 
-test("a throttled visit gets its own retryable state, not the dead link", async () => {
-  await renderShare(THROTTLED)
+test("a throttled visit gets its own retryable state, not the dead link", () => {
+  renderShare(THROTTLED)
   expect(
     screen.getByRole("heading", { name: "Too many attempts" }),
   ).toBeDefined()
@@ -313,15 +308,15 @@ test("a throttled visit gets its own retryable state, not the dead link", async 
   expect(screen.queryByLabelText(/email/i)).toBeNull()
 })
 
-test("retrying a throttled visit re-runs the loader in place", async () => {
-  await renderShare(THROTTLED)
+test("retrying a throttled visit re-runs the loader in place", () => {
+  renderShare(THROTTLED)
   fireEvent.click(screen.getByRole("button", { name: "Try again" }))
   expect(invalidate).toHaveBeenCalled()
 })
 
-test("the ?full flag can't turn a throttled visit into the room-full state", async () => {
+test("the ?full flag can't turn a throttled visit into the room-full state", () => {
   search = { full: true }
-  await renderShare(THROTTLED)
+  renderShare(THROTTLED)
   expect(
     screen.getByRole("heading", { name: "Too many attempts" }),
   ).toBeDefined()
@@ -331,7 +326,7 @@ test("the ?full flag can't turn a throttled visit into the room-full state", asy
 // can open it by id from then on.
 test("a member whose link died with a move to Team rejoins the drawing by id", async () => {
   vi.mocked(isOpenAsShared).mockResolvedValue(true)
-  await renderShare({ ...OK, audience: "members" })
+  renderShare({ ...OK, audience: "members" })
   fireEvent.click(await screen.findByRole("button", { name: "Kill the link" }))
 
   await waitFor(() =>
@@ -345,7 +340,7 @@ test("a member whose link died with a move to Team rejoins the drawing by id", a
 
 test("a members link that died any other way goes back to the loader", async () => {
   vi.mocked(isOpenAsShared).mockResolvedValue(false)
-  await renderShare({ ...OK, audience: "members" })
+  renderShare({ ...OK, audience: "members" })
   fireEvent.click(await screen.findByRole("button", { name: "Kill the link" }))
 
   await waitFor(() => expect(invalidate).toHaveBeenCalled())
@@ -353,7 +348,7 @@ test("a members link that died any other way goes back to the loader", async () 
 })
 
 test("a guest whose link died never asks about Team", async () => {
-  await renderShare(OK)
+  renderShare(OK)
   fireEvent.click(await screen.findByRole("button", { name: "Kill the link" }))
 
   await waitFor(() => expect(invalidate).toHaveBeenCalled())
@@ -365,7 +360,6 @@ test("a members link a move to Team dropped redirects to the drawing", async () 
     status: "moved",
     drawingId: "d1",
   })
-  const { Route } = await import("./$token")
   const { loader } = (
     Route as unknown as {
       options: { loader: (ctx: { params: { token: string } }) => unknown }

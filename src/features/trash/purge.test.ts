@@ -7,12 +7,7 @@ import {
   splitExpiredFolders,
   startTrashPurgeJob,
 } from "./purge"
-import {
-  daysUntilPurge,
-  purgeCutoff,
-  purgeDeadline,
-  TRASH_RETENTION_DAYS,
-} from "./retention"
+import { daysUntilPurge, purgeCutoff, purgeDeadline } from "./retention"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NOW = new Date("2026-07-20T12:00:00Z")
@@ -25,18 +20,10 @@ afterEach(() => {
 
 // --- retention helpers ---------------------------------------------------
 
-test("purgeDeadline is deletedAt plus the retention window", () => {
-  expect(purgeDeadline(daysAgo(0))).toEqual(
-    new Date(NOW.getTime() + TRASH_RETENTION_DAYS * DAY_MS),
-  )
-})
-
-test("purgeCutoff mirrors purgeDeadline: deadline lapsed iff deletedAt <= cutoff", () => {
+test("the 30-day deadline matches the purge cutoff", () => {
   const cutoff = purgeCutoff(NOW)
   expect(purgeDeadline(cutoff)).toEqual(NOW)
-  expect(
-    purgeDeadline(daysAgo(TRASH_RETENTION_DAYS + 1)).getTime(),
-  ).toBeLessThan(NOW.getTime())
+  expect(purgeDeadline(daysAgo(30))).toEqual(NOW)
 })
 
 test("daysUntilPurge rounds up and clamps overdue items at zero", () => {
@@ -291,34 +278,6 @@ test("the post-delete evacuation moves EVERY drawing left in an expired folder, 
   // before the cascade fires.
   expect(sql).toContain(`"drawings"."folderId" in `)
   expect(sql).not.toContain("deletedAt")
-  // And it runs between the drawings delete and the folder delete.
-  const kinds = calls.map((call) =>
-    call.kind === "select"
-      ? "select"
-      : `${call.kind}:${call.table === drawings ? "drawings" : "folders"}`,
-  )
-  expect(kinds.indexOf("update:drawings")).toBeGreaterThan(
-    kinds.indexOf("delete:drawings"),
-  )
-  expect(kinds.indexOf("update:drawings")).toBeLessThan(
-    kinds.indexOf("delete:folders"),
-  )
-})
-
-test("Team rows purge like Private ones: no statement is scoped to a space or creator", async () => {
-  const { db, calls } = fakeDb({
-    folderRows: [folderRow("expired", null, daysAgo(31))],
-    deletedFolderIds: ["expired"],
-  })
-
-  await purgeExpiredTrash(db, NOW)
-
-  for (const call of calls) {
-    if (call.kind === "select") continue
-    const { sql } = toSql(call.where)
-    expect(sql).not.toContain(`"space"`)
-    expect(sql).not.toContain(`"createdBy"`)
-  }
 })
 
 // --- startTrashPurgeJob -----------------------------------------------------

@@ -98,9 +98,6 @@ test("reads the header when the runtime reports no peer at all", () => {
 })
 
 test("falls back to one shared bucket when no address can be read", () => {
-  expect(clientIpKey({ headers: headers({}), socketIp: null })).toBe("unknown")
-})
-
-test("a blank socket address falls through to the shared bucket", () => {
   expect(clientIpKey({ headers: headers({}), socketIp: "" })).toBe("unknown")
+  expect(clientIpKey({ headers: headers({}), socketIp: null })).toBe("unknown")
 })

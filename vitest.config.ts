@@ -17,6 +17,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Keep per-file isolation while sharing the Node process across workers.
+    pool: "threads",
     // Plain TypeScript tests can opt into jsdom with a file directive.
     projects: [
       {

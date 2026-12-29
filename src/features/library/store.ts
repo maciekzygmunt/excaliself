@@ -8,6 +8,7 @@ import type { Db } from "@/db"
 import { libraryItems } from "@/db/schema"
 import { listUpdates } from "@/features/list-updates/hub"
 import { libraryChanged } from "@/features/list-updates/protocol"
+import { teamMembership } from "@/features/spaces/access"
 import { processSingleton } from "@/lib/process-singleton"
 import { createRateLimiter } from "@/lib/rate-limit"
 import {
@@ -45,13 +46,25 @@ const libraryVersion = processSingleton("library-version", () => ({
 // The library as one JSON array, newest first, built from Postgres' own text.
 // Sent raw: Start's serializer fails past 32 MiB of its output, which a
 // library well under that can reach, and then no member could load it.
-export const readLibrary = async (db: Pick<Db, "select">) => {
+export const readLibrary = async (
+  db: Pick<Db, "select">,
+  access: { userId: string } | "after-save",
+) => {
   // Before the read, so the version never claims a change the rows lack.
   const version = libraryVersion.current
-  const rows = await db
-    .select({ json: sql<string>`${libraryItems.item}::text` })
-    .from(libraryItems)
-    .orderBy(desc(libraryItems.seq))
+  const items = db.select({
+    json: sql<string | null>`${libraryItems.item}::text`,
+  })
+  const query =
+    access === "after-save"
+      ? items.from(libraryItems)
+      : items
+          .from(teamMembership(db, access.userId).as("team"))
+          .leftJoin(libraryItems, sql`true`)
+  const rows = await query.orderBy(desc(libraryItems.seq))
+  // Only a non-member gets no rows. An empty library gives a member one
+  // null row from the left join, which joins to an empty string below.
+  if (access !== "after-save" && rows.length === 0) return null
   return { version, json: `[${rows.map((row) => row.json).join(",")}]` }
 }
 

@@ -5,6 +5,7 @@ const liveDrawing = { deletedAt: null }
 const trashedDrawing = { deletedAt: new Date("2026-07-01") }
 
 test("an unknown token is dead", () => {
+  expect(resolveShareAccess({ share: null, viewer: "anonymous" })).toBe("dead")
   expect(resolveShareAccess({ share: null, viewer: "team" })).toBe("dead")
 })
 
@@ -19,18 +20,6 @@ test("a trashed drawing is dead for every audience and viewer", () => {
       ).toBe("dead")
     }
   }
-})
-
-test("every dead reason yields the identical verdict — nothing distinguishes never-existed from trashed", () => {
-  const unknownToken = resolveShareAccess({
-    share: null,
-    viewer: "anonymous",
-  })
-  const trashed = resolveShareAccess({
-    share: { audience: "anyone", drawing: trashedDrawing },
-    viewer: "anonymous",
-  })
-  expect(unknownToken).toBe(trashed)
 })
 
 test("a members-only link without a session asks for sign-in", () => {

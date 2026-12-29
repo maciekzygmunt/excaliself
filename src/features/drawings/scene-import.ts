@@ -4,14 +4,18 @@
 import { randomUUID } from "node:crypto"
 import { z } from "zod"
 import type { Db } from "@/db"
-import { drawingFiles, drawings, type Space } from "@/db/schema"
+import { drawingFiles, drawings, PRIVATE_SPACE, type Space } from "@/db/schema"
 import {
   MAX_DRAWING_IMAGE_BYTES,
   parseFileUpload,
 } from "@/features/collab/room-files"
 import { lockPlacement } from "@/features/folders/ownership"
 import type { Tx } from "@/features/folders/tree-lock"
-import { type Actor, actorId } from "@/features/spaces/access"
+import {
+  type Actor,
+  actorId,
+  requireSpaceEditor,
+} from "@/features/spaces/access"
 import { bodyToBytes } from "./file-bytes"
 import { referencedFileIds } from "./scene-write"
 import { sceneText } from "./search"
@@ -100,9 +104,8 @@ type DrawingRow = {
   excalidrawPlusId?: string
 }
 
-/** Inserts a prepared scene as a new drawing, with its images. */
-export async function insertPreparedDrawing(
-  tx: Tx,
+async function insertPreparedRow(
+  tx: Pick<Db, "insert">,
   prepared: PreparedScene,
   row: DrawingRow,
 ): Promise<string> {
@@ -114,6 +117,16 @@ export async function insertPreparedDrawing(
     data: prepared.data,
     searchText: prepared.searchText,
   })
+  return id
+}
+
+/** Inserts a prepared scene as a new drawing, with its images. */
+export async function insertPreparedDrawing(
+  tx: Tx,
+  prepared: PreparedScene,
+  row: DrawingRow,
+): Promise<string> {
+  const id = await insertPreparedRow(tx, prepared, row)
   if (prepared.files.length > 0) {
     const now = new Date()
     await tx.insert(drawingFiles).values(
@@ -141,19 +154,32 @@ export async function importDrawing(
   },
 ): Promise<{ id: string; space: Space; skippedImages: number }> {
   const prepared = prepareScene(input.content)
-  return db.transaction(async (tx) => {
-    // Inside a folder the drawing takes the folder's space.
-    const space = await lockPlacement(tx, actor, input.folderId, input.space)
+  const { folderId, space } = input
+  const row = (space: Space) => {
     const now = new Date()
     const importedAt = new Date(Math.min(input.lastModified, now.getTime()))
-    const id = await insertPreparedDrawing(tx, prepared, {
+    return {
       name: input.name,
-      folderId: input.folderId,
+      folderId,
       space,
       createdBy: actorId(actor),
       createdAt: importedAt,
       updatedAt: importedAt,
-    })
+    }
+  }
+
+  if (
+    folderId === null &&
+    space === PRIVATE_SPACE &&
+    prepared.files.length === 0
+  ) {
+    await requireSpaceEditor(db, actor, space)
+    const id = await insertPreparedRow(db, prepared, row(space))
     return { id, space, skippedImages: prepared.skippedImages }
+  }
+  return db.transaction(async (tx) => {
+    const target = await lockPlacement(tx, actor, folderId, space)
+    const id = await insertPreparedDrawing(tx, prepared, row(target))
+    return { id, space: target, skippedImages: prepared.skippedImages }
   })
 }

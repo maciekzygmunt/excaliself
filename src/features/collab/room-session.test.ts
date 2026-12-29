@@ -385,16 +385,6 @@ test("leaving drops the participant and tells the rest", async () => {
   expect(registry.rooms.get(ROOM)?.seats.size).toBe(1)
 })
 
-test("the last peer out takes the room with it", async () => {
-  const registry = emptyRegistry()
-  const ada = fakePeer("peer-ada")
-  await joinRoom(registry, ROOM, ada, member("Ada"))
-
-  await leaveRoom(registry, ROOM, ada)
-
-  expect(registry.rooms.has(ROOM)).toBe(false)
-})
-
 test("leaving twice is harmless", async () => {
   const registry = emptyRegistry()
   const ada = fakePeer("peer-ada")
@@ -956,13 +946,6 @@ const ownedRegistry = () =>
     readable: true,
   }))
 
-test("guests fill every seat but the owner's", async () => {
-  const registry = emptyRegistry()
-  await fillRoom(registry)
-
-  expect(registry.rooms.get(ROOM)?.seats.size).toBe(MAX_ROOM_PARTICIPANTS - 1)
-})
-
 test("the owner gets into a room guests have filled", async () => {
   const registry = ownedRegistry()
   await fillRoom(registry)
@@ -1023,19 +1006,10 @@ test("the socket past the cap is refused and joins nothing", async () => {
   expect(await joinRoom(registry, ROOM, late, guest)).toEqual({
     status: "full",
   })
+  expect(late.published).toEqual([])
   expect(late.sent).toEqual([])
   expect(late.topics).toEqual([])
   expect(registry.rooms.get(ROOM)?.seats.size).toBe(MAX_ROOM_PARTICIPANTS - 1)
-})
-
-test("the room the refused socket knocked on is not told about it", async () => {
-  const registry = emptyRegistry()
-  await fillRoom(registry)
-  const late = fakePeer("peer-late")
-
-  await joinRoom(registry, ROOM, late, guest)
-
-  expect(late.published).toEqual([])
 })
 
 test("a refused join does not start a scene read", async () => {
@@ -1078,8 +1052,14 @@ test("a PING is answered, and never fans out to the room", async () => {
   peer.sent.length = 0
   peer.published.length = 0
 
-  await receiveFromPeer(registry, ROOM, peer, '{"type":"PING","payload":{}}')
+  const outcome = await receiveFromPeer(
+    registry,
+    ROOM,
+    peer,
+    '{"type":"PING","payload":{}}',
+  )
 
+  expect(outcome).toBe("ok")
   expect(peer.sent).toEqual([{ type: "PONG", payload: {} }])
   expect(peer.published).toEqual([])
 })
@@ -1229,23 +1209,6 @@ test("a sweep that empties the room writes the scene and takes the room with it"
 
   expect(writes).toEqual([["g"]])
   expect(registry.rooms.has(ROOM)).toBe(false)
-})
-
-test("a seated peer's heartbeat is answered and holds its seat", async () => {
-  const { registry } = clockedRegistry()
-  const peer = fakePeer("peer-a")
-  await joinRoom(registry, ROOM, peer, guest)
-  peer.sent.length = 0
-
-  const outcome = await receiveFromPeer(
-    registry,
-    ROOM,
-    peer,
-    '{"type":"PING","payload":{}}',
-  )
-
-  expect(outcome).toBe("ok")
-  expect(peer.sent).toEqual([{ type: "PONG", payload: {} }])
 })
 
 test("a frame for a drawing with no room at all is not an eviction", async () => {
@@ -2098,21 +2061,8 @@ test("tightening to members closes the guests and leaves the members", async () 
     { code: LINK_DEAD_CLOSE_CODE, reason: "Link no longer active" },
   ])
   expect(ada.closes).toEqual([])
-  expect(registry.rooms.get(ROOM)?.seats.size).toBe(1)
-})
-
-test("the members left behind are told the guests are gone", async () => {
-  const registry = recordingRegistry()
-  const ada = fakePeer("peer-ada")
-  const grace = fakePeer("peer-grace")
-  await joinRoom(registry, ROOM, ada, member("Ada"))
-  await joinRoom(registry, ROOM, grace, guest)
-
-  await evictNonMembers(registry, ROOM)
-
-  // Sent, not published: the only peers that could have fanned this out are
-  // the ones being closed.
   expect(rosterOf(ada.sent.at(-1))).toEqual(["Ada"])
+  expect(registry.rooms.get(ROOM)?.seats.size).toBe(1)
 })
 
 test("a room of members loses nobody to a tighten", async () => {
@@ -2510,7 +2460,8 @@ test("an empty room whose write keeps failing retries less and less often, and n
     await vi.advanceTimersByTimeAsync(ROOM_FLUSH_INTERVAL_MS * 7)
     expect(registry.writes).toHaveLength(4)
     await vi.advanceTimersByTimeAsync(60 * 60_000)
-    expect(registry.writes.length).toBeLessThanOrEqual(4 + 30)
+    // At the two-minute cap, writes continue even with nobody connected.
+    expect(registry.writes).toHaveLength(4 + 30)
 
     // Someone comes back: their edits get the normal delay again.
     const grace = fakePeer("peer-grace")

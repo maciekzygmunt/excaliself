@@ -49,12 +49,13 @@ beforeEach(() => {
   navigateMock.mockReset()
 })
 
-async function renderInvite(
+const { Route } = await import("./invite")
+
+function renderInvite(
   invite: { inviterName: string | null } | null,
   signIn: object = { ssoOnly: false, ssoProviders: [] },
 ) {
   loaderState.data = { invite, signIn }
-  const { Route } = await import("./invite")
   const InvitePage = (
     Route as unknown as { options: { component: React.ComponentType } }
   ).options.component
@@ -65,8 +66,8 @@ async function renderInvite(
   )
 }
 
-test("valid invite personalizes the headline with the inviter's name", async () => {
-  await renderInvite({ inviterName: "Maciek" })
+test("valid invite personalizes the headline with the inviter's name", () => {
+  renderInvite({ inviterName: "Maciek" })
   expect(
     screen.getByRole("heading", { name: "Maciek invited you" }),
   ).toBeDefined()
@@ -80,14 +81,14 @@ test("valid invite personalizes the headline with the inviter's name", async () 
   expect(screen.queryByLabelText(/^name$/i)).toBeNull()
 })
 
-test("headline falls back gracefully when the inviter is unavailable", async () => {
-  await renderInvite({ inviterName: null })
+test("headline falls back gracefully when the inviter is unavailable", () => {
+  renderInvite({ inviterName: null })
   expect(screen.getByRole("heading", { name: "You're invited" })).toBeDefined()
   expect(screen.getByText("Create your account")).toBeDefined()
 })
 
-test("dead link explains itself and offers Go to sign in — no form", async () => {
-  await renderInvite(null)
+test("dead link explains itself and offers Go to sign in — no form", () => {
+  renderInvite(null)
   expect(
     screen.getByText(
       "This invite link has expired or was already used. Ask the person who invited you for a new link.",
@@ -104,7 +105,7 @@ test("successful registration lands on Home, not the login page", async () => {
   const { registerWithInvite } = await import("@/features/invites/server")
   vi.mocked(registerWithInvite).mockResolvedValue(undefined)
 
-  await renderInvite({ inviterName: "Maciek" })
+  renderInvite({ inviterName: "Maciek" })
   fireEvent.change(screen.getByLabelText(/email/i), {
     target: { value: "new@example.com" },
   })
@@ -140,7 +141,7 @@ test("a refused registration says why by the form", async () => {
   vi.mocked(registerWithInvite).mockRejectedValueOnce(
     new Error("An account with this email already exists"),
   )
-  await renderInvite({ inviterName: "Maciek" })
+  renderInvite({ inviterName: "Maciek" })
   for (const [label, value] of [
     [/email/i, "ada@example.com"],
     [/^password$/i, "password123"],
@@ -160,7 +161,7 @@ test("offline, registration says so at once", async () => {
   vi.mocked(registerWithInvite).mockRejectedValueOnce(
     new TypeError("Failed to fetch"),
   )
-  await renderInvite({ inviterName: "Maciek" })
+  renderInvite({ inviterName: "Maciek" })
   for (const [label, value] of [
     [/email/i, "ada@example.com"],
     [/^password$/i, "password123"],
@@ -176,7 +177,6 @@ test("offline, registration says so at once", async () => {
 test("loader validates the token instead of redirecting", async () => {
   const { validateInvite } = await import("@/features/invites/server")
   vi.mocked(validateInvite).mockResolvedValue({ inviterName: "Maciek" })
-  const { Route } = await import("./invite")
   const loader = (
     Route as unknown as {
       options: {
@@ -200,9 +200,9 @@ test("loader validates the token instead of redirecting", async () => {
   expect(validateInvite).not.toHaveBeenCalled()
 })
 
-test("SSO_ONLY accepts the invite through the provider", async () => {
+test("SSO_ONLY accepts the invite through the provider", () => {
   signInSocial.mockResolvedValueOnce({ error: null })
-  await renderInvite(
+  renderInvite(
     { inviterName: "Maciek" },
     { ssoOnly: true, ssoProviders: [{ id: "oidc", name: "Authentik" }] },
   )
@@ -218,9 +218,9 @@ test("SSO_ONLY accepts the invite through the provider", async () => {
   })
 })
 
-test("a provider accepts the invite, next to the password form", async () => {
+test("a provider accepts the invite, next to the password form", () => {
   signInSocial.mockResolvedValueOnce({ error: null })
-  await renderInvite(
+  renderInvite(
     { inviterName: "Maciek" },
     { ssoOnly: false, ssoProviders: [{ id: "oidc", name: "Authentik" }] },
   )

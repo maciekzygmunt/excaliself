@@ -6,7 +6,6 @@ afterEach(cleanup)
 
 test("bare product name when there is no page context", () => {
   expect(documentTitle()).toBe("Excaliself")
-  expect(documentTitle(undefined)).toBe("Excaliself")
   expect(documentTitle("")).toBe("Excaliself")
 })
 
@@ -37,19 +36,12 @@ test("hook supports the chrome separator", () => {
   expect(document.title).toBe("All drawings · Excaliself")
 })
 
-test("hook sets the tab title from the page context", () => {
-  render(<TitledPage context="Roadmap sketch" />)
-  expect(document.title).toBe("Roadmap sketch — Excaliself")
-})
-
 test("hook tracks renames", () => {
   const { rerender } = render(<TitledPage context="Untitled Drawing" />)
+  expect(document.title).toBe("Untitled Drawing — Excaliself")
   rerender(<TitledPage context="Q3 plan" />)
   expect(document.title).toBe("Q3 plan — Excaliself")
-})
-
-test("hook falls back to the bare product name without context", () => {
-  render(<TitledPage />)
+  rerender(<TitledPage />)
   expect(document.title).toBe("Excaliself")
 })
 

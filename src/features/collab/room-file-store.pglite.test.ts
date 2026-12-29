@@ -1,8 +1,7 @@
 // @vitest-environment node
-import { eq } from "drizzle-orm"
-import { expect, test, vi } from "vitest"
+import { beforeAll, expect, test, vi } from "vitest"
 import { createPreviewDb } from "@/db/preview"
-import { drawingFiles, drawings } from "@/db/schema"
+import { drawings } from "@/db/schema"
 import { saveRoomFile, storedImageBytes, storedImages } from "./room-file-store"
 import { MAX_DRAWING_IMAGE_BYTES } from "./room-files"
 
@@ -12,11 +11,36 @@ vi.mock("./room-files", async (importOriginal) => ({
   MAX_DRAWING_IMAGE_BYTES: 20 * 1024,
 }))
 
+let db: Awaited<ReturnType<typeof createPreviewDb>>
+beforeAll(async () => {
+  db = await createPreviewDb()
+}, 30_000)
+
+test("only the same file in the same drawing counts as a repeat", async () => {
+  const ids = ["first", "second"]
+  await db
+    .insert(drawings)
+    .values(ids.map((id) => ({ id, name: id, space: "team" })))
+  const image = {
+    fileId: "a",
+    bytes: Buffer.from("abc"),
+    mimeType: "image/png",
+  }
+
+  await saveRoomFile(db, "first", image)
+  await saveRoomFile(db, "second", image)
+  await saveRoomFile(db, "second", { ...image, fileId: "b" })
+  await saveRoomFile(db, "second", image)
+
+  expect((await storedImages(db, "second")).fileIds).toEqual(
+    new Set(["a", "b"]),
+  )
+})
+
 // A guest can fire many uploads at once; together they must still fit the cap.
 test("parallel uploads never take a drawing over its image cap", async () => {
-  const db = await createPreviewDb()
-  const [drawing] = await db.select({ id: drawings.id }).from(drawings).limit(1)
-  await db.delete(drawingFiles).where(eq(drawingFiles.drawingId, drawing.id))
+  const drawing = { id: "parallel", name: "Parallel", space: "team" }
+  await db.insert(drawings).values(drawing)
   const bytes = Buffer.alloc(MAX_DRAWING_IMAGE_BYTES / 10)
 
   const results = await Promise.all(

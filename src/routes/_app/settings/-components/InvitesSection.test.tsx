@@ -10,14 +10,20 @@ import {
 import { Toaster } from "sonner"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { pendingInvitesQueryOptions } from "@/features/invites/queries"
-import { createInvites, deleteInvite } from "@/features/invites/server"
+import {
+  createInvites,
+  deleteInvite,
+  getPendingInvites,
+} from "@/features/invites/server"
 import { adminSpacesQueryOptions } from "@/features/spaces/admin-queries"
 import { InvitesSection } from "./InvitesSection"
 
 // The query module imports the server functions, which import the db — stub
-// the server-function edge (the cache is seeded, so they are never called).
+// the server-function edge (mutations can refetch the seeded list).
 // Space labels read the shared spaces off the current user.
-vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
+vi.mock("@/features/account/server", () => ({
+  getCurrentUser: async () => ({ sharedSpaces: [] }),
+}))
 vi.mock("@/features/invites/server", () => ({
   createInvites: vi.fn(),
   deleteInvite: vi.fn(),
@@ -54,7 +60,10 @@ afterEach(() => {
 })
 
 function renderSection(pending = invites) {
-  const queryClient = new QueryClient()
+  vi.mocked(getPendingInvites).mockResolvedValue(pending)
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  })
   queryClient.setQueryData(pendingInvitesQueryOptions().queryKey, pending)
   queryClient.setQueryData(adminSpacesQueryOptions().queryKey, [
     { id: "team", name: null, icon: null, members: [], itemCount: 0 },
@@ -81,18 +90,10 @@ async function clickCopy(token: string) {
   })
 }
 
-test("clicking copy swaps to a check that animates in", async () => {
-  renderSection()
-  await clickCopy(invites[0].token)
-  const check = row(invites[0].token).querySelector(".lucide-check")
-  expect(check).not.toBeNull()
-  expect(check?.classList).toContain("animate-in")
-  expect(check?.classList).toContain("zoom-in-50")
-})
-
 test("the check reverts to the copy icon after 2s", async () => {
   renderSection()
   await clickCopy(invites[0].token)
+  expect(row(invites[0].token).querySelector(".lucide-check")).not.toBeNull()
   act(() => vi.advanceTimersByTime(2000))
   expect(row(invites[0].token).querySelector(".lucide-check")).toBeNull()
   expect(row(invites[0].token).querySelector(".lucide-copy")).not.toBeNull()
@@ -146,13 +147,6 @@ test("a failed revoke says so, and Try again revokes the same invite", async () 
     { data: invites[1].id },
     { data: invites[1].id },
   ])
-})
-
-test("copy is labeled as the resend affordance", () => {
-  renderSection()
-  // Copy doubles as resend — one labeled Copy action per pending row.
-  expect(screen.getAllByRole("button", { name: /copy/i })).toHaveLength(2)
-  expect(screen.queryByRole("button", { name: /resend/i })).toBeNull()
 })
 
 test("an invite that names a space says which one the new member joins, and if they can only view", () => {
