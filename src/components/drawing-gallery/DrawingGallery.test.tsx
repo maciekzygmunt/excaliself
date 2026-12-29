@@ -81,14 +81,17 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({
     to,
     params,
+    preload,
     children,
     ...rest
   }: {
     to: string
     params?: Record<string, string>
+    preload?: boolean | string
     children: React.ReactNode
   }) => (
     <a
+      data-preload={preload}
       href={Object.entries(params ?? {}).reduce(
         (path, [key, value]) => path.replace(`$${key}`, value),
         to,
@@ -600,6 +603,21 @@ test("the loaded grid fades in instead of swapping in a single frame", () => {
   const grid = container.querySelector(".grid")
   expect(grid?.className).toContain("animate-in")
   expect(grid?.className).toContain("fade-in-0")
+})
+
+test("cards skip preloading only while clicks toggle selection", () => {
+  const drawings = [makeDrawing({ id: "d1" }), makeDrawing({ id: "d2" })]
+  render(<DrawingGallery {...defaultProps} drawings={drawings} selectable />)
+  const card = screen.getByRole("link", { name: "Drawing d2" })
+  expect(card.getAttribute("data-preload")).toBeNull()
+
+  fireEvent.click(screen.getByRole("checkbox", { name: /Drawing d1/ }))
+  expect(card.getAttribute("data-preload")).toBe("false")
+  fireEvent.click(card)
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(2)
+
+  fireEvent.keyDown(document.body, { key: "Escape" })
+  expect(card.getAttribute("data-preload")).toBeNull()
 })
 
 test("selecting another card re-renders only that card", () => {
