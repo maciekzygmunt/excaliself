@@ -1,25 +1,25 @@
-// Renders previews in a worker thread: the main one also serves the live
-// Rooms.
+// Draws previews in a worker thread: the main one also serves the live Rooms.
 
 import { once } from "node:events"
 import { Worker } from "node:worker_threads"
 import workerCode from "./preview.worker.ts?worker-source"
+import { drawPreview } from "./preview-render"
 
 export type Reply = { svg: Uint8Array<ArrayBuffer> | null } | { error: string }
 
-/** 5,000 elements take 0.4 s, and up to 6.5 s on a slow, busy server. */
-const DEADLINE_MS = 10_000
+/** Far over the renderer's own limit: only a stuck worker takes this long. */
+const STUCK_MS = 5_000
+const PAUSE_MS = 60_000
 
 let worker: Worker | undefined
+let pausedUntil = 0
 
 function startWorker() {
   const started = new Worker(
     new URL(`data:text/javascript,${encodeURIComponent(workerCode)}`),
-    // A small scene can ask for endless shapes, so it runs out of memory here
-    // and not in the whole server. 20,000 elements fit.
     { resourceLimits: { maxOldGenerationSizeMb: 256 } },
   )
-  // Without a listener, a crash between renders would end the process.
+  // Without a listener, a crash between drawings would end the process.
   started.on("error", () => {
     if (worker === started) worker = undefined
   })
@@ -29,25 +29,25 @@ function startWorker() {
 }
 
 /**
- * The scene's gzipped SVG, or null when there is nothing to draw. Rejects when
- * it fails or takes too long; a stuck worker is stopped and the next call
- * starts a new one. Takes one scene at a time.
+ * {@link drawPreview} in the worker. When that can't start, crashes or hangs,
+ * this thread draws for a minute. Takes one scene at a time.
  */
-export async function renderInWorker(data: string) {
-  worker ??= startWorker()
-  const current = worker
+export async function drawInWorker(data: string) {
+  if (Date.now() < pausedUntil) return drawPreview(data)
   let reply: Reply
   try {
-    current.postMessage(data)
+    worker ??= startWorker()
+    worker.postMessage(data)
     // Rejects on the worker's "error" too.
-    ;[reply] = await once(current, "message", {
-      signal: AbortSignal.timeout(DEADLINE_MS),
+    ;[reply] = await once(worker, "message", {
+      signal: AbortSignal.timeout(STUCK_MS),
     })
   } catch (error) {
+    console.warn("[preview] worker failed, drawing without it", error)
+    pausedUntil = Date.now() + PAUSE_MS
+    worker?.terminate()
     worker = undefined
-    // Waits, so two workers never add up their memory.
-    await current.terminate()
-    throw error
+    return drawPreview(data)
   }
   if ("error" in reply) throw new Error(reply.error)
   return reply.svg

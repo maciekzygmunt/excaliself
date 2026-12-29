@@ -114,69 +114,92 @@ test("nothing to draw, or nothing to see, is not cached", async () => {
   }
 })
 
-test("a scene that takes too long is given up on, and tried again later", async () => {
+test("a scene that is too heavy is given up on, and not tried each visit", async () => {
   const huge = { ...box, width: 1e12, height: 1e12, fillStyle: "hachure" }
-  const heavy = { ...huge, backgroundColor: "#ffc9c9" }
-  await db.insert(drawings).values({
-    id: "heavy",
-    name: "heavy",
-    data: JSON.stringify({ elements: [heavy] }),
-    createdBy: demoAdmin.id,
-    updatedAt: editedAt,
-  })
-  await addBoxes("after-heavy")
-  const soon = () => AbortSignal.abort("too long")
-  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(soon)
-  const log = vi.spyOn(console, "error").mockImplementation(() => {})
-  const [response, next] = await Promise.all([get("heavy"), get("after-heavy")])
-  expect(response.status).toBe(204)
-  expect(response.headers.get("cache-control")).toBe("private, max-age=300")
-  // The stuck worker is replaced for the ones that waited.
-  expect(next.status).toBe(200)
-
-  expect((await get("heavy")).status).toBe(204)
-  expect(log).toHaveBeenCalledTimes(1)
-
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 301_000 })
-  timeout.mockImplementationOnce(soon)
-  expect((await get("heavy")).status).toBe(204)
-  expect(log).toHaveBeenCalledTimes(2)
+  const scenes = {
+    slow: [{ ...huge, backgroundColor: "#ffc9c9" }],
+    many: Array.from({ length: 4001 }, (_, i) => ({ ...box, id: `${i}` })),
+  }
+  await db.insert(drawings).values(
+    Object.entries(scenes).map(([id, elements]) => ({
+      id,
+      name: id,
+      data: JSON.stringify({ elements }),
+      createdBy: demoAdmin.id,
+      updatedAt: editedAt,
+    })),
+  )
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  const warn = vi.spyOn(console, "warn")
+  for (const id of ["slow", "many"]) {
+    const response = await get(id)
+    expect(response.status).toBe(204)
+    expect(response.headers.get("cache-control")).toBe("private, max-age=3600")
+  }
+  // The worker itself stopped them, and goes on.
+  expect(warn).not.toHaveBeenCalled()
 })
 
-test("viewers share one render, plain or gzipped", async () => {
+test("viewers share one drawing by the bundled worker, plain or gzipped", async () => {
   await addBoxes("shared")
-  const renders = vi.spyOn(Worker.prototype, "postMessage")
+  const drawn = vi.spyOn(Worker.prototype, "postMessage")
+  const warn = vi.spyOn(console, "warn")
   const [plain, gzipped] = await Promise.all([
     get("shared"),
     get("shared", { userId: "b", encoding: "gzip, br" }),
   ])
   expect((await get("shared")).status).toBe(200)
-  expect(renders).toHaveBeenCalledTimes(1)
+  expect(drawn).toHaveBeenCalledTimes(1)
+  // It would have drawn on this thread instead.
+  expect(warn).not.toHaveBeenCalled()
+
+  const svg = await renderPreview(drawn.mock.calls[0][0])
   expect(plain.headers.get("content-encoding")).toBeNull()
+  expect(await plain.text()).toBe(svg)
   expect(gzipped.headers.get("content-encoding")).toBe("gzip")
-  expect(gunzipSync(await gzipped.arrayBuffer()).toString()).toBe(
-    await plain.text(),
-  )
+  expect(gunzipSync(await gzipped.arrayBuffer()).toString()).toBe(svg)
 })
 
-test("a member with many previews can't hold up another", async () => {
-  await addBoxes("a1", "a2", "a3", "b1")
-  let finish = () => {}
-  const renders = vi
+// In the past, so no pause outlasts these tests; each starts after the last's.
+let clock = Date.now() - 600_000
+
+test.each<[string, (this: Worker) => void]>([
+  [
+    "can't start",
+    () => {
+      throw new Error("no threads")
+    },
+  ],
+  [
+    "crashes",
+    function () {
+      queueMicrotask(() => this.emit("error", new Error("out of memory")))
+    },
+  ],
+  ["hangs", () => {}],
+])("previews are still drawn when the worker %s", async (fault, fail) => {
+  await addBoxes(`${fault} 1`, `${fault} 2`, `${fault} 3`)
+  vi.useFakeTimers({ toFake: ["Date"], now: clock })
+  const { timeout } = AbortSignal
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+    timeout.call(AbortSignal, fault === "hangs" ? 20 : ms),
+  )
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  const sent = vi
     .spyOn(Worker.prototype, "postMessage")
-    .mockImplementationOnce(function (this: Worker) {
-      finish = () => this.emit("message", { svg: null })
-    })
-  const viewed = [get("a1")]
-  await vi.waitFor(() => expect(renders).toHaveBeenCalled())
-  viewed.push(get("a2"), get("a3"), get("b1", { userId: "b" }))
-  // Its answer comes after the others' access checks: they wait in the queue.
-  await get("a1", { etag: `W/"${editedAt.getTime()}"` })
-  finish()
-  await Promise.all(viewed)
-  expect(
-    renders.mock.calls.map(([data]) => JSON.parse(data).elements[0].id),
-  ).toEqual(["a1", "b1", "a2", "a3"])
+    .mockImplementationOnce(fail)
+
+  expect((await get(`${fault} 1`)).status).toBe(200)
+  expect((await get(`${fault} 2`)).status).toBe(200)
+  expect(sent).toHaveBeenCalledTimes(1)
+  expect(warn).toHaveBeenCalledTimes(1)
+
+  vi.mocked(AbortSignal.timeout).mockRestore()
+  clock += 60_001
+  vi.setSystemTime(clock)
+  expect((await get(`${fault} 3`)).status).toBe(200)
+  expect(sent).toHaveBeenCalledTimes(2)
+  expect(warn).toHaveBeenCalledTimes(1)
 })
 
 test("an edit made after a waiting member lost access is not shown to them", async () => {
@@ -252,6 +275,18 @@ test("a shared drawing's preview follows access, also for a known ETag", async (
   expect(await statuses(viewer)).toEqual([404, 404])
 
   await db.delete(spaceMembers).where(eq(spaceMembers.userId, "e"))
+  expect(await statuses("e")).toEqual([404, 404])
+
+  // Moved to Private, then gone with its owner's account.
+  expect(await statuses(demoAdmin.id)).toEqual([200, 304])
+  await db
+    .update(drawings)
+    .set({ space: "private", createdBy: "e", deletedAt: null })
+    .where(eq(drawings.id, "lesson"))
+  expect(await statuses(demoAdmin.id)).toEqual([404, 404])
+  expect(await statuses("e")).toEqual([200, 304])
+  await db.delete(drawings).where(eq(drawings.createdBy, "e"))
+  await db.delete(users).where(eq(users.id, "e"))
   expect(await statuses("e")).toEqual([404, 404])
 })
 

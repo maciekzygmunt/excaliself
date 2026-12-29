@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawings } from "@/db/schema"
 import { visibleTo } from "@/features/spaces/access"
-import { FAILED_SECONDS, sharedPreview } from "./preview-cache"
+import { sharedPreview } from "./preview-cache"
 
 const decompress = promisify(gunzip)
 
@@ -50,7 +50,7 @@ export async function previewResponse(
     return new Response(null, { status: 304, headers })
 
   const version = drawing.updatedAt.getTime()
-  const preview = await sharedPreview(db, userId, id, version)
+  const preview = await sharedPreview(db, id, version)
   if (!preview) return noPreview(404)
   const { svg, updatedAt } = preview
   // Edited while this waited in the queue. The member may have lost access
@@ -58,8 +58,7 @@ export async function previewResponse(
   if (updatedAt.getTime() !== version && (await findVisible()).length === 0)
     return noPreview(404)
   // Kept a while, so a too heavy drawing doesn't cost its limit each visit.
-  if (svg === "failed")
-    return noPreview(204, `private, max-age=${FAILED_SECONDS}`)
+  if (svg === "failed") return noPreview(204, "private, max-age=3600")
   if (!svg) return noPreview(204)
 
   const gzipped = /\bgzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/i.test(
