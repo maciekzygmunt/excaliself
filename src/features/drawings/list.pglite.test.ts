@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { eq } from "drizzle-orm"
 import { beforeAll, expect, test } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
@@ -6,7 +7,11 @@ import { createPreviewDb } from "@/db/preview"
 import { drawings, folders, spaceMembers, users } from "@/db/schema"
 import { listFolders } from "@/features/folders/list"
 import { listDrawings } from "./list"
-import { LIST_SEARCH_TEXT_LENGTH, MAX_NAME_LENGTH } from "./list-columns"
+import {
+  drawingDetailColumns,
+  LIST_SEARCH_TEXT_LENGTH,
+  MAX_NAME_LENGTH,
+} from "./list-columns"
 
 const member = { id: "member-b", email: "b@example.com", name: "B" }
 
@@ -16,6 +21,25 @@ beforeAll(async () => {
   await db.insert(users).values(member)
   await db.insert(spaceMembers).values({ spaceId: "team", userId: member.id })
 }, 30_000)
+
+test("drawing details include the scene without a second copy of its text", async () => {
+  const data = JSON.stringify({ elements: [{ type: "text", text: "Hello" }] })
+  await db.insert(drawings).values({
+    id: "detail",
+    name: "Sketch",
+    data,
+    searchText: "Hello",
+    createdBy: member.id,
+  })
+
+  const [detail] = await db
+    .select(drawingDetailColumns)
+    .from(drawings)
+    .where(eq(drawings.id, "detail"))
+
+  expect(detail.data).toBe(data)
+  expect(detail).not.toHaveProperty("searchText")
+})
 
 // A Team drawing reaches every member's list, so its size is on everyone.
 test("another member's huge Team drawing reaches the list cut short", async () => {
