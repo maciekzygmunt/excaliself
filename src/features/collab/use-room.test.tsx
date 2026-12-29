@@ -6,6 +6,7 @@
  * remote edit is echoed back or a local one is dropped on the floor.
  */
 
+import type { Collaborator } from "@excalidraw/excalidraw/types"
 import { act, cleanup, render } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SIGNED_OUT_CLOSE_CODE } from "@/features/list-updates/protocol"
@@ -34,6 +35,7 @@ import {
 } from "./room-session"
 import { roomPathForToken } from "./room-url"
 import { FULL_SYNC_INTERVAL_MS } from "./scene-sync"
+import { CURSOR_INTERVAL_MS } from "./throttle"
 import type { ConnectionStatus } from "./use-room"
 import { useRoom } from "./use-room"
 
@@ -68,6 +70,7 @@ class FakeSocket {
   static readonly OPEN = 1
   readonly sent: string[] = []
   readyState = 0
+  bufferedAmount = 0
   private listeners = new Map<string, Set<(event: unknown) => void>>()
 
   constructor(readonly url: string) {
@@ -137,6 +140,14 @@ class FakeSocket {
         })
   }
 
+  /** The cursors this tab has put on the wire, payload only. */
+  get cursorsSent() {
+    return this.sent
+      .map((raw) => JSON.parse(raw))
+      .filter((message) => message.type === "MOUSE_LOCATION")
+      .map((message) => message.payload)
+  }
+
   get typesSent() {
     return this.sent.map((raw) => JSON.parse(raw).type as string)
   }
@@ -190,13 +201,21 @@ function fakeExcalidraw(initial: SceneElement[] = [], files: FakeFiles = {}) {
     files,
     onChange: (_elements: readonly SceneElement[]) => {},
     getSceneElementsIncludingDeleted: () => scene,
-    getAppState: () => ({ collaborators: new Map() }),
+    selectedElementIds: {} as Record<string, true>,
+    getAppState: () => ({
+      collaborators: new Map(),
+      selectedElementIds: api.selectedElementIds,
+    }),
     getFiles: () => api.files,
     addFiles: vi.fn((added: { id: string; dataURL: string }[]) => {
       for (const file of added) api.files[file.id] = file
     }),
     updateScene: vi.fn(
-      (data: { elements?: SceneElement[]; captureUpdate?: string }) => {
+      (data: {
+        elements?: SceneElement[]
+        captureUpdate?: string
+        collaborators?: Map<string, Collaborator>
+      }) => {
         if (!data.elements) return
         scene = data.elements
         api.onChange(scene)
@@ -268,6 +287,14 @@ function renderRoom(
     flushUploads: () => flushUploads(),
     isUnsaved: () => room.isUnsaved(),
     flushScene: () => room.flushScene(),
+    /** One cursor move, past the throttle. */
+    movePointer: () => {
+      vi.advanceTimersByTime(CURSOR_INTERVAL_MS)
+      room.onPointerUpdate({
+        pointer: { x: 1, y: 2, tool: "pointer" },
+        button: "up",
+      })
+    },
     showsUnsaved: () => room.unsaved,
     shutOut: () => room.shutOut,
     lostSession: () => room.lostSession,
@@ -1416,4 +1443,110 @@ test("a burst of cursors redraws the canvas once per frame", () => {
   expect(api.updateScene).not.toHaveBeenCalled()
   act(() => vi.advanceTimersToNextFrame())
   expect(api.updateScene).toHaveBeenCalledTimes(1)
+})
+
+test("a cursor carries the selection until the Room has it, and after a change", () => {
+  const api = fakeExcalidraw()
+  const { socket, movePointer } = renderRoom(api)
+  const lastSelection = () => socket.cursorsSent.at(-1)?.selectedElementIds
+  const acknowledge = () =>
+    socket.receive({
+      type: "SELECTION_ACK",
+      payload: { seq: socket.cursorsSent.at(-1)?.selectionSeq },
+    })
+  api.selectedElementIds = { a: true }
+
+  movePointer()
+  expect(lastSelection()).toEqual({ a: true })
+  // The Room may have dropped it.
+  movePointer()
+  expect(lastSelection()).toEqual({ a: true })
+  acknowledge()
+  movePointer()
+  expect(lastSelection()).toBeUndefined()
+
+  api.selectedElementIds = {}
+  movePointer()
+  expect(lastSelection()).toEqual({})
+  // An answer about an earlier selection says nothing about this one.
+  socket.receive({ type: "SELECTION_ACK", payload: { seq: 1 } })
+  movePointer()
+  expect(lastSelection()).toEqual({})
+})
+
+test("a selection held back by a full buffer goes out with the next cursor", () => {
+  const api = fakeExcalidraw()
+  const { socket, movePointer } = renderRoom(api)
+  socket.bufferedAmount = 1024 * 1024
+  api.selectedElementIds = { a: true }
+  movePointer()
+  expect(socket.cursorsSent).toEqual([])
+
+  socket.bufferedAmount = 0
+  movePointer()
+  expect(socket.cursorsSent.at(-1)?.selectedElementIds).toEqual({ a: true })
+})
+
+test("a rejoin sends the unchanged selection again", () => {
+  const api = fakeExcalidraw()
+  const { socket, latest, movePointer } = renderRoom(api)
+  api.selectedElementIds = { a: true }
+  movePointer()
+  socket.receive({ type: "SELECTION_ACK", payload: { seq: 1 } })
+
+  act(() => socket.close(1006))
+  waitOutBackoff()
+  act(() => latest().open())
+  // Late, from the connection that is gone.
+  socket.receive({ type: "SELECTION_ACK", payload: { seq: 1 } })
+  movePointer()
+
+  expect(latest()).not.toBe(socket)
+  expect(latest().typesSent).toContain("KEEPS_SELECTIONS")
+  expect(latest().cursorsSent.at(-1)?.selectedElementIds).toEqual({ a: true })
+})
+
+test("a cursor without a selection leaves the peer's last one in place", () => {
+  const api = fakeExcalidraw()
+  const { socket } = renderRoom(api)
+  const shown = () =>
+    api.updateScene.mock.calls.at(-1)?.[0].collaborators?.get("peer")
+  const cursor = (x: number, selectedElementIds?: Record<string, true>) =>
+    act(() => {
+      socket.receive({
+        type: "MOUSE_LOCATION",
+        payload: {
+          connectionId: "peer",
+          pointer: { x, y: 0, tool: "pointer" },
+          button: "up",
+          selectedElementIds,
+        },
+      })
+      vi.advanceTimersToNextFrame()
+    })
+  act(() =>
+    socket.receive({
+      type: "PARTICIPANTS",
+      payload: {
+        participants: [
+          {
+            connectionId: "peer",
+            name: "Wren",
+            color: PARTICIPANT_COLORS[0],
+            isGuest: true,
+            image: null,
+          },
+        ],
+      },
+    }),
+  )
+
+  cursor(1, { a: true })
+  cursor(2)
+  expect(shown()).toMatchObject({
+    pointer: { x: 2 },
+    selectedElementIds: { a: true },
+  })
+  cursor(3, {})
+  expect(shown()?.selectedElementIds).toEqual({})
 })

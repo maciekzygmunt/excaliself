@@ -1,13 +1,20 @@
 // One stored image, read together with the check that admits its reader, so a
 // canvas opening on many images costs few queries each.
 
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, eq, exists, isNull, sql } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawingFiles, drawings, shares } from "@/db/schema"
-import { admitsGuests } from "@/features/shares/access"
-import { visibleTo } from "@/features/spaces/access"
+import {
+  admitsGuests,
+  resolveShareAccess,
+  type ShareViewer,
+} from "@/features/shares/access"
+import {
+  teamMembership,
+  visibleLiveTo,
+  visibleTo,
+} from "@/features/spaces/access"
 import { auth } from "@/lib/auth"
-import { admitThroughShare } from "./room-token"
 
 export type ImageRead =
   /** Every refusal reason, so nothing tells whether the drawing exists. */
@@ -81,44 +88,49 @@ export async function readSharedImage(
   withBytes: boolean,
 ): Promise<ImageRead> {
   if (!token) return { status: "refused" }
+  const liveLink = and(eq(shares.token, token), isNull(drawings.deletedAt))
+  const image = and(
+    eq(drawingFiles.drawingId, drawings.id),
+    eq(drawingFiles.fileId, fileId),
+  )
   const [share] = await db
     .select({
       audience: shares.audience,
-      permission: shares.permission,
-      drawing: {
-        id: drawings.id,
-        space: drawings.space,
-        createdBy: drawings.createdBy,
-        deletedAt: drawings.deletedAt,
-      },
+      drawing: { id: drawings.id, deletedAt: drawings.deletedAt },
       ...imageColumns(withBytes),
     })
     .from(shares)
     .innerJoin(drawings, eq(shares.drawingId, drawings.id))
     // A members link's bytes wait for the session check below.
-    .leftJoin(
-      drawingFiles,
-      and(
-        eq(drawingFiles.drawingId, drawings.id),
-        eq(drawingFiles.fileId, fileId),
-        eq(shares.audience, "anyone"),
-      ),
-    )
-    .where(and(eq(shares.token, token), isNull(drawings.deletedAt)))
+    .leftJoin(drawingFiles, and(image, eq(shares.audience, "anyone")))
+    .where(liveLink)
   if (!share) return { status: "refused" }
   if (admitsGuests(share.audience)) return toImageRead(share, false)
 
   const session = await auth.api.getSession({ headers })
-  const join = await admitThroughShare(db, share, session)
-  if (join.status !== "ok") return { status: "refused" }
+  if (!session) return { status: "refused" }
+
+  // The query rechecks the same live members link. Let the share policy
+  // decide for each viewer, and SQL identify the viewer at read time.
+  const userId = session.user.id
+  const admits = (viewer: ShareViewer) =>
+    resolveShareAccess({ share, viewer }) === "ok" ? sql`true` : sql`false`
+  const admitted = sql`case
+    when ${visibleLiveTo(drawings, userId)} then ${admits("direct")}
+    when ${exists(teamMembership(db, userId))} then ${admits("team")}
+    else ${admits("other")} end`
   const [row] = await db
     .select(imageColumns(withBytes))
-    .from(drawingFiles)
+    .from(shares)
+    .innerJoin(drawings, eq(shares.drawingId, drawings.id))
+    .leftJoin(drawingFiles, image)
     .where(
       and(
-        eq(drawingFiles.drawingId, join.roomId),
-        eq(drawingFiles.fileId, fileId),
+        liveLink,
+        eq(drawings.id, share.drawing.id),
+        eq(shares.audience, "members"),
+        admitted,
       ),
     )
-  return toImageRead(row, true)
+  return row ? toImageRead(row, true) : { status: "refused" }
 }

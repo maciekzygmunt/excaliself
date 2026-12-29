@@ -110,15 +110,39 @@ export function selectOversizedImages(
   })
 }
 
-// Autosave and the device copy each build the payload of the same change.
-const serialized = new WeakMap<SceneData, ReturnType<typeof serializeScene>>()
+type SerializedScene = Pick<ScenePayload, "data" | "dataHash" | "searchText">
 
-/** The slow parts of a payload, which depend on nothing but the scene. */
-function serializeScene({ elements, appState, files }: SceneData) {
+// A pan or a selection leaves the elements alone, and autosave and the device
+// copy each build the payload of the same change.
+const serialized = new WeakMap<
+  readonly ExcalidrawElement[],
+  { versions: number[]; storedState: string; parts: SerializedScene }
+>()
+
+/**
+ * The slow parts of a payload, kept until something in them changes.
+ * Excalidraw edits elements in place, but raises their version each time.
+ */
+function serializeScene({ elements, appState }: SceneData): SerializedScene {
+  // An empty scene holds just the app state that is stored.
+  const storedState = serializeAsJSON([], appState, {}, "database")
+  const last = serialized.get(elements)
+  if (
+    last?.storedState === storedState &&
+    elements.every(({ version }, index) => version === last.versions[index])
+  )
+    return last.parts
   // Excalidraw no longer drops deleted elements when it serializes.
   const drawn = getNonDeletedElements(elements)
-  const data = serializeAsJSON(drawn, appState, files, "database")
-  return { data, dataHash: hashString(data), searchText: sceneText(drawn) }
+  const data = serializeAsJSON(drawn, appState, {}, "database")
+  const parts = {
+    data,
+    dataHash: hashString(data),
+    searchText: sceneText(drawn),
+  }
+  const versions = elements.map(({ version }) => version)
+  serialized.set(elements, { versions, storedState, parts })
+  return parts
 }
 
 /** `stored`: images the server holds, which the canvas may still be loading. */
@@ -127,14 +151,12 @@ export function buildScenePayload(
   stored?: ReadonlySet<string>,
 ): ScenePayload {
   const { files } = scene
-  const parts = serialized.get(scene) ?? serializeScene(scene)
-  serialized.set(scene, parts)
   const live = liveImageIds(scene.elements)
   const fileIds = [...live].filter(
     (fileId) => files[fileId] || stored?.has(fileId),
   )
   return {
-    ...parts,
+    ...serializeScene(scene),
     files: fileIds.flatMap((fileId) => {
       const file = files[fileId]
       if (!file) return []
@@ -265,34 +287,45 @@ export function useReloadSceneAfterRoom(
   useEffect(() => {
     if (!reloading || !excalidrawAPI) return
     let cancelled = false
-    queryClient
-      .fetchQuery({ ...drawingQueryOptions(drawingId), staleTime: 0 })
-      .then(
-        (drawing) => {
-          // Gone: nothing to load, and nothing may be saved.
-          if (cancelled || !drawing) return
-          const { initialData, isDataCorrupt } = buildInitialSceneData(drawing)
-          setDataCorrupt(isDataCorrupt)
-          // The corrupt-scene pause guards that case; don't blank the canvas.
-          if (!isDataCorrupt) {
-            excalidrawAPI.updateScene({
-              elements: initialData.elements,
-              captureUpdate: CaptureUpdateAction.NEVER,
-            })
-          }
-          setReloading(false)
-        },
-        () => {
-          if (cancelled) return
-          toast.error(m.drawings_reload_failed(), {
-            id: `scene-reload:${drawingId}`,
-            duration: Number.POSITIVE_INFINITY,
-            description: m.drawings_reload_failed_hint(),
+    // An in-flight request may have read the scene before the Room closed.
+    // Do not let fetchQuery reuse that response for the handoff.
+    const options = drawingQueryOptions(drawingId)
+    const detail = { queryKey: options.queryKey, exact: true }
+    let pending = true
+    void queryClient.cancelQueries(detail)
+    queryClient.fetchQuery({ ...options, staleTime: 0 }).then(
+      (drawing) => {
+        pending = false
+        // Gone: nothing to load, and nothing may be saved.
+        if (cancelled || !drawing) return
+        const { initialData, isDataCorrupt } = buildInitialSceneData(drawing)
+        setDataCorrupt(isDataCorrupt)
+        // The corrupt-scene pause guards that case; don't blank the canvas.
+        if (!isDataCorrupt) {
+          excalidrawAPI.updateScene({
+            elements: initialData.elements,
+            captureUpdate: CaptureUpdateAction.NEVER,
           })
-        },
-      )
+        }
+        setReloading(false)
+      },
+      () => {
+        if (cancelled) return
+        pending = false
+        // A failed refetch retains the old scene. The next open would use
+        // that cached value immediately, even after the Room retry succeeded.
+        queryClient.removeQueries(detail)
+        toast.error(m.drawings_reload_failed(), {
+          id: `scene-reload:${drawingId}`,
+          duration: Number.POSITIVE_INFINITY,
+          description: m.drawings_reload_failed_hint(),
+        })
+      },
+    )
     return () => {
       cancelled = true
+      // Leaving before the refresh finishes must also discard that old scene.
+      if (pending) queryClient.removeQueries(detail)
     }
   }, [reloading, excalidrawAPI, drawingId, queryClient, setDataCorrupt])
 
