@@ -1,24 +1,27 @@
+import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import type { LiveDrawing } from "@/features/collab/live"
 import { DrawingItem } from "./DrawingItem"
 import { FolderItem } from "./FolderItem"
 import { type ActiveItem, type TreeNode, treeNodeKey } from "./tree"
+import { useSidebarDnDHandlers } from "./use-sidebar-dnd"
 
-/** A longer list leaves rows out until they are close to the screen. */
-const LONG_LIST = 60
-/** How many rows come in at once: more than fit in the pane. */
-const GROUP = 40
-/** Shift+Tab enters the tree at its end, faster than rows come in there. */
-const LAST = 10
+/** Up to this many siblings are all full rows. */
+const PLAIN_LIMIT = 300
+/** A longer list starts with this many: more than fit in the pane. */
+const FIRST = 40
+/** Light rows become full ones in groups of this many. */
+const GROUP = 20
 
 /**
  * Sibling rows of the tree. The open item goes only down the folders that
  * lead to it, so switching drawings leaves every other memoized row alone.
  *
- * A long list starts with its first rows, its last ones and those around
- * the open item. Gaps of the same height stand in for the rest until they are
- * near. A row that is in stays in, so it keeps its focus, its rename and its
- * open folders.
+ * A full row costs a lot more than its name: a menu, a rename, drag and drop.
+ * In a long list only the first rows and those around the open item start with
+ * them. The rest are links of the same height until they are near the screen.
+ * A full row stays one, so it keeps its focus, rename and open folders.
  */
 export function TreeNodes({
   nodes,
@@ -31,18 +34,16 @@ export function TreeNodes({
   live: ReadonlyMap<string, LiveDrawing>
 }) {
   // Ids, not positions: rows move as others are renamed, added and removed.
-  const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(
+  const [light, setLight] = useState<ReadonlySet<string>>(
     () =>
       new Set(
-        nodes.length > LONG_LIST
-          ? nodes.slice(GROUP, -LAST).map(treeNodeKey)
-          : [],
+        nodes.length > PLAIN_LIMIT ? nodes.slice(FIRST).map(treeNodeKey) : [],
       ),
   )
-  const bringIn = (ids: string[]) =>
-    setLeftOut((leftOut) => {
-      const rest = new Set(leftOut)
-      for (const id of ids) rest.delete(id)
+  const fillIn = (nodes: TreeNode[]) =>
+    setLight((light) => {
+      const rest = new Set(light)
+      for (const node of nodes) rest.delete(treeNodeKey(node))
       return rest
     })
 
@@ -55,28 +56,23 @@ export function TreeNodes({
           : node.drawing.id === active.id,
       )
     : -1
-  if (open !== -1 && leftOut.has(treeNodeKey(nodes[open])))
-    bringIn(
-      nodes
-        .slice(Math.max(0, open - GROUP / 2), open + GROUP / 2)
-        .map(treeNodeKey),
-    )
+  if (open !== -1 && light.has(treeNodeKey(nodes[open])))
+    fillIn(nodes.slice(Math.max(0, open - FIRST / 2), open + FIRST / 2))
 
-  const rows: (TreeNode | string[])[] = []
+  const rows: (TreeNode | TreeNode[])[] = []
   for (const node of nodes) {
-    const id = treeNodeKey(node)
     const last = rows.at(-1)
-    if (!leftOut.has(id)) rows.push(node)
-    else if (Array.isArray(last) && last.length < GROUP) last.push(id)
-    else rows.push([id])
+    if (!light.has(treeNodeKey(node))) rows.push(node)
+    else if (Array.isArray(last) && last.length < GROUP) last.push(node)
+    else rows.push([node])
   }
 
   return rows.map((row) =>
     Array.isArray(row) ? (
-      <Gap
-        key={`gap-${row[0]}`}
-        rows={row.length}
-        onNear={() => bringIn(row)}
+      <LightRows
+        key={`light-${treeNodeKey(row[0])}`}
+        nodes={row}
+        onNear={() => fillIn(row)}
       />
     ) : row.type === "folder" ? (
       <FolderItem
@@ -97,32 +93,87 @@ export function TreeNodes({
   )
 }
 
-/** As high as its rows: a line of their text and padding, or the touch size. */
-function Gap({ rows, onNear }: { rows: number; onNear: () => void }) {
-  const ref = useRef<HTMLLIElement>(null)
-  const near = useEffectEvent(onNear)
+/**
+ * Rows far from the screen: a link with the name. The browser's find, screen
+ * readers, Tab and the scrollbar work as with full rows, and so do a click or
+ * a drop that comes before they are filled in.
+ */
+function LightRows({
+  nodes,
+  onNear,
+}: {
+  nodes: TreeNode[]
+  onNear: () => void
+}) {
+  const firstRow = useRef<HTMLLIElement>(null)
+  const lastRow = useRef<HTMLLIElement>(null)
+  const navigate = useNavigate()
+  const { onDragOver, onDragLeave, onDrop } = useSidebarDnDHandlers()
+
+  const fillIn = useEffectEvent(() => {
+    const focused = document.activeElement?.closest("li")
+    const list = focused?.parentElement
+    const href = focused?.querySelector("a")?.getAttribute("href")
+    if (!list || !focused.matches(".tree-light-row")) return onNear()
+    // The full row takes over the focus of its light one.
+    flushSync(onNear)
+    if (!focused.isConnected)
+      list
+        .querySelector<HTMLElement>(`:scope > li a[href="${href}"]`)
+        ?.focus({ preventScroll: true })
+  })
+
+  const lastId = treeNodeKey(nodes[nodes.length - 1])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lastId marks a new last row
   useEffect(() => {
-    const gap = ref.current
-    if (!gap) return
+    if (!firstRow.current) return
+    if (typeof IntersectionObserver === "undefined") return fillIn()
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) near()
+        if (entries.some((entry) => entry.isIntersecting)) fillIn()
       },
-      // The margin only counts for the root, so that has to be the pane.
       {
-        root: gap.closest('[data-sidebar="content"]'),
-        rootMargin: "600px 0px",
+        // The margin only counts for the root, so that has to be the pane.
+        root: firstRow.current.closest('[data-sidebar="content"]'),
+        // More than a group is high, so none is on screen between its ends.
+        rootMargin: "800px 0px",
       },
     )
-    observer.observe(gap)
+    observer.observe(firstRow.current)
+    if (lastRow.current) observer.observe(lastRow.current)
     return () => observer.disconnect()
-  }, [])
-  return (
-    <li
-      ref={ref}
-      aria-hidden
-      style={{ "--rows": rows } as React.CSSProperties}
-      className="h-[calc(var(--rows)*(1lh+--spacing(3)))] text-[13px] pointer-coarse:h-[calc(var(--rows)*max(1lh+--spacing(3),--spacing(9.5)))]"
-    />
-  )
+  }, [lastId])
+
+  return nodes.map((node, i) => {
+    const id = treeNodeKey(node)
+    const to = node.type === "folder" ? "/folder/$id" : "/draw/$id"
+    const target =
+      node.type === "folder" &&
+      ({ type: "folder", id, space: node.folder.space } as const)
+    return (
+      <li
+        key={id}
+        ref={i === 0 ? firstRow : i === nodes.length - 1 ? lastRow : undefined}
+        className="tree-light-row"
+        {...(target && {
+          onDragOver: onDragOver(target),
+          onDragLeave,
+          onDrop: onDrop(target),
+        })}
+      >
+        <a
+          href={to.replace("$id", id)}
+          draggable={false}
+          onClick={(e) => {
+            // A new tab or window is the browser's to open.
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            navigate({ to, params: { id } })
+          }}
+        >
+          {node.type === "folder" ? node.folder.name : node.drawing.name}
+        </a>
+      </li>
+    )
+  })
 }

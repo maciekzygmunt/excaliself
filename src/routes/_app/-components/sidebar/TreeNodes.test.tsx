@@ -1,23 +1,44 @@
-import { act, cleanup, render, screen } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react"
 import type { ReactNode } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { TreeNodes } from "./TreeNodes"
 import type { ActiveItem, Drawing, Folder, TreeNode } from "./tree"
 
-// Only which rows are in matters here.
+const navigate = vi.fn()
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }))
+const drop = vi.fn()
+vi.mock("./use-sidebar-dnd", () => ({
+  useSidebarDnDHandlers: () => ({
+    onDragOver: () => () => {},
+    onDragLeave: () => {},
+    onDrop: (target: unknown) => () => drop(target),
+  }),
+}))
+// Full rows. Only which rows are full matters here.
 vi.mock("./DrawingItem", () => ({
   DrawingItem: ({ drawing }: { drawing: Drawing }) => (
-    <li>
-      <input aria-label={drawing.id} />
+    <li data-full>
+      <a href={`/draw/${drawing.id}`}>{drawing.name}</a>
     </li>
   ),
 }))
 vi.mock("./FolderItem", () => ({
-  FolderItem: ({ folder }: { folder: Folder }) => <li>{folder.id}</li>,
+  FolderItem: ({ folder }: { folder: Folder }) => (
+    <li data-full>
+      <a href={`/folder/${folder.id}`}>{folder.name}</a>
+    </li>
+  ),
 }))
 
-/** Brings a gap close to the screen. */
+/** Brings an observed row close to the screen. */
 const near = new Map<Element, () => void>()
 beforeEach(() => {
   vi.stubGlobal(
@@ -27,7 +48,7 @@ beforeEach(() => {
       observe(target: Element) {
         near.set(target, () =>
           this.callback(
-            [{ isIntersecting: true } as IntersectionObserverEntry],
+            [{ isIntersecting: true, target } as IntersectionObserverEntry],
             this as unknown as IntersectionObserver,
           ),
         )
@@ -40,106 +61,144 @@ afterEach(() => {
   cleanup()
   near.clear()
   vi.unstubAllGlobals()
+  vi.clearAllMocks()
 })
 
-const drawings = (count: number, from = 0): TreeNode[] =>
-  Array.from({ length: count }, (_, i) => ({
-    type: "drawing",
-    drawing: { id: `d${from + i}` } as Drawing,
-  }))
-const tree = (nodes: TreeNode[], active: ActiveItem | null = null) => (
-  <TreeNodes nodes={nodes} active={active} live={new Map()} />
-)
+const drawing = (id: string): TreeNode => ({
+  type: "drawing",
+  drawing: { id, name: `Drawing ${id}` } as Drawing,
+})
+const folder = (id: string): TreeNode => ({
+  type: "folder",
+  folder: { id, name: `Folder ${id}`, space: "team" } as Folder,
+  children: [],
+})
+const drawings = (count: number) =>
+  Array.from({ length: count }, (_, i) => drawing(`d${i}`))
 const open = (id: string, folderIds: string[] = []): ActiveItem => ({
   type: "drawing",
   id,
   folderIds: new Set(folderIds),
 })
+const tree = (nodes: TreeNode[], active: ActiveItem | null = null) => (
+  <TreeNodes nodes={nodes} active={active} live={new Map()} />
+)
 const list = ({ children }: { children: ReactNode }) => <ul>{children}</ul>
 
-const gaps = () => [
-  ...document.querySelectorAll<HTMLElement>("li[aria-hidden]"),
-]
-/** The rows in the list plus those the gaps make room for. */
-const length = () =>
-  gaps().reduce(
-    (sum, gap) => sum + Number(gap.style.getPropertyValue("--rows")),
-    document.querySelectorAll("li:not([aria-hidden])").length,
+const nameOf = (node: TreeNode) =>
+  node.type === "folder" ? node.folder.name : node.drawing.name
+const rows = () => [...document.querySelectorAll("li")]
+const names = () => rows().map((row) => row.textContent)
+const fullRows = () => [...document.querySelectorAll("[data-full]")]
+const link = (name: string) => screen.getByText(name)
+const isFull = (name: string) => link(name).closest("[data-full]") !== null
+/** Fills in the first group of light rows. */
+const fillNext = () =>
+  act(() =>
+    near.get(document.querySelector("li:not([data-full])") as Element)?.(),
   )
 
-test("a list of ordinary length has every row", () => {
-  render(tree(drawings(60)), { wrapper: list })
-  expect(screen.getAllByRole("textbox")).toHaveLength(60)
-  expect(gaps()).toHaveLength(0)
+test("a list of ordinary length has only full rows", () => {
+  render(tree(drawings(300)), { wrapper: list })
+  expect(fullRows()).toHaveLength(300)
+  expect(near.size).toBe(0)
 })
 
-test("a long list has its ends, and the rest as each gap comes near", () => {
+test("a long list links every item, and fills in the rows that come near", () => {
+  const nodes = drawings(500)
+  render(tree(nodes), { wrapper: list })
+  expect(names()).toEqual(nodes.map(nameOf))
+  expect(fullRows()).toHaveLength(40)
+
+  fillNext()
+  expect(isFull("Drawing d59")).toBe(true)
+  expect(isFull("Drawing d60")).toBe(false)
+  expect(names()).toEqual(nodes.map(nameOf))
+})
+
+test("without IntersectionObserver every row is full", () => {
+  vi.stubGlobal("IntersectionObserver", undefined)
   render(tree(drawings(500)), { wrapper: list })
-  expect(screen.getByLabelText("d0")).toBeTruthy()
-  expect(screen.getByLabelText("d499")).toBeTruthy()
-  expect(screen.queryByLabelText("d40")).toBeNull()
-  expect(length()).toBe(500)
-
-  act(() => near.get(gaps()[0])?.())
-  expect(screen.getByLabelText("d79")).toBeTruthy()
-  expect(screen.queryByLabelText("d80")).toBeNull()
-  expect(length()).toBe(500)
-
-  while (gaps().length > 0) act(() => near.get(gaps()[0])?.())
-  expect(
-    screen.getAllByRole("textbox").map((row) => row.getAttribute("aria-label")),
-  ).toEqual(drawings(500).map((_, i) => `d${i}`))
+  expect(fullRows()).toHaveLength(500)
 })
 
-test("the server sends the open row and the folder it is in", () => {
-  const html = renderToString(tree(drawings(500), open("d300")))
-  expect(html).toContain('"d300"')
-  expect(html).not.toContain('"d200"')
-
-  const folders = Array.from(
-    { length: 200 },
-    (_, i): TreeNode => ({
-      type: "folder",
-      folder: { id: `f${i}` } as Folder,
-      children: [],
-    }),
+test("the server sends the open row, or the folder it is in, as a full one", () => {
+  expect(renderToString(tree(drawings(500), open("d300")))).toMatch(
+    /<li data-full="true"><a href="\/draw\/d300">/,
   )
-  expect(renderToString(tree(folders, open("d1", ["f120"])))).toContain(
-    ">f120<",
+  const folders = Array.from({ length: 400 }, (_, i) => folder(`f${i}`))
+  expect(renderToString(tree(folders, open("d1", ["f220"])))).toMatch(
+    /<li data-full="true"><a href="\/folder\/f220">/,
   )
 })
 
-test("opening another drawing brings its row in at once", () => {
-  const { rerender } = render(tree(drawings(500), open("d300")), {
-    wrapper: list,
+test("a light row opens its page in the app, and its full row takes over its focus", () => {
+  render(tree([...drawings(400), folder("f1")]), { wrapper: list })
+  const row = link("Drawing d45")
+  act(() => row.focus())
+  fireEvent.click(row)
+  expect(navigate).toHaveBeenCalledWith({
+    to: "/draw/$id",
+    params: { id: "d45" },
   })
-  rerender(tree(drawings(500), open("d200")))
-  expect(screen.getByLabelText("d200")).toBeTruthy()
-  expect(screen.getByLabelText("d300")).toBeTruthy()
-  expect(length()).toBe(500)
+  // A new tab is the browser's to open.
+  const newTab = createEvent.click(row, { metaKey: true })
+  row.closest("ul")?.addEventListener("click", (e) => {
+    expect(e.defaultPrevented).toBe(false)
+    e.preventDefault()
+  })
+  fireEvent(row, newTab)
+  expect(navigate).toHaveBeenCalledTimes(1)
+
+  fillNext()
+  expect(isFull("Drawing d45")).toBe(true)
+  expect(document.activeElement).toBe(link("Drawing d45"))
 })
 
-test("a row that is in stays the same element with its focus when it sorts into a gap", () => {
-  const nodes = drawings(500)
-  const { rerender } = render(tree(nodes), { wrapper: list })
-  const row = screen.getByLabelText("d5")
-  row.focus()
-  rerender(
-    tree([
-      ...nodes.slice(0, 5),
-      ...nodes.slice(6, 250),
-      nodes[5],
-      ...nodes.slice(250),
-    ]),
-  )
-  expect(screen.getByLabelText("d5")).toBe(row)
-  expect(length()).toBe(500)
+test("a drop on a light folder goes into it", () => {
+  render(tree([...drawings(400), folder("f1")]), { wrapper: list })
+  fireEvent.drop(link("Folder f1"))
+  expect(drop).toHaveBeenCalledWith({ type: "folder", id: "f1", space: "team" })
 })
 
-test("a new row shows at once in a long list", () => {
-  const nodes = drawings(500)
+test("whatever happens to a long list, it has the items of a plain one, and full rows stay", () => {
+  // A fixed seed, so a failure repeats.
+  let seed = 7
+  const pick = (count: number) => {
+    seed = (seed * 48271) % 2147483647
+    return seed % count
+  }
+  let nodes = drawings(600)
+  let active: ActiveItem | null = null
   const { rerender } = render(tree(nodes), { wrapper: list })
-  rerender(tree([...nodes.slice(0, 3), ...drawings(1, 900), ...nodes.slice(3)]))
-  expect(screen.getByLabelText("d900")).toBeTruthy()
-  expect(length()).toBe(501)
+  for (let step = 0; step < 60; step++) {
+    const before = new Map(fullRows().map((row) => [row.textContent, row]))
+    const at = pick(nodes.length)
+    const action = pick(5)
+    const others = nodes.filter((_, i) => i !== at)
+    const insert = (list: TreeNode[], i: number, node: TreeNode) => [
+      ...list.slice(0, i),
+      node,
+      ...list.slice(i),
+    ]
+    if (action === 0) nodes = others
+    if (action === 1) nodes = insert(nodes, at, drawing(`new${step}`))
+    // A rename sorts it elsewhere.
+    if (action === 2) nodes = insert(others, pick(nodes.length), nodes[at])
+    if (action === 3) {
+      const node = nodes[at]
+      active = node.type === "drawing" ? open(node.drawing.id) : null
+    }
+    if (action === 4) fillNext()
+    rerender(tree(nodes, active))
+
+    expect(names()).toEqual(nodes.map(nameOf))
+    for (const row of rows()) {
+      const same = before.get(row.textContent)
+      if (same) expect(row).toBe(same)
+    }
+    if (action === 1) expect(isFull(`Drawing new${step}`)).toBe(true)
+    if (action === 3) expect(isFull(nameOf(nodes[at]))).toBe(true)
+  }
+  expect(fullRows().length).toBeLessThan(nodes.length)
 })
