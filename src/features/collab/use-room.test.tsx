@@ -16,6 +16,7 @@ import {
 } from "@/lib/socket/heartbeat"
 import { SLOW_ACK_MS } from "./delivery"
 import { PARTICIPANT_COLORS } from "./identity"
+import { MERGE_INTERVAL_MS } from "./incoming"
 import type { SceneElement, ServerMessage } from "./protocol"
 import {
   DRAWING_TRASHED_CLOSE_CODE,
@@ -23,7 +24,7 @@ import {
   ROOM_FULL_CLOSE_CODE,
   SCENE_UNREADABLE_CLOSE_CODE,
 } from "./protocol"
-import { reconcileElements } from "./reconcile"
+import { reconcileElements, shouldDiscardRemoteElement } from "./reconcile"
 import { roomPathForToken } from "./room-url"
 import type { ConnectionStatus } from "./use-room"
 import { useRoom } from "./use-room"
@@ -34,7 +35,14 @@ import { useRoom } from "./use-room"
 // rule, so what these tests lose is only the type-branding upstream adds.
 vi.mock("@excalidraw/excalidraw", () => ({
   CaptureUpdateAction: { NEVER: "never" },
-  restoreElements: (elements: SceneElement[]) => elements,
+  // Upstream's renumbering, restated: an element below the one before it gets
+  // another layer, which is an edit.
+  restoreElements: (elements: SceneElement[]) =>
+    elements.map((el, i) =>
+      i > 0 && String(el.index) < String(elements[i - 1].index)
+        ? { ...el, index: `${elements[i - 1].index}V`, version: el.version + 1 }
+        : el,
+    ),
   reconcileElements: (
     local: SceneElement[],
     remote: SceneElement[],
@@ -259,6 +267,7 @@ function renderRoom(
     flushUploads: () => flushUploads(),
     isUnsaved: () => room.isUnsaved(),
     flushScene: () => room.flushScene(),
+    mergeIncoming: () => room.mergeIncoming(),
     showsUnsaved: () => room.unsaved,
     shutOut: () => room.shutOut,
     lostSession: () => room.lostSession,
@@ -1193,4 +1202,145 @@ test("a burst of cursors redraws the canvas once per frame", () => {
   expect(api.updateScene).not.toHaveBeenCalled()
   act(() => vi.advanceTimersToNextFrame())
   expect(api.updateScene).toHaveBeenCalledTimes(1)
+})
+
+// --- Edits from the Room, merged together --------------------------------
+
+const update = (...elements: SceneElement[]): ServerMessage => ({
+  type: "SCENE_UPDATE",
+  payload: { elements },
+})
+const versionsOf = (elements: readonly SceneElement[]) =>
+  Object.fromEntries(elements.map((e) => [e.id, e.version]))
+
+/** A joined tab, just after it merged someone's edit: the next ones wait. */
+function busyRoom() {
+  const api = fakeExcalidraw([element("a", 1)])
+  const rendered = renderRoom(api)
+  act(() => {
+    rendered.socket.receive({
+      type: "SCENE_INIT",
+      payload: { elements: [element("a", 1)] },
+    })
+    rendered.socket.receive(update(element("a", 2)))
+  })
+  expect(versionsOf(api.scene())).toEqual({ a: 2 })
+  api.updateScene.mockClear()
+  return { api, ...rendered }
+}
+
+test("edits that keep coming merge together, the newest copy of each", () => {
+  const { api, socket } = busyRoom()
+
+  act(() => {
+    socket.receive(update(element("b", 7, { index: "a1", isDeleted: true })))
+    socket.receive(update(element("a", 4)))
+    socket.receive(update(element("a", 3), element("b", 6, { index: "a1" })))
+  })
+  expect(api.updateScene).not.toHaveBeenCalled()
+
+  act(() => vi.advanceTimersByTime(MERGE_INTERVAL_MS))
+  expect(api.updateScene).toHaveBeenCalledTimes(1)
+  expect(versionsOf(api.scene())).toEqual({ a: 4, b: 7 })
+  expect(api.scene().find((e) => e.id === "b")?.isDeleted).toBe(true)
+  expect(socket.scenesSent).toEqual([])
+})
+
+test("an edit after a quiet moment shows at once", () => {
+  const { api, socket } = busyRoom()
+  act(() => vi.advanceTimersByTime(MERGE_INTERVAL_MS))
+
+  act(() => socket.receive(update(element("a", 3))))
+  expect(versionsOf(api.scene())).toEqual({ a: 3 })
+})
+
+test("applying a proposal can have the waiting edits first", () => {
+  const { api, socket, mergeIncoming } = busyRoom()
+
+  act(() => {
+    socket.receive(update(element("a", 3)))
+    mergeIncoming()
+  })
+  expect(versionsOf(api.scene())).toEqual({ a: 3 })
+})
+
+test("edits still waiting as the connection drops reach the canvas", () => {
+  const { api, socket } = busyRoom()
+
+  act(() => {
+    socket.receive(update(element("a", 3)))
+    socket.close(1006)
+  })
+  expect(versionsOf(api.scene())).toEqual({ a: 3 })
+
+  // Nothing is left to land on what comes next.
+  api.updateScene.mockClear()
+  act(() => vi.advanceTimersByTime(MERGE_INTERVAL_MS))
+  expect(api.updateScene.mock.calls.filter(([u]) => u.elements)).toEqual([])
+})
+
+test("a tab and its Room agree after edits cross in any order", () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    let state = seed
+    const below = (n: number) => {
+      state = (state * 48271) % 2147483647
+      return state % n
+    }
+    const ids = ["a", "b", "c", "d"]
+    const start = ids.map((id, i) => element(id, 1, { index: `a${i}` }))
+    // Someone else's edits reach the Room at once; this tab's lag behind.
+    const inRoom = new Map(start.map((e) => [e.id, e]))
+    const byOthers = new Set<number>()
+    const edited = (e: SceneElement): SceneElement => ({
+      ...e,
+      version: e.version + 1 + below(2),
+      versionNonce: below(1_000_000_000),
+      isDeleted: below(5) === 0,
+    })
+
+    const api = fakeExcalidraw(start)
+    const { socket, change, isUnsaved } = renderRoom(api)
+    act(() =>
+      socket.receive({ type: "SCENE_INIT", payload: { elements: start } }),
+    )
+    let read = socket.sent.length
+    const roomReadsOne = () => {
+      const { type, payload } = JSON.parse(socket.sent[read++])
+      if (type !== "SCENE_UPDATE") return
+      const refused: SceneElement[] = []
+      for (const theirs of payload.elements as SceneElement[]) {
+        // Never an edit it was sent.
+        expect(byOthers).not.toContain(theirs.versionNonce)
+        const mine = inRoom.get(theirs.id)
+        if (mine && shouldDiscardRemoteElement({}, mine, theirs))
+          refused.push(mine)
+        else inRoom.set(theirs.id, theirs)
+      }
+      act(() => {
+        if (refused.length > 0) socket.receive(update(...refused))
+        socket.receive({ type: "SCENE_ACK", payload: { seq: payload.seq } })
+      })
+    }
+
+    for (let step = 0; step < 120; step++) {
+      const id = ids[below(ids.length)]
+      const action = below(4)
+      if (action === 0) {
+        const theirs = edited(inRoom.get(id) as SceneElement)
+        byOthers.add(theirs.versionNonce)
+        inRoom.set(id, theirs)
+        act(() => socket.receive(update(theirs)))
+      } else if (action === 1)
+        change(api.scene().map((e) => (e.id === id ? edited(e) : e)))
+      else if (action === 2) act(() => vi.advanceTimersByTime(below(40)))
+      else if (read < socket.sent.length) roomReadsOne()
+    }
+    while (read < socket.sent.length) roomReadsOne()
+    act(() => vi.advanceTimersByTime(MERGE_INTERVAL_MS))
+
+    expect(api.scene(), `seed ${seed}`).toEqual(ids.map((id) => inRoom.get(id)))
+    expect(isUnsaved()).toBe(false)
+    cleanup()
+    sockets = []
+  }
 })

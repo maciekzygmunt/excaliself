@@ -836,6 +836,7 @@ export function DrawingCanvas({
           drawingId={drawingId}
           excalidrawAPI={excalidrawAPI}
           theme={canvasTheme}
+          mergeIncoming={room.mergeIncoming}
         />
       )}
       <UnsavedChangesDialog

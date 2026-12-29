@@ -59,9 +59,16 @@ type Props = {
   drawingId: string
   excalidrawAPI: ExcalidrawImperativeAPI | null
   theme: "light" | "dark"
+  /** Puts the Room's waiting edits on the canvas. */
+  mergeIncoming: () => void
 }
 
-export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
+export function DrawingEditCard({
+  drawingId,
+  excalidrawAPI,
+  theme,
+  mergeIncoming,
+}: Props) {
   const queryClient = useQueryClient()
   const { data: edit } = useQuery(drawingEditQueryOptions(drawingId))
   const [enlarged, setEnlarged] = useState(false)
@@ -153,6 +160,7 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
       return
     }
     // Checked and applied with no await between, so no remote edit slips in.
+    mergeIncoming()
     const current = excalidrawAPI.getSceneElementsIncludingDeleted()
     const stale = isStale(current, edit.base, elements)
     if (!stale) {

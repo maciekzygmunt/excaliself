@@ -21,6 +21,7 @@ import { createReconnectBackoff } from "@/lib/socket/backoff"
 import { createHeartbeat, type Heartbeat } from "@/lib/socket/heartbeat"
 import { toCollaborators } from "./collaborators"
 import { createDelivery } from "./delivery"
+import { createIncomingEdits } from "./incoming"
 import type {
   ClientMessage,
   Participant,
@@ -129,6 +130,12 @@ export function useRoom(options: {
   const sceneInitializedRef = useRef(false)
   const deliveryRef = useRef(createDelivery())
   const nextSeqRef = useRef(0)
+  const mergeUpdateRef = useRef<Parameters<typeof createIncomingEdits>[0]>(
+    () => {},
+  )
+  const incomingRef = useRef(
+    createIncomingEdits((...edits) => mergeUpdateRef.current(...edits)),
+  )
   /** Waiting in `flushScene`. */
   const flushedRef = useRef<(() => void)[]>([])
   const fullSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -242,14 +249,18 @@ export function useRoom(options: {
     for (const resolve of flushedRef.current.splice(0)) resolve()
   }, [isUnsaved])
 
+  /** Merges the Room's edits that wait, for a reader that acts on the scene. */
+  const mergeIncoming = useCallback(() => incomingRef.current.flush(), [])
+
   /** Resolves once the Room has every edit. Rejects at once with no Room. */
   const flushScene = useCallback(async () => {
     if (socketRef.current === null) throw new Error("Not connected")
+    mergeIncoming()
     await new Promise<void>((resolve) => {
       flushedRef.current.push(resolve)
       settleFlushes()
     })
-  }, [settleFlushes])
+  }, [settleFlushes, mergeIncoming])
 
   /** Re-sends the full scene once after a broadcast; an idle room stays quiet. */
   const queueFullSync = useCallback(() => {
@@ -285,13 +296,11 @@ export function useRoom(options: {
     [uploadPending, takeEdits],
   )
 
-  /** Restores and reconciles a remote frame, kept out of the undo stack. */
+  /** Reconciles restored remote elements, kept out of the undo stack. */
   const applyRemoteScene = useCallback(
-    (remote: SceneElement[], isWhole: boolean) => {
+    (remote: SceneElement[], restored: SceneElement[], isWhole: boolean) => {
       const api = apiRef.current
       if (!api) return null
-      // Casts: wire elements are unproven until `restoreElements` validates them.
-      const restored = restoreElements(remote as never, null)
       const local = api.getSceneElementsIncludingDeleted()
       // `onChange` lags the scene. After the merge, an edit it hasn't reported
       // yet would pass for part of it and never be sent.
@@ -317,6 +326,10 @@ export function useRoom(options: {
     },
     [fetchMissing, queueFullSync, takeEdits],
   )
+  mergeUpdateRef.current = (remote, restored) => {
+    applyRemoteScene(remote, restored, false)
+    settleFlushes()
+  }
 
   const applyToCanvas = useCallback(
     (message: CanvasMessage) => {
@@ -327,16 +340,29 @@ export function useRoom(options: {
           return
 
         case "SCENE_INIT": {
-          const merged = applyRemoteScene(message.payload.elements, true)
+          // Older than this scene.
+          incomingRef.current.flush()
+          const { elements } = message.payload
+          // Cast: wire elements are unproven until `restoreElements` validates
+          // them.
+          const restored = restoreElements(elements as never, null)
+          const merged = applyRemoteScene(elements, restored, true)
           if (!merged) return
           sceneInitializedRef.current = true
           if (sendScene(broadcasterRef.current.catchUp(merged))) queueFullSync()
           return
         }
 
-        case "SCENE_UPDATE":
-          applyRemoteScene(message.payload.elements, false)
+        case "SCENE_UPDATE": {
+          const { elements } = message.payload
+          // Each message by itself: restoring gives new layers to elements that
+          // aren't in layer order, and those of several messages aren't.
+          incomingRef.current.push(
+            elements,
+            restoreElements(elements as never, null),
+          )
           return
+        }
 
         default:
           return message satisfies never
@@ -361,6 +387,10 @@ export function useRoom(options: {
 
   /** Runs on every close: the room may have restarted, so "seen" state is stale. */
   const forgetConnection = useCallback(() => {
+    // First, while the state below still describes the Room that sent them. An
+    // unmounted canvas takes nothing.
+    if (canvasReadyRef.current) incomingRef.current.flush()
+    incomingRef.current.clear()
     selfConnectionIdRef.current = null
     setSelfConnectionId(null)
     pointersRef.current.clear()
@@ -623,6 +653,7 @@ export function useRoom(options: {
       isUnsaved,
       saving,
       flushScene,
+      mergeIncoming,
       onChange,
       onPointerUpdate,
       followedParticipant,
@@ -644,6 +675,7 @@ export function useRoom(options: {
       isUnsaved,
       saving,
       flushScene,
+      mergeIncoming,
       onChange,
       onPointerUpdate,
       followedParticipant,
