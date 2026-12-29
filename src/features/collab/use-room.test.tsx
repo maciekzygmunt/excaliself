@@ -34,10 +34,10 @@ import {
   roomElements,
 } from "./room-session"
 import { roomPathForToken } from "./room-url"
-import { FULL_SYNC_INTERVAL_MS } from "./scene-sync"
+import { SYNC_FULL_SCENE_INTERVAL_MS } from "./scene-sync"
 import { CURSOR_INTERVAL_MS } from "./throttle"
 import type { ConnectionStatus } from "./use-room"
-import { useRoom } from "./use-room"
+import { CHECK_TIMEOUT_MS, useRoom } from "./use-room"
 
 // `@excalidraw/excalidraw` can't be loaded outside the browser build — the
 // same thing that forced the server-side port of the merge rule (ADR 0001).
@@ -804,8 +804,13 @@ test("leaving waits for the Room's answer, and gives up at once without a Room",
 
 // --- Repair, against a real Room ------------------------------------------
 
-/** A Room that a test can lose frames on the way to. */
-function lossyRoom(stored: SceneElement[]) {
+/** What arrives when a frame is sent: usually that frame. */
+type Fault = (frame: string, socket: FakeSocket) => string[]
+
+const sound: Fault = (frame) => [frame]
+
+/** A Room that a test can break the way to. */
+function brittleRoom(stored: SceneElement[]) {
   const registry = createRoomRegistry(
     async () => ({
       elements: stored,
@@ -816,24 +821,35 @@ function lossyRoom(stored: SceneElement[]) {
     async () => {},
   )
   const seated = new Set<FakeSocket>()
-  let isLost = () => false
+  let toRoom = sound
+  let toTab = sound
   const settle = () => act(() => vi.advanceTimersByTimeAsync(0))
+  const deliver = (socket: FakeSocket, frame: string) => {
+    for (const arrived of toTab(frame, socket))
+      socket.receive(JSON.parse(arrived))
+  }
   return {
-    lose: (rule: typeof isLost) => {
-      isLost = rule
+    break: (faults: { toRoom?: Fault; toTab?: Fault } = {}) => {
+      toRoom = faults.toRoom ?? sound
+      toTab = faults.toTab ?? sound
     },
     scene: async () => (await roomElements(registry, "drawing")) ?? [],
     settle,
+    /** Long enough for a check to go unanswered too. */
     fullSync: () =>
-      act(() => vi.advanceTimersByTimeAsync(FULL_SYNC_INTERVAL_MS)),
+      act(() =>
+        vi.advanceTimersByTimeAsync(
+          SYNC_FULL_SCENE_INTERVAL_MS + CHECK_TIMEOUT_MS,
+        ),
+      ),
     async seat(id: string, socket: FakeSocket) {
       const peer: RoomPeer = {
         id,
         bufferedAmount: 0,
-        send: (frame) => socket.receive(JSON.parse(frame)),
+        send: (frame) => deliver(socket, frame),
         publish: (_topic, frame) => {
           for (const other of seated)
-            if (other !== socket) other.receive(JSON.parse(frame))
+            if (other !== socket) deliver(other, frame)
         },
         subscribe: () => void seated.add(socket),
         close: () => {},
@@ -841,8 +857,8 @@ function lossyRoom(stored: SceneElement[]) {
       const wire = socket.send.bind(socket)
       socket.send = (data) => {
         wire(data)
-        if (data.includes("SCENE_UPDATE") && isLost()) return
-        void receiveFromPeer(registry, "drawing", peer, data)
+        for (const arrived of toRoom(data, socket))
+          void receiveFromPeer(registry, "drawing", peer, arrived)
       }
       socket.addEventListener("close", () => {
         seated.delete(socket)
@@ -861,21 +877,31 @@ function lossyRoom(stored: SceneElement[]) {
   }
 }
 
+const lose =
+  (type: string, isLost = () => true): Fault =>
+  (frame) =>
+    frame.includes(`"type":"${type}"`) && isLost() ? [] : [frame]
+
 const idsSent = (socket: FakeSocket) =>
   socket.scenesSent.map((elements) => elements.map((e) => e.id))
 
-test("a lost edit is sent again, without the rest of the scene", async () => {
+/** Two tabs in one Room, each holding a, b and c. */
+async function sharedRoom() {
   const stored = [element("a", 1), element("b", 1), element("c", 1)]
-  const room = lossyRoom(stored)
+  const room = brittleRoom(stored)
   const [adas, graces] = [fakeExcalidraw(stored), fakeExcalidraw(stored)]
   const ada = renderRoom(adas)
   await room.seat("ada", ada.socket)
   const grace = renderRoom(graces)
   await room.seat("grace", grace.socket)
+  return { room, ada, adas, grace, graces }
+}
 
-  room.lose(() => true)
+test("a lost edit is sent again, without the rest of the scene", async () => {
+  const { room, ada, adas, graces } = await sharedRoom()
+  room.break({ toRoom: lose("SCENE_UPDATE") })
   ada.change([element("a", 2), element("b", 1), element("c", 1)])
-  room.lose(() => false)
+  room.break()
   ada.change([element("a", 2), element("b", 2), element("c", 1)])
   await room.settle()
   expect(graces.scene().map((e) => e.version)).toEqual([1, 2, 1])
@@ -886,29 +912,62 @@ test("a lost edit is sent again, without the rest of the scene", async () => {
   expect(await room.scene()).toEqual(adas.scene())
   expect(ada.isUnsaved()).toBe(false)
 
-  // Nothing is owed, so a later edit costs only itself.
+  // Nothing differs, so a later edit costs only itself.
   ada.change([element("a", 2), element("b", 2), element("c", 2)])
   await room.fullSync()
   expect(idsSent(ada.socket).slice(3)).toEqual([["c"]])
 })
 
+test("a tab whose Room never answers the check sends its whole scene", async () => {
+  const { room, ada, adas, graces } = await sharedRoom()
+  room.break({ toRoom: lose("SCENE_UPDATE") })
+  ada.change([element("a", 2), element("b", 1), element("c", 1)])
+  room.break({ toRoom: lose("SCENE_CHECK") })
+  await room.fullSync()
+  expect(idsSent(ada.socket)).toEqual([["a"], ["a", "b", "c"]])
+  expect(graces.scene()).toEqual(adas.scene())
+})
+
+test("a repair that is lost too is made again, but not forever", async () => {
+  const { room, ada, adas, graces } = await sharedRoom()
+  const ids = [["a"], ["a"]]
+  room.break({ toRoom: lose("SCENE_UPDATE") })
+  ada.change([element("a", 2), element("b", 1), element("c", 1)])
+  await room.fullSync()
+  expect(idsSent(ada.socket)).toEqual(ids)
+  room.break()
+  await room.fullSync()
+  expect(idsSent(ada.socket)).toEqual([...ids, ["a"]])
+  expect(graces.scene()).toEqual(adas.scene())
+
+  room.break({ toRoom: lose("SCENE_UPDATE") })
+  ada.change([element("a", 3), element("b", 1), element("c", 1)])
+  for (let i = 0; i < 6; i++) await room.fullSync()
+  expect(idsSent(ada.socket)).toHaveLength(3 + 4)
+})
+
+test("an edit whose answer is lost doesn't stay unsaved", async () => {
+  const { room, ada } = await sharedRoom()
+  room.break({ toTab: lose("SCENE_ACK") })
+  ada.change([element("a", 2), element("b", 1), element("c", 1)])
+  await room.settle()
+  room.break()
+  expect(ada.isUnsaved()).toBe(true)
+  await room.fullSync()
+  expect(ada.isUnsaved()).toBe(false)
+})
+
 test("a tab that kept its copy while editing gets the Room's once it is done", async () => {
-  const stored = [element("a", 1), element("b", 1)]
-  const room = lossyRoom(stored)
-  const [adas, graces] = [fakeExcalidraw(stored), fakeExcalidraw(stored)]
-  const ada = renderRoom(adas)
-  await room.seat("ada", ada.socket)
-  const grace = renderRoom(graces)
-  await room.seat("grace", grace.socket)
+  const { room, ada, adas, grace, graces } = await sharedRoom()
   const idle = graces.getAppState()
   const editing = { ...idle, editingTextElement: { id: "a" } }
   graces.getAppState = () => editing
 
-  ada.change([element("a", 2), element("b", 1)])
+  ada.change([element("a", 2), element("b", 1), element("c", 1)])
   await room.settle()
   // Still editing at the first sync, so its answer is turned down too.
   await room.fullSync()
-  expect(graces.scene().map((e) => e.version)).toEqual([1, 1])
+  expect(graces.scene().map((e) => e.version)).toEqual([1, 1, 1])
 
   graces.getAppState = () => idle
   await room.fullSync()
@@ -916,105 +975,134 @@ test("a tab that kept its copy while editing gets the Room's once it is done", a
   expect(graces.scene()).toEqual(adas.scene())
 })
 
-test("a scene still uploading isn't queued a second time", async () => {
-  const stored = [element("a", 1)]
-  const room = lossyRoom(stored)
-  const { socket, change } = renderRoom(fakeExcalidraw(stored))
-  await room.seat("ada", socket)
-  const uplink = Object.assign(socket, { bufferedAmount: 1_000_000 })
-  room.lose(() => true)
-  change([element("a", 2)])
-  await room.fullSync()
-  expect(socket.scenesSent).toHaveLength(1)
-
-  uplink.bufferedAmount = 0
-  await room.fullSync()
-  expect(socket.scenesSent).toHaveLength(2)
-})
-
-test("everyone converges after frames, a connection and the Room's memory are lost", async () => {
-  // Seeded, so a failure repeats.
-  let seed = 7
-  const random = (below: number) => {
-    seed = (seed * 48271) % 2147483647
-    return seed % below
+/** Seeded, so a failure repeats. */
+function randomFrom(seed: number) {
+  let state = seed
+  return (below: number) => {
+    state = (state * 48271) % 2147483647
+    return state % below
   }
-  const stored = Array.from({ length: 12 }, (_, i) =>
-    element(`e${i}`, 1, { index: `a${i % 10}`, versionNonce: random(1e6) }),
-  )
-  let room = lossyRoom(stored)
-  const tabs: {
-    id: string
-    api: ReturnType<typeof fakeExcalidraw>
-    change: (elements: SceneElement[]) => void
-    socket: FakeSocket
-  }[] = []
-  for (const id of ["ada", "grace", "wren"]) {
-    const api = fakeExcalidraw(stored)
-    const tab = renderRoom(api)
-    await room.seat(id, tab.socket)
-    tabs.push({ id, api, change: tab.change, socket: tab.socket })
+}
+type Random = ReturnType<typeof randomFrom>
+
+/** Some edits wait until the next one went ahead of them. */
+const outOfOrder = (random: Random): Fault => {
+  const held = new Map<FakeSocket, string>()
+  return (frame, socket) => {
+    if (!frame.includes('"type":"SCENE_UPDATE"')) return [frame]
+    const late = held.get(socket)
+    held.delete(socket)
+    if (late) return [frame, late]
+    if (random(2) === 0) return [frame]
+    held.set(socket, frame)
+    return []
   }
-  const edit = ({ id, api, change }: (typeof tabs)[number]) => {
-    const target = random(api.scene().length)
-    const scene = api.scene().map((el, i) =>
-      i === target
-        ? {
-            ...el,
-            x: random(1e6),
-            version: el.version + 1,
-            versionNonce: random(1e6),
-            isDeleted: random(6) === 0,
-            index: `a${random(10)}`,
-          }
-        : el,
+}
+
+/** The Room answers the frame, but took in only some of it. */
+const inPart =
+  (random: Random): Fault =>
+  (frame) => {
+    const message = JSON.parse(frame)
+    if (message.type !== "SCENE_UPDATE") return [frame]
+    const elements = message.payload.elements.filter(() => random(3) > 0)
+    message.payload.elements = elements
+    return [JSON.stringify(message)]
+  }
+
+const FAULTS: Record<
+  string,
+  (random: Random) => { toRoom?: Fault; toTab?: Fault }
+> = {
+  "edits are lost": (random) => ({
+    toRoom: lose("SCENE_UPDATE", () => random(3) === 0),
+  }),
+  "answers are lost": (random) => ({
+    toRoom: lose("SCENE_UPDATE", () => random(3) === 0),
+    toTab: lose("SCENE_ACK", () => random(2) === 0),
+  }),
+  "edits arrive in part": (random) => ({ toRoom: inPart(random) }),
+  "edits arrive out of order": (random) => ({ toRoom: outOfOrder(random) }),
+  "checks are lost": (random) => ({
+    toRoom: lose("SCENE_CHECK"),
+    toTab: lose("SCENE_ACK", () => random(2) === 0),
+  }),
+}
+
+test.each(Object.keys(FAULTS))(
+  "everyone converges after %s, a dropped connection and a crash",
+  async (name) => {
+    const random = randomFrom(7)
+    const stored = Array.from({ length: 12 }, (_, i) =>
+      element(`e${i}`, 1, { index: `a${i % 10}`, versionNonce: random(1e6) }),
     )
-    if (random(4) === 0)
-      scene.push(element(`${id}-${random(1e6)}`, 1, { index: "a5" }))
-    change(scene)
-  }
-  const edits = async () => {
-    for (let i = 0; i < 60; i++) {
-      if (random(10) === 0) await room.fullSync()
-      edit(tabs[random(tabs.length)])
-      if (random(3) === 0) await room.settle()
+    let room = brittleRoom(stored)
+    const tabs: {
+      id: string
+      api: ReturnType<typeof fakeExcalidraw>
+      change: (elements: SceneElement[]) => void
+      socket: FakeSocket
+    }[] = []
+    for (const id of ["ada", "grace", "wren"]) {
+      const api = fakeExcalidraw(stored)
+      const tab = renderRoom(api)
+      await room.seat(id, tab.socket)
+      tabs.push({ id, api, change: tab.change, socket: tab.socket })
     }
-    await room.settle()
-  }
-  const rejoin = async (tab: (typeof tabs)[number]) => {
-    const before = sockets.length
-    act(() => tab.socket.close(1006))
-    edit(tab)
-    waitOutBackoff()
-    tab.socket = sockets[before]
-    act(() => tab.socket.open())
-    await room.seat(`${tab.id}-again`, tab.socket)
-  }
-  const scenes = async () => [
-    await room.scene(),
-    ...tabs.map(({ api }) => orderByFractionalIndex([...api.scene()])),
-  ]
+    const edit = ({ id, api, change }: (typeof tabs)[number]) => {
+      const target = random(api.scene().length)
+      const scene = api.scene().map((el, i) =>
+        i === target
+          ? {
+              ...el,
+              x: random(1e6),
+              version: el.version + 1,
+              versionNonce: random(1e6),
+              isDeleted: random(6) === 0,
+              index: `a${random(10)}`,
+            }
+          : el,
+      )
+      if (random(4) === 0)
+        scene.push(element(`${id}-${random(1e6)}`, 1, { index: "a5" }))
+      change(scene)
+    }
+    const edits = async () => {
+      for (let i = 0; i < 40; i++) {
+        if (random(10) === 0) await room.fullSync()
+        edit(tabs[random(tabs.length)])
+        if (random(3) === 0) await room.settle()
+      }
+      await room.settle()
+    }
+    const rejoin = async (tab: (typeof tabs)[number]) => {
+      const before = sockets.length
+      act(() => tab.socket.close(1006))
+      edit(tab)
+      waitOutBackoff()
+      tab.socket = sockets[before]
+      act(() => tab.socket.open())
+      await room.seat(`${tab.id}-again`, tab.socket)
+    }
 
-  room.lose(() => random(3) === 0)
-  await edits()
-  await rejoin(tabs[1])
-  await edits()
-  // The server crashed: the Room is back with an old scene.
-  room = lossyRoom(stored)
-  room.lose(() => random(3) === 0)
-  for (const tab of tabs) await rejoin(tab)
-  await edits()
-  const [apart, ...rest] = await scenes()
-  expect(rest.some((s) => JSON.stringify(s) !== JSON.stringify(apart))).toBe(
-    true,
-  )
+    room.break(FAULTS[name](random))
+    await edits()
+    await rejoin(tabs[1])
+    await edits()
+    // The server crashed: the Room is back with an old scene.
+    room = brittleRoom(stored)
+    room.break(FAULTS[name](random))
+    for (const tab of tabs) await rejoin(tab)
+    await edits()
 
-  room.lose(() => false)
-  for (const tab of tabs) edit(tab)
-  await room.fullSync()
-  const [rooms, ...others] = await scenes()
-  for (const scene of others) expect(scene).toEqual(rooms)
-})
+    room.break()
+    for (const tab of tabs) edit(tab)
+    await room.fullSync()
+    const scene = await room.scene()
+    for (const { api } of tabs)
+      expect(orderByFractionalIndex([...api.scene()])).toEqual(scene)
+  },
+)
 
 test("unmounting ends the retries", () => {
   const { socket } = renderRoom(fakeExcalidraw())

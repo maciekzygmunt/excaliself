@@ -68,48 +68,12 @@ test("a local edit on top of a received element sends only that element", () => 
   ])
 })
 
-test("the full sync repeats only what the Room never answered", () => {
+test("the full sync repeats everything, including what has already been sent", () => {
   const broadcaster = createSceneBroadcaster(() => NOW)
-  const [taken, dropped, edited] = ["a", "b", "c"].map((id) => element(id, 1))
-  const scene = [taken, dropped, edited]
-  broadcaster.sent(1, [dropped])
-  broadcaster.sent(2, [taken, edited])
-  // Excalidraw changes elements in place.
-  edited.version = 2
-  broadcaster.acknowledged(2)
+  const scene = [element("a", 1), element("b", 1)]
+  broadcaster.delta(scene)
 
-  expect(idsOf(broadcaster.unconfirmed(scene))).toEqual(["b", "c"])
-  broadcaster.sent(3, [dropped, edited])
-  broadcaster.acknowledged(3)
-  expect(idsOf(broadcaster.unconfirmed(scene))).toEqual([])
-})
-
-test("an answer to a frame that lost to the Room's copy doesn't confirm it", () => {
-  const broadcaster = createSceneBroadcaster(() => NOW)
-  const mine = element("a", 2)
-  broadcaster.sent(1, [mine])
-  // Being edited here, so this tab keeps its own.
-  broadcaster.received([element("a", 3)], [mine])
-  broadcaster.acknowledged(1)
-
-  expect(idsOf(broadcaster.unconfirmed([mine]))).toEqual(["a"])
-  expect(idsOf(broadcaster.unconfirmed([element("a", 3)]))).toEqual([])
-})
-
-test("an element a merge changed here is owed to the Room, a new index alone too", () => {
-  const broadcaster = createSceneBroadcaster(() => NOW)
-  const fromRoom = ["same", "repaired", "moved"].map((id) => element(id, 3))
-  const reconciled = [
-    element("same", 3),
-    element("repaired", 4, { versionNonce: 7, index: "a1" }),
-    element("moved", 3, { index: "a2" }),
-  ]
-  broadcaster.received(fromRoom, reconciled)
-
-  expect(idsOf(broadcaster.unconfirmed(reconciled))).toEqual([
-    "repaired",
-    "moved",
-  ])
+  expect(idsOf(broadcaster.full(scene))).toEqual(["a", "b"])
 })
 
 test("the catch-up after SCENE_INIT carries only what the room did not send", () => {
@@ -137,7 +101,7 @@ test("a full sync does not re-open the gate on a scene already broadcast", () =>
   const broadcaster = createSceneBroadcaster(() => NOW)
   const scene = [element("a", 4)]
   broadcaster.delta(scene)
-  broadcaster.unconfirmed(scene)
+  broadcaster.full(scene)
 
   expect(broadcaster.delta(scene)).toBeNull()
 })
@@ -150,14 +114,14 @@ test("a deletion syncs, and stops syncing a day later", () => {
     updated: NOW - DELETED_ELEMENT_TIMEOUT_MS - 1,
   })
 
-  expect(idsOf(broadcaster.unconfirmed([fresh, ancient]))).toEqual(["a"])
+  expect(idsOf(broadcaster.full([fresh, ancient]))).toEqual(["a"])
 })
 
 test("a deletion with no timestamp keeps syncing rather than being lost", () => {
   const broadcaster = createSceneBroadcaster(() => NOW)
 
   expect(
-    idsOf(broadcaster.unconfirmed([element("a", 2, { isDeleted: true })])),
+    idsOf(broadcaster.full([element("a", 2, { isDeleted: true })])),
   ).toEqual(["a"])
 })
 

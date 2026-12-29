@@ -1,6 +1,8 @@
 // Room wire protocol: plain JSON, no E2E envelope. Hand-written guards, not a
 // schema library, to keep cursor parsing cheap and the guest bundle small.
 
+import { CHECK_BUCKETS, type SceneDifference } from "./scene-check"
+
 export const ROOM_TOPIC = "room"
 
 /** 4xxx codes reach the page intact; a refused upgrade is an opaque 1006. */
@@ -77,6 +79,8 @@ export type ClientMessage =
       type: "SCENE_UPDATE"
       payload: { elements: SceneElement[]; seq?: number }
     }
+  /** What this tab holds; see `hashScene`. */
+  | { type: "SCENE_CHECK"; payload: { hashes: number[] } }
   /** Who this tab is following now; null when it stopped. */
   | { type: "USER_FOLLOW"; payload: { followedConnectionId: string | null } }
   /** Sent only while someone is following this tab. */
@@ -110,6 +114,8 @@ export type ServerMessage =
    * dropped or refused gets none.
    */
   | { type: "SCENE_ACK"; payload: { seq: number } }
+  /** Answers a SCENE_CHECK. An older Room never does. */
+  | { type: "SCENE_CHECKED"; payload: SceneDifference }
   /** Who is following this tab. */
   | { type: "FOLLOWED_BY"; payload: { connectionIds: string[] } }
   | {
@@ -129,6 +135,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value)
 }
+
+const parseNumbers = (value: unknown): number[] | null =>
+  Array.isArray(value) && value.every(isFiniteNumber) ? value : null
 
 /** Clamps a guest's name once here. Null keeps the server's pseudonym. */
 export function sanitizeName(value: unknown): string | null {
@@ -278,6 +287,14 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     }
   }
 
+  if (decoded.type === "SCENE_CHECK") {
+    if (!isRecord(decoded.payload)) return null
+    const hashes = parseNumbers(decoded.payload.hashes)
+    // Another count is another way to hash, which can't be compared.
+    if (hashes?.length !== CHECK_BUCKETS) return null
+    return { type: "SCENE_CHECK", payload: { hashes } }
+  }
+
   if (decoded.type === "USER_FOLLOW") {
     if (!isRecord(decoded.payload)) return null
     const followedConnectionId = decoded.payload.followedConnectionId
@@ -338,6 +355,13 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   const payload = decoded.payload
 
   if (decoded.type === "PONG") return { type: "PONG", payload: {} }
+
+  if (decoded.type === "SCENE_CHECKED") {
+    const scene = parseSceneMessage(payload)
+    const buckets = parseNumbers(payload.buckets)
+    if (!scene || !buckets) return null
+    return { type: "SCENE_CHECKED", payload: { ...scene, buckets } }
+  }
 
   if (decoded.type === "SCENE_ACK" || decoded.type === "SELECTION_ACK") {
     if (!isFiniteNumber(payload.seq)) return null

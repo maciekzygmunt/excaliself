@@ -5,22 +5,17 @@
 
 import { exceedsFrameCap, MAX_FRAME_BYTES, utf8ByteLength } from "./frame-cap"
 import type { SceneElement } from "./protocol"
-import {
-  getSceneVersion,
-  isSameEdit,
-  shouldDiscardRemoteElement,
-} from "./reconcile"
+import { getSceneVersion, shouldDiscardRemoteElement } from "./reconcile"
 
-/** How long after a broadcast a tab resends what the Room hasn't confirmed. */
-export const FULL_SYNC_INTERVAL_MS = 20_000
+/** Upstream's `SYNC_FULL_SCENE_INTERVAL_MS`. */
+export const SYNC_FULL_SCENE_INTERVAL_MS = 20_000
 
 /** Upstream's `DELETED_ELEMENT_TIMEOUT`. */
 export const DELETED_ELEMENT_TIMEOUT_MS = 24 * 60 * 60 * 1000
 
 /**
  * Tombstones stop syncing after a day; unstamped ones always sync. The Room
- * sends peers only these, so a guest never gets older deletions, except of an
- * element still on their canvas.
+ * sends peers only these, so a guest never gets older deletions.
  */
 export function isSyncableElement(element: SceneElement, now: number): boolean {
   if (!element.isDeleted) return true
@@ -95,39 +90,19 @@ export function splitSceneFrames(
   return frames
 }
 
-/** What the merge goes by. A copy, as the canvas changes elements in place. */
-const stampOf = (element: SceneElement): SceneElement => ({
-  id: element.id,
-  version: element.version,
-  versionNonce: element.versionNonce,
-  index: element.index,
-})
-
 export function createSceneBroadcaster(now: () => number = () => Date.now()) {
-  /** The version of each element as last sent or received. */
+  /** The version of each element as the room last saw it, from either side. */
   const roomElementVersions = new Map<string, number>()
-  /** Stamps of the copies the Room holds, going by its frames and answers. */
-  const roomCopies = new Map<string, SceneElement>()
-  /** Stamps in the frames without an answer yet, oldest first. */
-  const unanswered = new Map<number, SceneElement[]>()
   /** Everything below this has already been sent or received. */
   let lastSceneVersion = -1
 
-  const isUnsent = (element: SceneElement) =>
-    (roomElementVersions.get(element.id) ?? -1) < element.version
-
-  const isUnconfirmed = (element: SceneElement) => {
-    const rooms = roomCopies.get(element.id)
-    return !rooms || !isSameEdit(rooms, element)
-  }
-
-  function select(
-    elements: readonly SceneElement[],
-    isOwed: (element: SceneElement) => boolean,
-  ) {
+  function select(elements: readonly SceneElement[], syncAll: boolean) {
     const at = now()
     const selected = elements.filter(
-      (element) => isSyncableElement(element, at) && isOwed(element),
+      (element) =>
+        isSyncableElement(element, at) &&
+        (syncAll ||
+          (roomElementVersions.get(element.id) ?? -1) < element.version),
     )
     for (const element of selected) {
       roomElementVersions.set(element.id, element.version)
@@ -141,40 +116,25 @@ export function createSceneBroadcaster(now: () => number = () => Date.now()) {
       const version = getSceneVersion(elements)
       if (version <= lastSceneVersion) return null
       lastSceneVersion = version
-      return select(elements, isUnsent)
+      return select(elements, false)
     },
 
     /** After SCENE_INIT: what the room lacks, even if the scene hasn't moved. */
     catchUp(elements: readonly SceneElement[]): SceneElement[] {
       lastSceneVersion = Math.max(lastSceneVersion, getSceneVersion(elements))
-      return select(elements, isUnsent)
+      return select(elements, false)
     },
 
     /**
-     * Every element the Room may hold another copy of, or none. It lacks this
-     * one if it dropped or refused the frame, or if a merge changed it here.
-     * Where its own is newer, it answers with that. The rest need no resend:
-     * the Room skips a copy it already has.
+     * Everything syncable, sent before or not, to repair a Room that missed a
+     * frame. `isNeeded` narrows it to what a check found.
      */
-    unconfirmed(elements: readonly SceneElement[]): SceneElement[] {
+    full(
+      elements: readonly SceneElement[],
+      isNeeded: (element: SceneElement) => boolean = () => true,
+    ): SceneElement[] {
       lastSceneVersion = Math.max(lastSceneVersion, getSceneVersion(elements))
-      return select(elements, isUnconfirmed)
-    },
-
-    sent(seq: number, elements: readonly SceneElement[]) {
-      unanswered.set(seq, elements.map(stampOf))
-    },
-
-    /**
-     * The Room took in this frame. A copy it turned down lost to one it had
-     * sent here before this answer. Earlier frames won't be answered anymore.
-     */
-    acknowledged(seq: number) {
-      for (const sent of unanswered.get(seq) ?? [])
-        if (!shouldDiscardRemoteElement({}, roomCopies.get(sent.id), sent))
-          roomCopies.set(sent.id, sent)
-      for (const earlier of unanswered.keys())
-        if (earlier <= seq) unanswered.delete(earlier)
+      return select(elements.filter(isNeeded), true)
     },
 
     /**
@@ -189,7 +149,6 @@ export function createSceneBroadcaster(now: () => number = () => Date.now()) {
       const kept = new Map(reconciled.map((element) => [element.id, element]))
       let behind = false
       for (const element of remote) {
-        roomCopies.set(element.id, stampOf(element))
         const winner = kept.get(element.id)
         if (winner && shouldDiscardRemoteElement({}, element, winner))
           behind = true

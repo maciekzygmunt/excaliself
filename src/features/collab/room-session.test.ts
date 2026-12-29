@@ -24,6 +24,7 @@ import {
   MAX_ROOM_PARTICIPANTS,
   MAX_ROOM_SCENE_BYTES,
   MAX_SEAT_BUFFERED_BYTES,
+  MIN_CHECK_GAP_MS,
   moveRoomToSpace,
   PARTICIPANT_IDLE_TIMEOUT_MS,
   ROOM_FLUSH_INTERVAL_MS,
@@ -39,6 +40,7 @@ import {
   terminateRoom,
   trashRoom,
 } from "./room-session"
+import { hashScene } from "./scene-check"
 import type { StoredScene } from "./scene-store"
 
 const ROOM = "drawing-1"
@@ -1522,13 +1524,9 @@ test("a room that could not save adopts what was stored meanwhile", async () => 
   const errors = vi.spyOn(console, "error").mockImplementation(() => {})
   try {
     let attempts = 0
-    const gone = element("gone", 2, { isDeleted: true, updated: 0 })
-    const stored = [element("a", 1), element("gone", 1)]
-    const registry = recordingRegistry(stored, async () => {
+    const registry = recordingRegistry([element("a", 1)], async () => {
       if (attempts++ === 0) throw new Error("down")
-      return attempts === 2
-        ? [element("a", 5), gone, element("solo", 1)]
-        : undefined
+      return attempts === 2 ? [element("a", 5), element("solo", 1)] : undefined
     })
     const ada = fakePeer("peer-ada")
     await joinRoom(registry, ROOM, ada, member("Ada"))
@@ -1540,7 +1538,6 @@ test("a room that could not save adopts what was stored meanwhile", async () => 
     await vi.advanceTimersByTimeAsync(ROOM_FLUSH_INTERVAL_MS)
     expect(elementsOf(framesOf(grace, "SCENE_UPDATE")[0])).toEqual([
       element("a", 5),
-      gone,
       element("solo", 1),
     ])
 
@@ -1549,7 +1546,6 @@ test("a room that could not save adopts what was stored meanwhile", async () => 
     expect(registry.writes.at(-1)).toEqual([
       element("a", 5),
       element("b", 1),
-      gone,
       element("solo", 1),
     ])
   } finally {
@@ -2461,7 +2457,7 @@ test("proposals follow the room's growth exception even for a scene over the lim
   ).toBe(true)
 })
 
-// A tab opened before an update may still repeat its whole scene every 20 seconds.
+// Every tab repeats its whole scene 20 seconds after an edit.
 test("a full sync of an unchanged scene is neither relayed nor written", async () => {
   vi.useFakeTimers()
   try {
@@ -2514,21 +2510,39 @@ test("a full sync relays only what the room lacked", async () => {
   ])
 })
 
-// The deleting tab's clock is off. Peers still show the element, and nothing
-// would correct them later.
-test("a deletion stamped long ago reaches peers only if it deletes something", async () => {
-  const { registry, ada } = await roomOf([element("shown", 1)])
-  const deleted = (id: string) =>
-    element(id, 2, { isDeleted: true, updated: 0 })
+const sceneCheck = (elements: SceneElement[]) =>
+  JSON.stringify({
+    type: "SCENE_CHECK",
+    payload: { hashes: hashScene(elements, Date.now()) },
+  })
 
-  await receiveFromPeer(
-    registry,
-    ROOM,
-    ada,
-    sceneUpdate([deleted("shown"), deleted("unknown")]),
-  )
+test("a check is answered with what differs, to a view-only seat too", async () => {
+  const scene = [element("a", 1, { text: "hello" }), element("b", 1)]
+  const { registry } = await roomOf(scene)
+  const viewer = fakePeer("peer-viewer")
+  await joinRoom(registry, ROOM, viewer, { ...guest, canEdit: false })
 
-  expect(elementsOf(ada.published.at(-1)?.data)).toEqual([deleted("shown")])
+  await receiveFromPeer(registry, ROOM, viewer, sceneCheck([scene[1]]))
+
+  const [answer, ...others] = framesOf(viewer, "SCENE_CHECKED")
+  expect(others).toEqual([])
+  expect(elementsOf(answer)).toEqual([element("a", 1)])
+})
+
+test("checks sent faster than a tab ever would go unanswered", async () => {
+  vi.useFakeTimers()
+  try {
+    const { registry, ada } = await roomOf([element("a", 1)])
+    const check = () => receiveFromPeer(registry, ROOM, ada, sceneCheck([]))
+    await check()
+    await check()
+    expect(framesOf(ada, "SCENE_CHECKED")).toHaveLength(1)
+    vi.advanceTimersByTime(MIN_CHECK_GAP_MS)
+    await check()
+    expect(framesOf(ada, "SCENE_CHECKED")).toHaveLength(2)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test("sending an element to the back reorders the room's scene", async () => {

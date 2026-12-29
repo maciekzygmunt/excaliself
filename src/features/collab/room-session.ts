@@ -36,6 +36,7 @@ import {
   reconcileElements,
   shouldDiscardRemoteElement,
 } from "./reconcile"
+import { compareScene } from "./scene-check"
 import type { SaveState, StoredScene } from "./scene-store"
 import { isSyncableElement } from "./scene-sync"
 
@@ -100,6 +101,8 @@ export type Seat = {
   spaces: MemberSpaces
   /** Last frame time, for the ghost sweep. */
   lastSeenAt: number
+  /** Last answered SCENE_CHECK; 0 for none. */
+  checkedAt: number
   /** Said KEEPS_SELECTIONS. */
   keepsSelections: boolean
   /** Its last selection that wasn't too large to keep. */
@@ -507,6 +510,7 @@ export async function joinRoom(
     canEdit: identity.canEdit,
     spaces: identity.spaces,
     lastSeenAt: registry.now(),
+    checkedAt: 0,
     keepsSelections: false,
     selection: null,
     selectionDue: false,
@@ -648,17 +652,6 @@ export function exceedsRoomLimits(
 }
 
 /**
- * Whether peers hear of a change: not of a stale tombstone, unless it deletes
- * what they still show (a clock can be a day off).
- */
-const isForPeers = (
-  element: SceneElement,
-  before: SceneElement | undefined,
-  now: number,
-) =>
-  isSyncableElement(element, now) || (before !== undefined && !before.isDeleted)
-
-/**
  * Merges a delta; others get what changed, the sender only its corrections.
  * Costs the delta's size, unless it adds or moves an element: only then is
  * the whole scene put in order. Stale tombstones go only to a sender who can
@@ -673,7 +666,6 @@ function applySceneUpdate(
 ): boolean | null {
   const scene = room.elementsById
   const changes: SceneElement[] = []
-  const published: SceneElement[] = []
   const corrections: SceneElement[] = []
   const seen = new Set<string>()
   let bytes = room.bytes
@@ -698,7 +690,6 @@ function applySceneUpdate(
       continue
     } else if (before.index !== element.index) reordered = true
     changes.push(element)
-    if (isForPeers(element, before, now)) published.push(element)
     bytes += bytesOf(element) - (before ? bytesOf(before) : 0)
   }
 
@@ -717,6 +708,7 @@ function applySceneUpdate(
     room.elementsById = new Map(ordered.map((el) => [el.id, el]))
   }
 
+  const published = changes.filter((el) => isSyncableElement(el, now))
   if (published.length) publish(room, peer, frameOf(sceneUpdate(published)))
   const seat = room.seats.get(peer.id)
   const seesStale = seat !== undefined && seatCanSee(seat, room.access)
@@ -741,15 +733,13 @@ function adoptStored(room: Room, stored: SceneElement[], now: number) {
     return !mine || shouldDiscardRemoteElement({}, element, mine)
   })
   if (newer.length === 0) return
-  const shown = newer.filter((el) =>
-    isForPeers(el, room.elementsById.get(el.id), now),
-  )
   // In the order the save merged them, so both hold the same layers.
   const merged = reconcileElements(newer, sceneOf(room), {})
   room.elementsById = new Map(merged.map((el) => [el.id, el]))
   for (const { version } of newer)
     room.maxVersion = Math.max(room.maxVersion, version)
   room.bytes = sceneBytes(merged)
+  const shown = newer.filter((el) => isSyncableElement(el, now))
   const frame = frameOf(sceneUpdate(shown))
   for (const { peer } of room.seats.values()) peer.send(frame)
 }
@@ -804,6 +794,9 @@ function relayCursor(
     }),
   )
 }
+
+/** A tab checks every 20 seconds at most; each one costs a pass over the scene. */
+export const MIN_CHECK_GAP_MS = 5_000
 
 /** `evicted`: the seat is gone, so the transport must close to make it rejoin. */
 export type FrameOutcome = "ok" | "evicted"
@@ -880,6 +873,22 @@ export async function receiveFromPeer(
       seat.keepsSelections = true
       for (const other of room.seats.values()) other.selectionDue = true
       return "ok"
+
+    case "SCENE_CHECK": {
+      await room.loaded
+      if (!room.seats.has(peer.id)) return "evicted"
+      const now = registry.now()
+      if (now - seat.checkedAt < MIN_CHECK_GAP_MS) return "ok"
+      seat.checkedAt = now
+      peer.send(
+        frameOf({
+          type: "SCENE_CHECKED",
+          payload: compareScene(message.payload.hashes, sceneOf(room), now),
+        }),
+      )
+      closeIfBehind(room, peer)
+      return "ok"
+    }
 
     case "MOUSE_LOCATION":
       relayCursor(

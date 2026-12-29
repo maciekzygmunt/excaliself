@@ -185,8 +185,8 @@ export const defineRoomSocket = (
       if (exceedsFrameCap(message.rawData))
         return peer.close(FRAME_TOO_LARGE_CLOSE_CODE, "Frame too large")
 
-      // Over budget, frames are dropped unread. The client resends an edit it
-      // got no answer for; closing would only hand it a fresh budget.
+      // Over budget, frames are dropped unread. The client's next full sync
+      // heals a dropped edit; closing would only hand it a fresh budget.
       const text = message.text()
       const now = Date.now()
       const budget = budgets.get(peer) ?? createInboundBudget(now)
