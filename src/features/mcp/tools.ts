@@ -62,6 +62,7 @@ import {
   TRASH_CHANGED,
 } from "@/features/list-updates/protocol"
 import {
+  canUsePrivate,
   isSharedSpace,
   memberSpaces,
   visibleLiveTo,
@@ -242,8 +243,10 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
   }
 
   /** The id of the Space `input` names, or an error a client can act on. */
-  const toSpace = async (input: string) =>
-    resolveSpace(await mcpSpaces(db, member), input)
+  const toSpace = async (input: string) => {
+    if (input === PRIVATE_SPACE && canUsePrivate(member)) return PRIVATE_SPACE
+    return resolveSpace(await mcpSpaces(db, member), input)
+  }
 
   type ListedDrawing = Awaited<
     ReturnType<typeof pageOfDrawings>
