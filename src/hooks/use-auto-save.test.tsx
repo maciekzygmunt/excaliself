@@ -47,7 +47,7 @@ function Harness({
   onError?: (error: unknown, repeated: boolean) => void
   paused?: boolean
   skipInitialChange?: boolean
-  canReplace?: (waiting: string, next: string) => boolean
+  canReplace?: (first: string, next: string) => boolean
 }) {
   const { handleChange, flush, isUnsaved, status } = useAutoSave<
     string,
@@ -662,8 +662,9 @@ function renderManualSaves() {
     <Harness
       key={props.key}
       paused={props.paused}
-      canReplace={(waiting, next) =>
-        waiting.includes("image") || !next.includes("image")
+      canReplace={(first, next) =>
+        next.length - first.length < 10 &&
+        (first.includes("image") || !next.includes("image"))
       }
       onSave={onSave}
       onChangeRef={onChangeRef}
@@ -805,6 +806,17 @@ test("edits before a new image are not held up by it", async () => {
   for (const index of [0, 1, 2]) await hook.settle(index)
   expect(hook.payloads()).toEqual(["1", "3", "4 + image"])
   expect(hook.isUnsaved()).toBe(false)
+})
+
+// A proxy may refuse the last one as too big, and the rest must be stored then.
+test("many small steps don't add up to one big save", async () => {
+  const hook = renderManualSaves()
+  await hook.edit("sent")
+  for (let size = 1; size <= 25; size++) await hook.edit("x".repeat(size))
+  for (const index of [0, 1, 2, 3]) await hook.settle(index)
+  expect(hook.payloads().map((payload) => payload.length)).toEqual([
+    4, 10, 20, 25,
+  ])
 })
 
 // Each edit would have been a save of its own, and so another try. After an

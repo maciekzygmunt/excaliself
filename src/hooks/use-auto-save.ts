@@ -28,10 +28,11 @@ type Options<TData, TPayload> = {
    */
   scopeId: string
   /**
-   * Whether a newer payload may take the place of one still waiting to be
-   * sent. If not, both go out in turn. Default: always.
+   * Whether a newer payload may take the place of a save still waiting to be
+   * sent. If not, both go out in turn. `first`: what that save was queued with,
+   * so many small steps count together. Default: always.
    */
-  canReplace?: (waiting: TPayload, next: TPayload) => boolean
+  canReplace?: (first: TPayload, next: TPayload) => boolean
   /** When true, the very first change is treated as initial state and skipped. */
   skipInitialChange?: boolean
   /**
@@ -52,6 +53,8 @@ type SaveVars<TData, TPayload> = {
   started: boolean
   /** How many times it may go out again: one for each state it replaced. */
   retries: number
+  /** The payload it was queued with. */
+  first: TPayload
 }
 
 type SaveStatus = {
@@ -219,7 +222,7 @@ export function useAutoSave<TData, TPayload>({
       if (
         pending &&
         !pending.started &&
-        (canReplace?.(pending.payload, payload) ?? true)
+        (canReplace?.(pending.first, payload) ?? true)
       ) {
         if (sig !== pending.sig) pending.retries++
         Object.assign(pending, { data, payload, sig })
@@ -229,7 +232,7 @@ export function useAutoSave<TData, TPayload>({
       // that one has to be sent.
       if (sig === (pending ? pending.sig : lastSavedSigRef.current)) return
       const retries = pending?.retries ?? 0
-      enqueue({ data, payload, sig, started: false, retries })
+      enqueue({ data, payload, sig, started: false, retries, first: payload })
     },
     [enqueue],
   )
