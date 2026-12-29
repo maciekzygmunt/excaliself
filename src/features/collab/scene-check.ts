@@ -9,36 +9,22 @@
 
 import type { SceneElement } from "./protocol"
 import { isSameEdit } from "./reconcile"
+import { bucketOf, hashStamp, SCENE_BUCKETS, stampOf } from "./scene-digest"
 import { isSyncableElement } from "./scene-sync"
-
-export const CHECK_BUCKETS = 64
 
 /** The buckets that differ, and the Room's copies in them, without content. */
 export type SceneDifference = { buckets: number[]; elements: SceneElement[] }
-
-/** FNV-1a, finished like MurmurHash3 so close inputs land far apart. */
-function hash(text: string): number {
-  let h = 0x811c9dc5
-  for (let i = 0; i < text.length; i++)
-    h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
-  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b)
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
-  return (h ^ (h >>> 16)) >>> 0
-}
-
-export const bucketOf = (id: string) => hash(id) % CHECK_BUCKETS
 
 /** One hash per bucket, whatever the order of the elements. */
 export function hashScene(
   elements: readonly SceneElement[],
   now: number,
 ): number[] {
-  const buckets = new Uint32Array(CHECK_BUCKETS)
+  const buckets = new Uint32Array(SCENE_BUCKETS)
   for (const element of elements) {
     if (!isSyncableElement(element, now)) continue
-    const { id, version, versionNonce, index } = element
     // Adding wraps around, so it doesn't matter who comes first.
-    buckets[bucketOf(id)] += hash(`${version},${versionNonce},${index},${id}`)
+    buckets[bucketOf(element.id)] += hashStamp(stampOf(element))
   }
   return [...buckets]
 }

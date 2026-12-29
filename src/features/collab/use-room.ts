@@ -12,6 +12,7 @@ import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/ty
 import type {
   BinaryFiles,
   ExcalidrawImperativeAPI,
+  ExcalidrawInitialDataState,
   SocketId,
   UserToFollow,
 } from "@excalidraw/excalidraw/types"
@@ -37,6 +38,7 @@ import {
 } from "./protocol"
 import { type RoomPath, roomSocketUrl } from "./room-url"
 import { differsIn, hashScene, type SceneDifference } from "./scene-check"
+import { digestScene, withHeld } from "./scene-digest"
 import {
   createSceneBroadcaster,
   SYNC_FULL_SCENE_INTERVAL_MS,
@@ -109,6 +111,8 @@ export function useRoom(options: {
   onSceneUnreadable: () => void
   /** Images the server holds. Must be referentially stable. */
   storedFileIds: readonly string[]
+  /** The scene the canvas opens with; the first dial happens before it loads. */
+  openedWith: ExcalidrawInitialDataState["elements"]
 }) {
   const {
     room,
@@ -119,6 +123,7 @@ export function useRoom(options: {
     onLinkDead,
     onSceneUnreadable,
     storedFileIds,
+    openedWith,
   } = options
 
   const [participants, setParticipants] = useState<Participant[]>([])
@@ -156,6 +161,8 @@ export function useRoom(options: {
   // Refs keep the socket effect keyed on the room only; a rename must not reconnect.
   const apiRef = useRef(excalidrawAPI)
   apiRef.current = excalidrawAPI
+  const openedWithRef = useRef(openedWith)
+  openedWithRef.current = openedWith
   const nameRef = useRef(name)
   nameRef.current = name
   const onRoomFullRef = useRef(onRoomFull)
@@ -454,19 +461,42 @@ export function useRoom(options: {
     let disposed = false
     let beat: Heartbeat | null = null
     let everJoined = false
+    // Dials in a row that brought no scene.
+    let misses = 0
+    let digestWorked = false
+    let digestFailed = false
+
+    /** The live elements, copied, as the canvas changes its own in place. */
+    const liveCopies = (): SceneElement[] => {
+      const elements: readonly SceneElement[] | null | undefined =
+        canvasReadyRef.current
+          ? apiRef.current?.getSceneElementsIncludingDeleted()
+          : openedWithRef.current
+      return (elements ?? []).flatMap((element) =>
+        element.isDeleted ? [] : [{ ...element }],
+      )
+    }
 
     const connect = () => {
-      const socket = new WebSocket(roomSocketUrl(room, window.location))
+      // A proxy may refuse the longer URL, so some dials go without: the one
+      // after a first miss, and now and then in a long outage.
+      const sendsDigest =
+        !digestFailed && (misses === 0 || (digestWorked && misses % 8 !== 0))
+      misses++
+      let held = sendsDigest ? liveCopies() : []
+      const socket = new WebSocket(
+        roomSocketUrl(
+          room,
+          window.location,
+          held.length > 0 ? digestScene(held).buckets : null,
+        ),
+      )
       socketRef.current = socket
       beat = createHeartbeat({
         ping: () => send({ type: "PING", payload: {} }),
         // Died without a FIN. The browser waits up to a minute for the other
         // side before it fires `close`, so don't.
-        onSilent: () => {
-          disconnected()
-          redial(0)
-          socket.close()
-        },
+        onSilent: () => rejoin(),
       })
       const ownBeat = beat
       // From the dial on: on a dead network that hangs too.
@@ -476,6 +506,11 @@ export function useRoom(options: {
         ownBeat.stop()
         socketRef.current = null
         forgetConnection()
+      }
+      const rejoin = () => {
+        disconnected()
+        redial(0)
+        socket.close()
       }
       const redial = (delay: number) => {
         // Still full, as far as anyone knows, until a join lands.
@@ -498,6 +533,22 @@ export function useRoom(options: {
         if (typeof event.data !== "string") return
         const message = parseServerMessage(event.data)
         if (!message) return
+
+        if (message.type === "SCENE_INIT") {
+          const { elements, same, digest } = message.payload
+          if (same && digest !== undefined) {
+            const scene = withHeld({ elements, same, digest }, held)
+            if (!scene) {
+              digestFailed = true
+              rejoin()
+              return
+            }
+            message.payload = { elements: scene }
+          }
+          misses = 0
+          if (held.length > 0) digestWorked = true
+          held = []
+        }
 
         switch (message.type) {
           case "PONG":

@@ -1,7 +1,8 @@
 // Room wire protocol: plain JSON, no E2E envelope. Hand-written guards, not a
 // schema library, to keep cursor parsing cheap and the guest bundle small.
 
-import { CHECK_BUCKETS, type SceneDifference } from "./scene-check"
+import type { SceneDifference } from "./scene-check"
+import { SCENE_BUCKETS } from "./scene-digest"
 
 export const ROOM_TOPIC = "room"
 
@@ -105,8 +106,14 @@ export type ServerMessage =
     }
   /** The Room keeps the selection with that `selectionSeq`. */
   | { type: "SELECTION_ACK"; payload: { seq: number } }
-  /** The Room's whole scene, once per join. */
-  | { type: "SCENE_INIT"; payload: { elements: SceneElement[] } }
+  /**
+   * The Room's whole scene, once per join. With `same`, only what this tab
+   * lacks of it; see `scene-digest.ts`.
+   */
+  | {
+      type: "SCENE_INIT"
+      payload: { elements: SceneElement[]; same?: number[]; digest?: string }
+    }
   /** Changed elements; the Room's copy wherever the incoming one lost. */
   | { type: "SCENE_UPDATE"; payload: { elements: SceneElement[] } }
   /**
@@ -291,7 +298,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     if (!isRecord(decoded.payload)) return null
     const hashes = parseNumbers(decoded.payload.hashes)
     // Another count is another way to hash, which can't be compared.
-    if (hashes?.length !== CHECK_BUCKETS) return null
+    if (hashes?.length !== SCENE_BUCKETS) return null
     return { type: "SCENE_CHECK", payload: { hashes } }
   }
 
@@ -396,9 +403,19 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   if (decoded.type === "SCENE_INIT" || decoded.type === "SCENE_UPDATE") {
     const scene = parseSceneMessage(payload)
     if (!scene) return null
-    return decoded.type === "SCENE_INIT"
-      ? { type: "SCENE_INIT", payload: scene }
-      : { type: "SCENE_UPDATE", payload: scene }
+    if (decoded.type === "SCENE_UPDATE")
+      return { type: "SCENE_UPDATE", payload: scene }
+    if (payload.same === undefined)
+      return { type: "SCENE_INIT", payload: scene }
+    // Nothing matches an empty digest, so a bad one ends in a whole scene.
+    return {
+      type: "SCENE_INIT",
+      payload: {
+        ...scene,
+        same: Array.isArray(payload.same) ? payload.same : [],
+        digest: typeof payload.digest === "string" ? payload.digest : "",
+      },
+    }
   }
 
   if (decoded.type === "FOLLOWED_BY") {
