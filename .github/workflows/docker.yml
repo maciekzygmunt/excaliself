@@ -31,6 +31,20 @@ jobs:
             exit 1
           fi
 
+      # Let both databases initialize while BuildKit builds the app.
+      - name: Start smoke databases
+        env: &smoke-env
+          EXCALISELF_VERSION: smoke
+          EXCALISELF_PORT: 127.0.0.1:3000
+          POSTGRES_PASSWORD: smoke-password
+          BETTER_AUTH_SECRET: smoke-secret-at-least-32-characters-long
+          SERVICE_URL_EXCALISELF_3000: http://127.0.0.1:3000
+          SERVICE_PASSWORD_64_AUTH: smoke-secret-at-least-32-characters-long
+          SERVICE_PASSWORD_POSTGRES: smoke-password
+        run: |
+          docker compose -p universal up -d db
+          docker compose -p coolify -f docker-compose.coolify.yaml up -d db
+
       - uses: docker/setup-buildx-action@v3
 
       - name: Build image
@@ -43,25 +57,22 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Boot docker-compose.yaml
-        env:
-          EXCALISELF_VERSION: smoke
-          EXCALISELF_PORT: 127.0.0.1:3000
-          POSTGRES_PASSWORD: smoke-password
-          BETTER_AUTH_SECRET: smoke-secret-at-least-32-characters-long
+      - name: Boot and probe both deployments
+        env: *smoke-env
         run: |
-          docker compose -p universal up -d --wait --wait-timeout 120
+          docker compose -p universal up -d --wait --wait-timeout 120 &
+          universal=$!
+          docker compose -p coolify -f docker-compose.coolify.yaml up -d --wait --wait-timeout 120 &
+          coolify=$!
+
+          # A bare wait would hide failures. Collect both before checking the endpoints.
+          status=0
+          wait "$universal" || status=1
+          wait "$coolify" || status=1
+          if [ "$status" != 0 ]; then exit 1; fi
+
           curl -fsS http://127.0.0.1:3000/api/health
           curl -fsSL -o /dev/null http://127.0.0.1:3000/login
-
-      - name: Boot docker-compose.coolify.yaml
-        env:
-          EXCALISELF_VERSION: smoke
-          SERVICE_URL_EXCALISELF_3000: http://127.0.0.1:3000
-          SERVICE_PASSWORD_64_AUTH: smoke-secret-at-least-32-characters-long
-          SERVICE_PASSWORD_POSTGRES: smoke-password
-        run: |
-          docker compose -p coolify -f docker-compose.coolify.yaml up -d --wait --wait-timeout 120
           docker compose -p coolify -f docker-compose.coolify.yaml exec -T excaliself sh -c \
             'wget -qO- http://127.0.0.1:3000/api/health && wget -qO /dev/null http://127.0.0.1:3000/login'
 
@@ -84,6 +95,7 @@ jobs:
           diff <(docker compose -p x config) <(docker compose -p x -f docker-compose.portainer.yaml config)
 
       - name: Logs on failure
+        env: *smoke-env
         if: failure()
         run: |
           docker compose -p universal logs
