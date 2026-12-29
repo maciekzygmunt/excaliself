@@ -24,11 +24,13 @@ export async function previewResponse(
   id: string,
   request: Request,
 ): Promise<Response> {
+  const findVisible = () =>
+    db
+      .select({ updatedAt: drawings.updatedAt })
+      .from(drawings)
+      .where(and(eq(drawings.id, id), visibleTo(drawings, userId)))
   // Every time, cached or not: access can change at any moment.
-  const [drawing] = await db
-    .select({ updatedAt: drawings.updatedAt })
-    .from(drawings)
-    .where(and(eq(drawings.id, id), visibleTo(drawings, userId)))
+  const [drawing] = await findVisible()
   if (!drawing) return noPreview(404)
 
   const headersFor = (updatedAt: Date) => {
@@ -51,6 +53,10 @@ export async function previewResponse(
   const preview = await sharedPreview(db, userId, id, version)
   if (!preview) return noPreview(404)
   const { svg, updatedAt } = preview
+  // Edited while this waited in the queue. The member may have lost access
+  // before that edit.
+  if (updatedAt.getTime() !== version && (await findVisible()).length === 0)
+    return noPreview(404)
   // Kept a while, so a too heavy drawing doesn't cost its limit each visit.
   if (svg === "failed")
     return noPreview(204, `private, max-age=${FAILED_SECONDS}`)
@@ -61,7 +67,6 @@ export async function previewResponse(
   )
   return new Response(gzipped ? svg : new Uint8Array(await decompress(svg)), {
     headers: {
-      // An edit may have come between the check and the drawing.
       ...headersFor(updatedAt),
       ...(gzipped && { "content-encoding": "gzip" }),
       "content-type": "image/svg+xml",

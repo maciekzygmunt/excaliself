@@ -179,6 +179,29 @@ test("a member with many previews can't hold up another", async () => {
   ).toEqual(["a1", "b1", "a2", "a3"])
 })
 
+test("an edit made after a waiting member lost access is not shown to them", async () => {
+  await addBoxes("first", "edited")
+  let finish = () => {}
+  const renders = vi
+    .spyOn(Worker.prototype, "postMessage")
+    .mockImplementationOnce(function (this: Worker) {
+      finish = () => this.emit("message", { svg: null })
+    })
+  const first = get("first")
+  await vi.waitFor(() => expect(renders).toHaveBeenCalled())
+  const waiting = [get("edited", { userId: "b" }), get("edited")]
+  // Its answer comes after the others' access checks: they wait in the queue.
+  await get("first", { etag: `W/"${editedAt.getTime()}"` })
+  await db
+    .update(drawings)
+    .set({ space: "private", updatedAt: new Date(editedAt.getTime() + 1000) })
+    .where(eq(drawings.id, "edited"))
+  finish()
+  await first
+  const statuses = (await Promise.all(waiting)).map(({ status }) => status)
+  expect(statuses).toEqual([404, 200])
+})
+
 test("the least recently seen previews make room for new ones", async () => {
   await addBoxes("old", "seen", "new")
   const renders = vi
