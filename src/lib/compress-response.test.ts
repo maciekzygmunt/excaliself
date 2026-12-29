@@ -105,6 +105,17 @@ test("a tiny body stays as it is", async () => {
   expect(await sent.text()).toBe("ok")
 })
 
+test("a long body that starts with a small part is compressed", async () => {
+  const { response, send, controller } = streamedPage()
+  for (const part of ["<html>", PAGE]) send(part)
+  controller.close()
+  const sent = await compressResponse(ask(), response)
+  expect(sent.headers.get("content-encoding")).toBe("br")
+  expect(brotliDecompressSync(await bytes(sent)).toString()).toBe(
+    `<html>${PAGE}`,
+  )
+})
+
 test.each([
   ["a link on another site", "cross-site", "navigate", null],
   ["a sibling subdomain", "same-site", "navigate", null],

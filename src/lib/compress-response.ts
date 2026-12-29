@@ -91,11 +91,18 @@ export async function compressResponse(
   if (!encoding || maybeFromAnotherSite(request))
     return new Response(body, { status, statusText, headers })
 
-  // A tiny body comes whole in its first chunk.
+  // A long body can start with a small chunk, so read on until it is clear.
+  const start: Uint8Array[] = []
+  let size = 0
   const reader = body.getReader()
-  const { value: first = new Uint8Array() } = await reader.read()
+  while (size < MIN_BYTES) {
+    const { done, value } = await reader.read()
+    if (done) break
+    start.push(value)
+    size += value.byteLength
+  }
   reader.releaseLock()
-  const tiny = first.byteLength < MIN_BYTES
+  const tiny = size < MIN_BYTES
   if (!tiny) {
     headers.set("content-encoding", encoding)
     headers.delete("content-length")
@@ -104,7 +111,7 @@ export async function compressResponse(
     if (etag && !etag.startsWith("W/")) headers.set("etag", `W/${etag}`)
   }
   const out = tiny ? new PassThrough() : compressor[encoding]()
-  out.write(first)
+  for (const chunk of start) out.write(chunk)
   // Ties both ends: a client that leaves stops the page's render and frees
   // the compressor. The reader of `out` sees any error.
   pipeline(Readable.fromWeb(body as NodeReadableStream), out, () => {})
