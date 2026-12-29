@@ -16,16 +16,17 @@ const SAVED_INDICATOR_MS = 2000
 export type SaveOutcome = "saved" | "skipped"
 
 type Options<TData, TPayload> = {
-  /** Build the exact payload that gets persisted. Runs once per save attempt. */
+  /** Build the exact payload that gets persisted. */
   toPayload: (data: TData) => TPayload
   /** Fingerprint of a payload, used to skip redundant saves. */
   getSignature: (payload: TPayload) => string
   onSave: (payload: TPayload) => Promise<SaveOutcome>
   /**
    * Saves sharing this scope id run one at a time (react-query mutation
-   * scope), so a slow older save can never land after a newer one.
+   * scope), so a slow older save can never land after a newer one. That holds
+   * across a remount too.
    */
-  scopeId?: string
+  scopeId: string
   /** When true, the very first change is treated as initial state and skipped. */
   skipInitialChange?: boolean
   /**
@@ -42,6 +43,8 @@ type SaveVars<TData, TPayload> = {
   data: TData
   payload: TPayload
   sig: string
+  /** Until its request starts, a newer state replaces the one in it. */
+  started: boolean
 }
 
 type SaveStatus = {
@@ -121,9 +124,11 @@ export function useAutoSave<TData, TPayload>({
   const observer = useMemo(
     () =>
       new MutationObserver(queryClient, {
-        mutationFn: (vars: SaveVars<TData, TPayload>) =>
-          handlersRef.current.onSave(vars.payload),
-        scope: scopeId ? { id: scopeId } : undefined,
+        mutationFn: (vars: SaveVars<TData, TPayload>) => {
+          vars.started = true
+          return handlersRef.current.onSave(vars.payload)
+        },
+        scope: { id: scopeId },
         // A finished save would otherwise hold its whole scene for minutes. Not
         // 0: a save paused offline is checked again at this interval.
         gcTime: 10_000,
@@ -133,9 +138,8 @@ export function useAutoSave<TData, TPayload>({
             lastSavedSigRef.current = sig
             status.markSaved()
           }
-          // The user may have kept editing — or undone back to the previously
-          // saved state — while this save was in flight. If the latest state no
-          // longer matches what was committed, save it now.
+          // The user may have kept editing while this save was in flight. If
+          // the latest state no longer matches what was committed, save it now.
           const latest = latestDataRef.current
           if (latest != null && latest !== data && !pausedRef.current)
             performSaveRef.current(latest)
@@ -159,14 +163,25 @@ export function useAutoSave<TData, TPayload>({
     [observer, status],
   )
 
+  /**
+   * At most one save waits, for the one in flight or for the network, and it
+   * sends the newest state. It is queued right away, not once the other
+   * settles, so it also goes out after a failure, a pause or an unmount, and
+   * before any save of a later mount.
+   */
   const performSave = useCallback(
     (data: TData) => {
       const payload = handlersRef.current.toPayload(data)
       const sig = handlersRef.current.getSignature(payload)
-      if (sig === lastSavedSigRef.current || sig === pendingRef.current?.sig) {
+      const pending = pendingRef.current
+      if (pending && !pending.started) {
+        Object.assign(pending, { data, payload, sig })
         return
       }
-      const vars = { data, payload, sig }
+      // A save in flight replaces the last saved state, so an undo back to
+      // that one has to be sent.
+      if (sig === (pending ? pending.sig : lastSavedSigRef.current)) return
+      const vars = { data, payload, sig, started: false }
       pendingRef.current = vars
       // `flush` awaits the rejection; the catch only silences unawaited saves.
       const settled = observer.mutate(vars)

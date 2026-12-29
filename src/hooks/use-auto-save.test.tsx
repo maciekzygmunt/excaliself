@@ -1,7 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query"
 import { act, render } from "@testing-library/react"
-import type { ReactNode } from "react"
-import { expect, test, vi } from "vitest"
+import { type ReactNode, useState } from "react"
+import { afterEach, expect, test, vi } from "vitest"
 import {
   type SaveOutcome,
   type SaveStatusStore,
@@ -9,8 +13,10 @@ import {
   useSaveStatus,
 } from "./use-auto-save"
 
-function wrapper({ children }: { children: ReactNode }) {
-  const client = new QueryClient()
+afterEach(() => onlineManager.setOnline(true))
+
+function Wrapper({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient())
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
 
@@ -25,7 +31,6 @@ function Harness({
   onError,
   paused = false,
   skipInitialChange = false,
-  scopeId,
 }: {
   /** Anything but "skipped" counts as "saved". */
   onSave: (payload: string) => Promise<unknown>
@@ -41,7 +46,6 @@ function Harness({
   onError?: (error: unknown, repeated: boolean) => void
   paused?: boolean
   skipInitialChange?: boolean
-  scopeId?: string
 }) {
   const { handleChange, flush, isUnsaved, status } = useAutoSave<
     string,
@@ -54,7 +58,7 @@ function Harness({
     onError,
     paused,
     skipInitialChange,
-    scopeId,
+    scopeId: "drawing",
   })
   onChangeRef.current = handleChange
   if (flushRef) flushRef.current = flush
@@ -87,7 +91,7 @@ test("pending edit is flushed to onSave on unmount", async () => {
 
   const { unmount } = render(
     <Harness onSave={onSave} onChangeRef={onChangeRef} />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   act(() => onChangeRef.current?.("edited-scene"))
@@ -106,7 +110,9 @@ test("debounced edit saves after the delay while mounted", async () => {
   const onSave = vi.fn(() => Promise.resolve())
   const onChangeRef = { current: null as ((data: string) => void) | null }
 
-  render(<Harness onSave={onSave} onChangeRef={onChangeRef} />, { wrapper })
+  render(<Harness onSave={onSave} onChangeRef={onChangeRef} />, {
+    wrapper: Wrapper,
+  })
 
   act(() => onChangeRef.current?.("edit-1"))
   act(() => onChangeRef.current?.("edit-2"))
@@ -130,7 +136,9 @@ test("state changed while a save was in flight is saved after it settles", async
   )
   const onChangeRef = { current: null as ((data: string) => void) | null }
 
-  render(<Harness onSave={onSave} onChangeRef={onChangeRef} />, { wrapper })
+  render(<Harness onSave={onSave} onChangeRef={onChangeRef} />, {
+    wrapper: Wrapper,
+  })
 
   // Commit "base" so the dedup signature points at it.
   act(() => onChangeRef.current?.("base"))
@@ -149,15 +157,14 @@ test("state changed while a save was in flight is saved after it settles", async
   })
   expect(onSave).toHaveBeenCalledTimes(2)
 
-  // Undo back to "base" while "newer" is in flight — the dedup skips it
-  // because "base" still matches the last committed signature.
+  // Undo back to "base" while "newer" is in flight.
   act(() => onChangeRef.current?.("base"))
   await act(async () => {
     vi.advanceTimersByTime(300)
   })
   expect(onSave).toHaveBeenCalledTimes(2)
 
-  // Once "newer" commits, the post-settle re-check must save "base".
+  // Once "newer" commits, "base" must be saved over it.
   await act(async () => {
     resolvers[1]?.()
   })
@@ -166,10 +173,7 @@ test("state changed while a save was in flight is saved after it settles", async
   vi.useRealTimers()
 })
 
-// Regression: the re-check lived in per-mutate callbacks, which react-query
-// drops after unmount — navigating away while a stale save was in flight
-// lost the revert.
-test("post-settle re-check still runs when the component unmounted mid-save", async () => {
+test("a state changed mid-save is still saved after an unmount", async () => {
   vi.useFakeTimers()
   const resolvers: Array<() => void> = []
   const onSave = vi.fn(
@@ -179,7 +183,7 @@ test("post-settle re-check still runs when the component unmounted mid-save", as
 
   const { unmount } = render(
     <Harness onSave={onSave} onChangeRef={onChangeRef} />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   act(() => onChangeRef.current?.("base"))
@@ -191,7 +195,7 @@ test("post-settle re-check still runs when the component unmounted mid-save", as
   })
 
   // "newer" save starts and stays in flight; the user undoes back to "base"
-  // (skipped by dedup) and navigates away before the save settles.
+  // and navigates away before the save settles.
   act(() => onChangeRef.current?.("newer"))
   await act(async () => {
     vi.advanceTimersByTime(300)
@@ -205,7 +209,7 @@ test("post-settle re-check still runs when the component unmounted mid-save", as
     unmount()
   })
 
-  // When "newer" commits after unmount, the re-check must still save "base".
+  // When "newer" commits after unmount, "base" must still be saved.
   await act(async () => {
     resolvers[1]?.()
   })
@@ -228,7 +232,7 @@ test("edits recorded while paused are saved once the pause lifts", async () => {
       paused
       skipInitialChange
     />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   // First change is the as-loaded state (fingerprinted, never saved); the
@@ -268,7 +272,7 @@ test("unpausing without edits does not save the as-loaded state", async () => {
       paused
       skipInitialChange
     />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   act(() => onChangeRef.current?.("as-loaded"))
@@ -296,7 +300,7 @@ test("flush commits a debounced edit without waiting out the delay", async () =>
 
   render(
     <Harness onSave={onSave} onChangeRef={onChangeRef} flushRef={flushRef} />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   act(() => onChangeRef.current?.("drawn-just-before-sharing"))
@@ -318,7 +322,7 @@ test("flush resolves only once the write has landed", async () => {
 
   render(
     <Harness onSave={onSave} onChangeRef={onChangeRef} flushRef={flushRef} />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   act(() => onChangeRef.current?.("edit"))
@@ -345,7 +349,7 @@ test("flush with nothing outstanding resolves immediately", async () => {
 
   render(
     <Harness onSave={onSave} onChangeRef={onChangeRef} flushRef={flushRef} />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   await act(async () => {
@@ -372,7 +376,7 @@ test("a write that stored nothing neither claims Saved nor counts as committed",
       flushRef={flushRef}
       savedRef={savedRef}
     />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   act(() => onChangeRef.current?.("refused"))
@@ -406,7 +410,7 @@ test("a save re-renders its indicator, not the canvas that hosts it", async () =
       savedRef={savedRef}
       rendersRef={rendersRef}
     />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   act(() => onChangeRef.current?.("edit"))
@@ -432,7 +436,7 @@ test("flush rejects when the write failed, so a handoff can stop", async () => {
       flushRef={flushRef}
       onError={() => {}}
     />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   act(() => onChangeRef.current?.("edit"))
@@ -455,7 +459,7 @@ test("flush retries a failed save instead of rethrowing the old failure", async 
       flushRef={flushRef}
       onError={() => {}}
     />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   act(() => onChangeRef.current?.("edit"))
@@ -480,7 +484,7 @@ test("flush with resend saves a state that matches the last save", async () => {
 
   render(
     <Harness onSave={onSave} onChangeRef={onChangeRef} flushRef={flushRef} />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   act(() => onChangeRef.current?.("scene"))
@@ -515,7 +519,7 @@ test("after a failed save nothing counts as saved until one gets through", async
       flushRef={flushRef}
       isUnsavedRef={isUnsavedRef}
     />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   act(() => onChangeRef.current?.("base"))
@@ -550,7 +554,7 @@ test("a failure shows until a save gets through, without re-rendering the canvas
       failedRef={failedRef}
       rendersRef={rendersRef}
     />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
 
   onSave.mockRejectedValueOnce(new Error("network down"))
@@ -579,7 +583,7 @@ test("onError tells the start of a failure from its retries", async () => {
       flushRef={flushRef}
       onError={onError}
     />,
-    { wrapper },
+    { wrapper: Wrapper },
   )
   const save = () => act(async () => flushRef.current?.().catch(() => {}))
 
@@ -616,7 +620,7 @@ test("a pause clears a failure, also one that comes in later", async () => {
       paused={paused}
     />
   )
-  const { rerender } = render(ui(false), { wrapper })
+  const { rerender } = render(ui(false), { wrapper: Wrapper })
   const save = () => {
     void flushRef.current?.().catch(() => {})
   }
@@ -632,32 +636,154 @@ test("a pause clears a failure, also one that comes in later", async () => {
   expect(failedRef.current).toBe(false)
 })
 
-test("an undo is unsaved while a save queued before it can still land", async () => {
-  const lands: Array<() => void> = []
-  const onSave = () => new Promise<void>((resolve) => lands.push(resolve))
+/** A mounted hook whose saves settle by hand. `edit` skips the debounce. */
+function renderManualSaves() {
+  const saves: Array<{
+    payload: string
+    settle: (outcome: SaveOutcome | Error) => Promise<void>
+  }> = []
+  const onSave = (payload: string) =>
+    new Promise((resolve, reject) => {
+      saves.push({
+        payload,
+        settle: (outcome) =>
+          act(async () =>
+            outcome instanceof Error ? reject(outcome) : resolve(outcome),
+          ),
+      })
+    })
   const onChangeRef = { current: null as ((data: string) => void) | null }
   const flushRef = { current: null as (() => Promise<void>) | null }
   const isUnsavedRef = { current: null as (() => boolean) | null }
-  render(
+  const ui = (props: { key?: string; paused?: boolean } = {}) => (
     <Harness
+      key={props.key}
+      paused={props.paused}
       onSave={onSave}
       onChangeRef={onChangeRef}
       flushRef={flushRef}
       isUnsavedRef={isUnsavedRef}
-      scopeId="drawing"
-    />,
-    { wrapper },
+    />
   )
-
-  for (const data of ["a", "b", "a"])
+  const { rerender } = render(ui(), { wrapper: Wrapper })
+  const flush = async () => {
+    const flushed = vi.fn()
     await act(async () => {
-      onChangeRef.current?.(data)
-      void flushRef.current?.()
+      flushRef.current?.().then(
+        () => flushed("done"),
+        () => flushed("failed"),
+      )
     })
-  await act(async () => lands[0]())
-  expect(isUnsavedRef.current?.()).toBe(true)
-  await act(async () => lands[1]())
-  expect(isUnsavedRef.current?.()).toBe(true)
-  await act(async () => lands[2]())
-  expect(isUnsavedRef.current?.()).toBe(false)
+    return flushed
+  }
+  return {
+    payloads: () => saves.map(({ payload }) => payload),
+    settle: (index: number, outcome: SaveOutcome | Error = "saved") =>
+      saves[index].settle(outcome),
+    change: (data: string) => act(() => onChangeRef.current?.(data)),
+    flush,
+    edit: async (data: string) => {
+      act(() => onChangeRef.current?.(data))
+      return flush()
+    },
+    isUnsaved: () => isUnsavedRef.current?.(),
+    show: (props: { key?: string; paused?: boolean }) =>
+      act(async () => rerender(ui(props))),
+  }
+}
+
+test.each([
+  ["lands", "saved"],
+  ["stores nothing", "skipped"],
+  ["fails", new Error("network down")],
+] as const)(
+  "edits made during a save go out as one, when it %s",
+  async (_, outcome) => {
+    const hook = renderManualSaves()
+    await hook.edit("1")
+    await hook.edit("2")
+    await hook.edit("3")
+    const flushed = await hook.edit("4")
+    expect(hook.payloads()).toEqual(["1"])
+
+    await hook.settle(0, outcome)
+    expect(hook.payloads()).toEqual(["1", "4"])
+    // A share handoff waits for the newest state, not for the save before it.
+    expect(flushed).not.toHaveBeenCalled()
+    expect(hook.isUnsaved()).toBe(true)
+
+    await hook.settle(1)
+    expect(flushed).toHaveBeenCalledWith("done")
+    expect(hook.isUnsaved()).toBe(false)
+    expect(hook.payloads()).toEqual(["1", "4"])
+  },
+)
+
+test("a failure with nothing newer to send is not retried by itself", async () => {
+  const hook = renderManualSaves()
+  await hook.edit("1")
+  const flushed = await hook.edit("2")
+  await hook.settle(0, new Error("network down"))
+  await hook.settle(1, new Error("network down"))
+  expect(flushed).toHaveBeenCalledWith("failed")
+  expect(hook.payloads()).toEqual(["1", "2"])
+  expect(hook.isUnsaved()).toBe(true)
+
+  await hook.flush()
+  expect(hook.payloads()).toEqual(["1", "2", "2"])
+})
+
+test("offline, only the newest state waits for the network", async () => {
+  const hook = renderManualSaves()
+  onlineManager.setOnline(false)
+  await hook.edit("1")
+  await hook.edit("2")
+  const flushed = await hook.edit("3")
+  expect(hook.payloads()).toEqual([])
+  expect(hook.isUnsaved()).toBe(true)
+
+  await act(async () => onlineManager.setOnline(true))
+  expect(hook.payloads()).toEqual(["3"])
+  await hook.settle(0)
+  expect(flushed).toHaveBeenCalledWith("done")
+  expect(hook.payloads()).toEqual(["3"])
+  expect(hook.isUnsaved()).toBe(false)
+})
+
+// The drawing left and opened again: its older edits must not land last.
+test("the state left at an unmount is saved before those of the next mount", async () => {
+  const hook = renderManualSaves()
+  await hook.edit("1")
+  await hook.edit("2")
+  hook.change("left")
+  await hook.show({ key: "reopened" })
+  await hook.edit("reopened")
+
+  await hook.settle(0)
+  await hook.settle(1)
+  await hook.settle(2)
+  expect(hook.payloads()).toEqual(["1", "left", "reopened"])
+})
+
+test("an edit waiting for a save still goes out after a pause", async () => {
+  const hook = renderManualSaves()
+  await hook.edit("1")
+  await hook.edit("2")
+  await hook.show({ paused: true })
+  hook.change("drawn while paused")
+  await hook.settle(0)
+  await hook.settle(1)
+  expect(hook.payloads()).toEqual(["1", "2"])
+})
+
+test("an undo to the state in flight is unsaved while a newer save waits", async () => {
+  const hook = renderManualSaves()
+  await hook.edit("a")
+  await hook.edit("b")
+  await hook.edit("a")
+  await hook.settle(0)
+  expect(hook.isUnsaved()).toBe(true)
+  await hook.settle(1)
+  expect(hook.isUnsaved()).toBe(false)
+  expect(hook.payloads()).toEqual(["a", "a"])
 })
