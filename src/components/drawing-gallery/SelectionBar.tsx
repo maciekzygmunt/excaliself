@@ -124,7 +124,7 @@ export function SelectionBar({
           past the sidebar unless it is collapsed. */}
       <div
         data-selection-bar
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] z-20 flex justify-center px-4 pointer-coarse:max-sm:px-2 md:pl-[calc(var(--sidebar-width)+1rem)] md:group-has-[[data-collapsible=offcanvas]]/sidebar-wrapper:pl-4"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] z-20 flex justify-center px-4 pointer-coarse:max-sm:px-2 md:pl-[calc(var(--sidebar-width)+1rem)] md:group-data-[state=collapsed]/sidebar-wrapper:pl-4"
       >
         <div
           role="region"

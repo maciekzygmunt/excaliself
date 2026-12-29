@@ -133,6 +133,7 @@ function SidebarProvider({
       <TooltipProvider delay={0}>
         <div
           data-slot="sidebar-wrapper"
+          data-state={state}
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH,
@@ -140,8 +141,11 @@ function SidebarProvider({
               ...style,
             } as React.CSSProperties
           }
+          // No :has() here or in a group-has-*/sidebar-wrapper class: with one,
+          // each element added anywhere on the page restyles all of it.
           className={cn(
-            "group/sidebar-wrapper has-data-[variant=inset]:bg-sidebar flex min-h-svh w-full",
+            "group/sidebar-wrapper flex min-h-svh w-full",
+            !isMobile && "bg-sidebar",
             className,
           )}
           {...props}
