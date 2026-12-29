@@ -37,6 +37,7 @@ type Person = { name: string; initials: string; image: string | null }
 
 const REFUSALS = {
   empty: "Write a comment first.",
+  "invalid-text": "Text cannot contain a null character (U+0000).",
   "too-long": `Comments can be up to ${MAX_COMMENT_LENGTH} characters.`,
   resolved: "Reopen this thread to reply.",
   "no-drawing": "Drawing not found",
@@ -53,12 +54,20 @@ export class CommentRefused extends Error {
   }
 }
 
+// PostgreSQL rejects NUL while binding parameters, even when the drawing
+// would yield no rows. Check the final anchor too: it may come from scene JSON.
+export function checkCommentText(...values: (string | undefined)[]) {
+  if (values.some((value) => value?.includes("\0")))
+    throw new CommentRefused("invalid-text")
+}
+
 /** The body as stored: trimmed, and checked against the limit. */
 export function commentBody(body: string): string {
   const trimmed = body.trim()
   if (!trimmed) throw new CommentRefused("empty")
   if ([...trimmed].length > MAX_COMMENT_LENGTH)
     throw new CommentRefused("too-long")
+  checkCommentText(trimmed)
   return trimmed
 }
 
@@ -72,25 +81,6 @@ const person = (
   }
 
 const userFields = { name: users.name, email: users.email, image: users.image }
-
-/** The drawing, if `actor` can see it. Writes also need it untrashed. */
-async function findDrawing(
-  db: Db,
-  actor: Actor,
-  drawingId: string,
-  forWrite: boolean,
-) {
-  const [drawing] = await db
-    .select({ id: drawings.id })
-    .from(drawings)
-    .where(
-      and(
-        eq(drawings.id, drawingId),
-        (forWrite ? visibleLiveTo : visibleTo)(drawings, actor),
-      ),
-    )
-  if (!drawing) throw new CommentRefused("no-drawing")
-}
 
 /** A thread on an untrashed drawing `actor` can see. */
 const writableThread = (
@@ -136,7 +126,7 @@ export async function listThreads(
   includeResolved = true,
 ) {
   const resolver = alias(users, "resolver")
-  const threadsQuery = db
+  const matches = await db
     .select({
       thread: commentThreads,
       resolver: {
@@ -146,7 +136,14 @@ export async function listThreads(
       },
       readAt: commentReads.readAt,
     })
-    .from(commentThreads)
+    .from(drawings)
+    .leftJoin(
+      commentThreads,
+      and(
+        eq(commentThreads.drawingId, drawings.id),
+        includeResolved ? undefined : isNull(commentThreads.resolvedAt),
+      ),
+    )
     .leftJoin(resolver, eq(resolver.id, commentThreads.resolvedBy))
     .leftJoin(
       commentReads,
@@ -155,18 +152,14 @@ export async function listThreads(
         eq(commentReads.userId, actorId(actor)),
       ),
     )
-    .where(
-      and(
-        eq(commentThreads.drawingId, drawingId),
-        includeResolved ? undefined : isNull(commentThreads.resolvedAt),
-      ),
-    )
+    .where(and(eq(drawings.id, drawingId), visibleTo(drawings, actor)))
     .orderBy(asc(commentThreads.createdAt))
-  // Rejects, whatever the threads are, if the caller can't see the drawing.
-  const [threads] = await Promise.all([
-    threadsQuery,
-    findDrawing(db, actor, drawingId, false),
-  ])
+  // A visible drawing with no matching threads still yields one null thread.
+  if (matches.length === 0) throw new CommentRefused("no-drawing")
+  const threads = matches.filter(
+    (row): row is typeof row & { thread: typeof commentThreads.$inferSelect } =>
+      row.thread !== null,
+  )
   if (threads.length === 0) return []
 
   const rows = await db
@@ -230,35 +223,62 @@ export async function createThread(
   input: { drawingId: string; anchor: Anchor; body: string; via?: string },
 ): Promise<string> {
   const body = commentBody(input.body)
-  await findDrawing(db, actor, input.drawingId, true)
-  const { anchor } = input
-  const id = randomUUID()
-  const now = new Date()
-  await db.transaction(async (tx) => {
-    await tx.insert(commentThreads).values({
-      id,
-      drawingId: input.drawingId,
-      createdBy: actorId(actor),
-      x: anchor.x,
-      y: anchor.y,
-      ...(anchor.elementId !== undefined && {
-        elementId: anchor.elementId,
-        offsetX: anchor.offsetX,
-        offsetY: anchor.offsetY,
+  const { anchor, drawingId } = input
+  checkCommentText(drawingId, anchor.elementId, input.via)
+  const element = anchor.elementId === undefined ? null : anchor
+  const now = sql.param(new Date(), commentThreads.createdAt)
+
+  // Only a visible, live drawing can yield a thread. Feed its RETURNING row
+  // directly to the first comment so both inserts succeed or fail together.
+  const thread = db.$with("thread").as(
+    db
+      .insert(commentThreads)
+      .select(
+        db
+          .select({
+            id: sql`${randomUUID()}`.as("id"),
+            drawingId: drawings.id,
+            createdBy: sql`${actorId(actor)}`.as("createdBy"),
+            x: sql`${anchor.x}`.as("x"),
+            y: sql`${anchor.y}`.as("y"),
+            elementId: sql`${element?.elementId ?? null}`.as("elementId"),
+            offsetX: sql`${element?.offsetX ?? null}`.as("offsetX"),
+            offsetY: sql`${element?.offsetY ?? null}`.as("offsetY"),
+            resolvedAt: sql`null`.as("resolvedAt"),
+            resolvedBy: sql`null`.as("resolvedBy"),
+            createdAt: sql`${now}`.as("createdAt"),
+            lastActivityAt: sql`${now}`.as("lastActivityAt"),
+          })
+          .from(drawings)
+          .where(
+            and(eq(drawings.id, drawingId), visibleLiveTo(drawings, actor)),
+          ),
+      )
+      .returning({
+        id: commentThreads.id,
+        createdBy: commentThreads.createdBy,
+        createdAt: commentThreads.createdAt,
       }),
-      createdAt: now,
-      lastActivityAt: now,
-    })
-    await tx.insert(comments).values({
-      id: randomUUID(),
-      threadId: id,
-      authorId: actorId(actor),
-      via: input.via ?? null,
-      body,
-      createdAt: now,
-    })
-  })
-  return id
+  )
+  const [first] = await db
+    .with(thread)
+    .insert(comments)
+    .select(
+      db
+        .select({
+          id: sql`${randomUUID()}`.as("id"),
+          threadId: thread.id,
+          authorId: thread.createdBy,
+          via: sql`${input.via ?? null}`.as("via"),
+          body: sql`${body}`.as("body"),
+          createdAt: thread.createdAt,
+          editedAt: sql`null`.as("editedAt"),
+        })
+        .from(thread),
+    )
+    .returning({ threadId: comments.threadId })
+  if (!first) throw new CommentRefused("no-drawing")
+  return first.threadId
 }
 
 /** Adds a comment to an open thread. Like the writes below, returns its drawing's id. */

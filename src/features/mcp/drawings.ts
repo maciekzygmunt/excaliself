@@ -1,5 +1,4 @@
-// list_drawings' query. The app's own listDrawings returns everything the
-// member can see, scene text included, for search in the browser.
+// list_drawings and search_drawings don't need the Gallery's stars or avatars.
 
 import { and, desc, eq, sql } from "drizzle-orm"
 import type { Db } from "@/db"
@@ -8,17 +7,33 @@ import { userDisplayName } from "@/features/account/display-name"
 import { drawingListColumns } from "@/features/drawings/list-columns"
 import { type Actor, visibleLiveTo } from "@/features/spaces/access"
 
+const { id, name, space, folderId, updatedAt, searchText } = drawingListColumns
+const drawingFields = { id, name, space, folderId, updatedAt }
+const creatorFields = { name: users.name, email: users.email }
+
+function withCreator<T>({
+  drawing,
+  creator,
+}: {
+  drawing: T
+  creator: Pick<typeof users.$inferSelect, "name" | "email"> | null
+}) {
+  return {
+    ...drawing,
+    creator: creator && { name: userDisplayName(creator) },
+  }
+}
+
 /** The drawings the member can see that match, newest edit first, and how many. */
 export async function pageOfDrawings(
   db: Db,
   actor: Actor,
   filter: { space?: string; folderId?: string; limit: number },
 ) {
-  const { id, name, space, folderId, updatedAt } = drawingListColumns
   const rows = await db
     .select({
-      drawing: { id, name, space, folderId, updatedAt },
-      creator: { name: users.name, email: users.email },
+      drawing: drawingFields,
+      creator: creatorFields,
       total: sql<number>`count(*) over ()::int`,
     })
     .from(drawings)
@@ -35,9 +50,29 @@ export async function pageOfDrawings(
     .limit(filter.limit)
   return {
     total: rows[0]?.total ?? 0,
-    list: rows.map(({ drawing, creator }) => ({
-      ...drawing,
-      creator: creator && { name: userDisplayName(creator) },
-    })),
+    list: rows.map(withCreator),
   }
+}
+
+/** Search needs the capped scene text for every candidate before ranking. */
+export async function drawingsForSearch(
+  db: Db,
+  actor: Actor,
+  spaceId?: string,
+) {
+  const rows = await db
+    .select({
+      drawing: { ...drawingFields, searchText },
+      creator: creatorFields,
+    })
+    .from(drawings)
+    .leftJoin(users, eq(users.id, drawings.createdBy))
+    .where(
+      and(
+        visibleLiveTo(drawings, actor),
+        spaceId ? eq(drawings.space, spaceId) : undefined,
+      ),
+    )
+    .orderBy(desc(drawings.updatedAt))
+  return rows.map(withCreator)
 }

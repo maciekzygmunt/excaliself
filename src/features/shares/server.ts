@@ -70,8 +70,7 @@ export const stopSharing = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.string())
   .handler(async ({ data: drawingId, context }) => {
-    await stopSharingDrawing(db, context.session.user.id, drawingId)
-    await endLinkRoom(rooms, drawingId)
+    await stopSharingDrawing(db, context.session.user.id, drawingId, rooms)
   })
 
 export const regenerateShare = createServerFn({ method: "POST" })

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server"
-import { eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { beforeAll, expect, test, vi } from "vitest"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
@@ -25,10 +25,16 @@ import {
   clientSpacesSchema,
   requireOwnSpaces,
 } from "@/features/spaces/client-spaces"
-import { mcpSpaces } from "./spaces"
+import { mcpHandler } from "@/routes/api/mcp"
+import * as spaceTools from "./spaces"
 import { createMcpServer } from "./tools"
 
-vi.mock("@/db", () => ({ db: undefined }))
+vi.mock("@/db", () => ({
+  get db() {
+    return db
+  },
+}))
+vi.mock("@/env", () => ({ env: {} }))
 
 // An admin, who is in every shared Space, with a client limited to "work".
 const admin = { id: "boss", email: "boss@example.com", name: "Boss" }
@@ -344,6 +350,7 @@ test.each([
     )
     await moveTo("work")
     expect(result.isError).toBe(true)
+    expect(result.content[0].text).toBe("Drawing not found")
   },
 )
 
@@ -379,6 +386,33 @@ test("a limited client lists and finds only its own Spaces", async () => {
   }
 })
 
+test("only an allowed, exact private id skips Space discovery", async () => {
+  const discover = vi.spyOn(spaceTools, "mcpSpaces")
+  const list = (space: string, limit: string[] | null = null) =>
+    call(db, limit, "list_folders", { space })
+  try {
+    for (const limit of [null, ["private"]]) {
+      const result = await list("private", limit)
+      expect(result.content[0].text).toContain("private-folder")
+    }
+    expect(discover.mock.calls.length).toBe(0)
+
+    // The shared Space named Private makes a name ambiguous, even for an admin.
+    for (const name of ["Private", " private "]) {
+      const result = await list(name)
+      expect(result.isError).toBe(true)
+      expect(result.content[0].text).toContain("private, decoy")
+    }
+    const denied = await list("private", ["decoy"])
+    expect(denied.isError).toBe(true)
+    expect(denied.content[0].text).toContain("list_spaces")
+    expect((await list("work")).content[0].text).toContain("work-folder")
+    expect(discover.mock.calls.length).toBe(4)
+  } finally {
+    discover.mockRestore()
+  }
+})
+
 test("without Private, a create with no Space fails instead of landing in another", async () => {
   // Also with the shared Space named "Private" in the limit.
   const result = await call(db, ["work", "decoy"], "create_folder", {
@@ -411,7 +445,121 @@ test("the limit never adds access: a Space the member left is gone", async () =>
 
   await db.delete(spaceMembers)
 
-  expect(await mcpSpaces(db, { id: "guest", spaceIds: ["work"] })).toEqual([])
+  expect(
+    await spaceTools.mcpSpaces(db, { id: "guest", spaceIds: ["work"] }),
+  ).toEqual([])
+})
+
+test("add_comment keeps SQL and revoked Space ids out of authenticated errors", async () => {
+  const userId = "commenter"
+  await db
+    .insert(users)
+    .values({ id: userId, email: "commenter@example.com", name: "Commenter" })
+  const spaceIds = ["work", "secret"]
+  await db
+    .insert(spaceMembers)
+    .values(spaceIds.map((spaceId) => ({ spaceId, userId })))
+  const { token } = await createAccessToken(db, userId, {
+    name: "CLI",
+    spaceIds,
+  })
+  await db
+    .delete(spaceMembers)
+    .where(
+      and(eq(spaceMembers.userId, userId), eq(spaceMembers.spaceId, "secret")),
+    )
+
+  const add = async (body: string) => {
+    const response = await mcpHandler(
+      new Request(`${origin}/api/mcp`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: ++rpcId,
+          method: "tools/call",
+          params: { name: "add_comment", arguments: { id: "work-doc", body } },
+        }),
+      }),
+    )
+    expect(response.status).toBe(200)
+    return response.text()
+  }
+
+  expect(await add("Allowed")).toContain("threadId")
+  expect(await db.$count(comments, eq(comments.authorId, userId))).toBe(1)
+  const before = await db.$count(commentThreads)
+  await db.execute(
+    sql`alter table comments add constraint reject_body check (body <> 'blocked')`,
+  )
+  try {
+    const failure = await add("blocked")
+    expect(failure).toContain('"isError":true')
+    expect(failure).not.toMatch(
+      /secret|commenter|work-doc|blocked|CLI|query|params|insert|reject_body/i,
+    )
+    expect(failure).toContain("Could not add comment.")
+    expect(await db.$count(commentThreads)).toBe(before)
+  } finally {
+    await db.execute(sql`alter table comments drop constraint reject_body`)
+  }
+})
+
+test.each([
+  [{ id: "missing" }, "No drawing has that id."],
+  [{ id: "bad\0id" }, "null character"],
+  [{ elementId: "gone" }, "No element has that id"],
+  [{ body: " " }, "Write a comment first."],
+  [{ body: "bad\0text" }, "null character"],
+])("add_comment explains a refused input %j", async (args, message) => {
+  const result = await call(db, limited, "add_comment", {
+    id: "work-doc",
+    body: "Hi",
+    ...args,
+  })
+  expect(result.isError).toBe(true)
+  expect(result.content[0].text).toContain(message)
+})
+
+test("add_comment hides a failed drawing lookup before the comment write", async () => {
+  const add = () =>
+    call(db, limited, "add_comment", { id: "work-doc", body: "Hi" })
+  await db.execute(sql`alter table drawings rename column data to unavailable`)
+  try {
+    expect(await add()).toEqual({
+      isError: true,
+      content: [{ type: "text", text: "Could not add comment." }],
+    })
+  } finally {
+    await db.execute(
+      sql`alter table drawings rename column unavailable to data`,
+    )
+  }
+  expect((await add()).isError).not.toBe(true)
+})
+
+test("add_comment checks the container id of bound text before the insert", async () => {
+  const id = "bound-label"
+  const containerId = "box\0id"
+  const data = JSON.stringify({
+    elements: [{ id: containerId }, { id: "label", containerId }],
+  })
+  await db
+    .insert(drawings)
+    .values({ id, name: "Bound label", data, ...inSpace("work") })
+  const before = await db.$count(commentThreads)
+  const result = await call(db, limited, "add_comment", {
+    id,
+    elementId: "label",
+    body: "Hi",
+  })
+  expect(result.isError).toBe(true)
+  expect(result.content[0].text).toContain("null character")
+  expect(await db.$count(commentThreads)).toBe(before)
 })
 
 test("a member can pick only Spaces they can see, and never an empty list", async () => {

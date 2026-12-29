@@ -10,10 +10,10 @@ import { useDelayedVisible } from "@/hooks/use-delayed-visible"
 import { formatAgo } from "@/lib/relative-time"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
+import { CardGrid } from "./CardGrid"
 import {
   CARD_FRAME_CLASS,
   CARD_HOVER_CLASS,
-  GRID_CLASS,
   LoadingGrid,
   Preview,
 } from "./DrawingGallery"
@@ -82,10 +82,11 @@ export function TrashGallery({
   if (units.length === 0) return <>{empty}</>
 
   return (
-    // Mount fade mirrors DrawingGallery — no single-frame pop after skeletons.
-    <div className={cn(GRID_CLASS, "animate-in fade-in-0 duration-200")}>
-      {units.map((unit) =>
-        unit.kind === "folder" ? (
+    <CardGrid
+      ids={units.map(unitId)}
+      renderCard={(index) => {
+        const unit = units[index]
+        return unit.kind === "folder" ? (
           <TrashedFolderCard
             key={unit.folder.id}
             folder={unit.folder}
@@ -99,15 +100,18 @@ export function TrashGallery({
             onRestore={() => onRestoreDrawing(unit.drawing)}
             onDeleteForever={() => onDeleteForever(unit.drawing.id)}
           />
-        ),
-      )}
-    </div>
+        )
+      }}
+    />
   )
 }
 
 type TrashUnit =
   | { kind: "folder"; trashedAt: number; folder: TrashedFolder }
   | { kind: "drawing"; trashedAt: number; drawing: TrashedDrawing }
+
+const unitId = (unit: TrashUnit) =>
+  unit.kind === "folder" ? unit.folder.id : unit.drawing.id
 
 const timestamp = (value: Date | null) =>
   value ? new Date(value).getTime() : 0
@@ -125,6 +129,7 @@ function TrashedDrawingCard({
     // Same stretched-link shape as DrawingCard: the whole card opens the
     // drawing's read-only trashed view, footer actions layer above on z-10.
     <div
+      id={`card-${drawing.id}`}
       data-motion-id={drawing.id}
       className={cn(CARD_FRAME_CLASS, CARD_HOVER_CLASS, "active:scale-[0.99]")}
     >
@@ -182,7 +187,11 @@ function TrashedFolderCard({
     folder.itemCount - folder.drawingCount,
   )
   return (
-    <div data-motion-id={folder.id} className={CARD_FRAME_CLASS}>
+    <div
+      id={`card-${folder.id}`}
+      data-motion-id={folder.id}
+      className={CARD_FRAME_CLASS}
+    >
       <div className="flex aspect-[4/3] items-center justify-center border-b border-hairline">
         <FolderIcon
           className="h-9 w-9 fill-iris/15 text-iris/60"

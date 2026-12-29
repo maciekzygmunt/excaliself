@@ -6,6 +6,12 @@ import {
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import {
+  drawingEditQueryOptions,
+  type PendingDrawingEdit,
+  refreshAfterDecision,
+} from "@/features/drawing-edits/queries"
+import { getDrawingEdit } from "@/features/drawing-edits/server"
 import { useToggleStarDrawing } from "@/features/drawings/mutations"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
 import { getDrawings } from "@/features/drawings/server"
@@ -32,6 +38,7 @@ import {
 } from "./protocol"
 import { useListUpdates } from "./use-list-updates"
 
+vi.mock("@/features/drawing-edits/server", () => ({ getDrawingEdit: vi.fn() }))
 vi.mock("@/features/drawings/server", () => ({
   getDrawings: vi.fn(),
   setDrawingStarred: vi.fn(async () => {}),
@@ -278,6 +285,128 @@ test("the last item leaving Team refetches the member's spaces", async () => {
   queryClient.setQueryData(LIST, [])
   await act(async () => sockets[0].receive(TRASH_CHANGED))
   expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
+})
+
+const proposal = {
+  id: "new",
+  client: "test",
+  summary: "Add a box",
+  base: {},
+  elements: "[]",
+  files: [],
+}
+
+// Let even canceled responses arrive, to exercise late results.
+function delayedEdit(edit: PendingDrawingEdit | null, ms: number) {
+  return () =>
+    new Promise<PendingDrawingEdit | null>((resolve) =>
+      setTimeout(() => resolve(edit), ms),
+    )
+}
+
+function watchEdits() {
+  const { queryClient } = renderListUpdates()
+  sockets[0].open()
+  const options = drawingEditQueryOptions("d1")
+  queryClient.setQueryDefaults(options.queryKey, { staleTime: 300_000 })
+  const observer = new QueryObserver(queryClient, options)
+  const mount = () => observer.subscribe(() => {})
+  const get = vi.mocked(getDrawingEdit).mockReset()
+  return { queryClient, options, observer, mount, get }
+}
+
+test("an edit overtaking the first read reaches the mounted card", async () => {
+  const { observer, mount, get } = watchEdits()
+  vi.spyOn(sockets[0], "send").mockImplementation(() =>
+    sockets[0].receive(PONG),
+  )
+  get.mockImplementationOnce(delayedEdit(null, 1000))
+  const stop = mount()
+  await vi.advanceTimersByTimeAsync(10)
+  get.mockImplementation(delayedEdit(proposal, 50))
+  await vi.advanceTimersByTimeAsync(200)
+  sockets[0].receive(editsChanged("d1"))
+  await vi.advanceTimersByTimeAsync(50)
+  expect(observer.getCurrentResult().data).toEqual(proposal)
+  expect(get.mock.calls[0][0].signal?.aborted).toBe(true)
+  // Past both the late null and the app's five-minute stale time.
+  await vi.advanceTimersByTimeAsync(305_000 - 260)
+  expect(observer.getCurrentResult().data).toEqual(proposal)
+  expect(get).toHaveBeenCalledTimes(2)
+  stop()
+})
+
+test.each(["cold", "warm"])(
+  "an edit stops a %s loader prefetch until mount",
+  async (cache) => {
+    const { queryClient, options, observer, mount, get } = watchEdits()
+    if (cache === "warm") queryClient.setQueryData(options.queryKey, null)
+    get
+      .mockImplementationOnce(delayedEdit({ ...proposal, id: "old" }, 1000))
+      .mockResolvedValue(proposal)
+    const loading = queryClient.prefetchQuery({ ...options, staleTime: 0 })
+    await act(async () => sockets[0].receive(editsChanged("d1")))
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(get.mock.calls[0][0].signal?.aborted).toBe(true)
+    await loading
+    const stop = mount()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(observer.getCurrentResult().data).toEqual(proposal)
+    expect(get).toHaveBeenCalledTimes(2)
+    stop()
+  },
+)
+
+test("reconnect replaces the first read and leaving aborts its replacement", async () => {
+  const { queryClient, options, mount, get } = watchEdits()
+  sockets[0].close(1006)
+  waitOutBackoff()
+  get.mockImplementation(delayedEdit(proposal, 50))
+  const stop = mount()
+  await act(async () => sockets[1].open())
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(get.mock.calls[0][0].signal?.aborted).toBe(true)
+  stop()
+  expect(get.mock.calls[1][0].signal?.aborted).toBe(true)
+  await vi.advanceTimersByTimeAsync(50)
+  expect(queryClient.getQueryData(options.queryKey)).toBeUndefined()
+})
+
+test("the card reuses a completed prefetch and refreshes once per edit", async () => {
+  const { queryClient, options, observer, mount, get } = watchEdits()
+  get.mockResolvedValueOnce(null).mockResolvedValue(proposal)
+  await queryClient.prefetchQuery(options)
+  const stop = mount()
+  expect(get).toHaveBeenCalledTimes(1)
+  await act(async () => sockets[0].receive(editsChanged("d1")))
+  expect(observer.getCurrentResult().data).toEqual(proposal)
+  expect(get).toHaveBeenCalledTimes(2)
+  stop()
+})
+
+test("Apply awaits the replacement refresh even if the card unmounts", async () => {
+  const { queryClient, options, mount, get } = watchEdits()
+  queryClient.setQueryData(options.queryKey, proposal)
+  get.mockImplementation(delayedEdit(null, 100))
+  const stop = mount()
+  const apply = queryClient.getMutationCache().build(queryClient, {
+    mutationFn: async () => true,
+    onSettled: () => refreshAfterDecision(queryClient, "d1"),
+  })
+  const settled = apply.execute(undefined)
+  await vi.advanceTimersByTimeAsync(10)
+  sockets[0].receive(editsChanged("d1"))
+  await vi.advanceTimersByTimeAsync(1)
+  stop()
+  await vi.advanceTimersByTimeAsync(89)
+  expect(apply.state.status).toBe("pending")
+  await vi.advanceTimersByTimeAsync(10)
+  await settled
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(queryClient.getQueryData(options.queryKey)).toBeNull()
+  // A later decision after unmount should only mark the query stale.
+  await refreshAfterDecision(queryClient, "d1")
+  expect(get).toHaveBeenCalledTimes(2)
 })
 
 test("a library change during the first download is loaded after it", async () => {

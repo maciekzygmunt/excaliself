@@ -136,6 +136,9 @@ Search finds drawings by title and by the text inside them. It is in the toolbar
 on **All drawings** and on folder pages, and in the command palette. In a
 drawing with a lot of text, search reads only the first 10,000 characters.
 
+Your browser's own find (<kbd>⌘F</kbd> or <kbd>Ctrl F</kbd>) sees only the cards
+near the part of a long list on your screen. Use this search to find the rest.
+
 On **All drawings**, **Folder** next to the search shows the drawings of one
 folder, or the **Unfiled** ones, which are in no folder. Type to find a folder.
 Add a parent's name, such as "platform archive", when several folders have the
@@ -150,6 +153,10 @@ without them.
 
 Press <kbd>⌘K</kbd> or <kbd>Ctrl K</kbd> to find a drawing, go to a page, or
 run an action such as **New drawing**, **Rename**, or **Move to folder**.
+
+When many drawings match, the palette lists the best 50 and says how many there
+are. Type more to narrow them down, or search on **All drawings**, which has no
+limit.
 
 ## Export
 

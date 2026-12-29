@@ -596,5 +596,7 @@ export const commentReads = pgTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.userId, table.threadId] }),
+    // Deleting a thread deletes its reads.
+    byThread: index("comment_reads_thread").on(table.threadId),
   }),
 )

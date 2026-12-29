@@ -38,6 +38,7 @@ const anchor = z.union([
 ])
 const REFUSALS = {
   empty: m.comments_error_empty,
+  "invalid-text": m.comments_error_invalid_text,
   "too-long": () => m.comments_error_too_long({ max: MAX_COMMENT_LENGTH }),
   resolved: m.comments_error_resolved,
   "no-drawing": m.comments_error_no_drawing,

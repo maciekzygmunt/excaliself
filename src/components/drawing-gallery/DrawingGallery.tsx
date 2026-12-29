@@ -64,12 +64,9 @@ import { formatAgo } from "@/lib/relative-time"
 import { cn } from "@/lib/utils"
 import { m } from "@/paraglide/messages"
 import { DEFAULT_SORT, type SortOrder, sortDrawings } from "./browse"
+import { CardGrid, GRID_CLASS } from "./CardGrid"
 import { SelectionCheckbox } from "./SelectionCheckbox"
 import { useGallerySelection } from "./selection"
-
-// Shared with TrashGallery so browse and trash stay one grid language.
-export const GRID_CLASS =
-  "grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4"
 
 /** The card's resting frame (the Etched card recipe: top-lit gradient over
  * a hairline border); interactive cards layer hover/active on top. The browser
@@ -184,26 +181,28 @@ export function DrawingGallery({
 
   return (
     <ListMotion ids={order}>
-      {/* Mount fade so the swap from skeletons isn't a single-frame pop.
-          Reduced-motion keeps it: opacity-only is already the gentle form. */}
-      <div className={cn(GRID_CLASS, "animate-in fade-in-0 duration-200")}>
-        {sorted.map((drawing) => (
-          <DrawingCard
-            key={drawing.id}
-            drawing={drawing}
-            folder={
-              drawing.folderId ? foldersById.get(drawing.folderId) : undefined
-            }
-            {...cardSpace(drawing.space)}
-            live={live.get(drawing.id) ?? null}
-            onTrash={onTrash}
-            onMoveToSpace={onMoveToSpace}
-            checked={selection.selected.has(drawing.id)}
-            selecting={selecting}
-            onToggle={selectable ? selection.toggle : undefined}
-          />
-        ))}
-      </div>
+      <CardGrid
+        ids={order}
+        renderCard={(index) => {
+          const drawing = sorted[index]
+          return (
+            <DrawingCard
+              key={drawing.id}
+              drawing={drawing}
+              folder={
+                drawing.folderId ? foldersById.get(drawing.folderId) : undefined
+              }
+              {...cardSpace(drawing.space)}
+              live={live.get(drawing.id) ?? null}
+              onTrash={onTrash}
+              onMoveToSpace={onMoveToSpace}
+              checked={selection.selected.has(drawing.id)}
+              selecting={selecting}
+              onToggle={selectable ? selection.toggle : undefined}
+            />
+          )
+        }}
+      />
       {selecting && (
         <Suspense fallback={null}>
           <SelectionBar
@@ -283,6 +282,7 @@ const DrawingCard = memo(function DrawingCard({
 }) {
   return (
     <div
+      id={`card-${drawing.id}`}
       data-motion-id={drawing.id}
       className={cn(
         CARD_FRAME_CLASS,
@@ -536,6 +536,9 @@ function CardActions({
   )
 }
 
+/** URLs of the previews shown before. A card that scrolls back doesn't fade in. */
+const shownPreviews = new Set<string>()
+
 /** A card's preview: an SVG the server renders and the browser caches. */
 export function Preview({
   drawing,
@@ -543,7 +546,7 @@ export function Preview({
   drawing: Pick<Drawing, "id" | "name" | "updatedAt">
 }) {
   const src = drawingPreviewUrl(drawing)
-  const [ready, setReady] = useState(false)
+  const [ready, setReady] = useState(() => shownPreviews.has(src))
   // By URL, so an edited drawing starts over.
   const [failed, setFailed] = useState({ src, times: 0 })
   const failures = failed.src === src ? failed.times : 0
@@ -567,8 +570,11 @@ export function Preview({
   // A server-rendered image can settle before React listens for its events.
   const settle = useCallback((img: HTMLImageElement | null) => {
     if (!img?.complete) return
-    if (img.naturalWidth > 0) setReady(true)
-    else setFailed({ src: img.getAttribute("src") ?? "", times: 1 })
+    const src = img.getAttribute("src") ?? ""
+    if (img.naturalWidth > 0) {
+      shownPreviews.add(src)
+      setReady(true)
+    } else setFailed({ src, times: 1 })
   }, [])
 
   return (
@@ -592,7 +598,10 @@ export function Preview({
           loading="lazy"
           decoding="async"
           draggable={false}
-          onLoad={() => setReady(true)}
+          onLoad={() => {
+            shownPreviews.add(src)
+            setReady(true)
+          }}
           onError={fail}
           // Reduced-motion keeps the fade: opacity-only is already the gentle form.
           //

@@ -184,7 +184,7 @@ export function PhoneHeader() {
         data-phone-actions
         inert={down}
         className={cn(
-          "pointer-events-none fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+16px)] z-20 flex gap-2 transition-[translate,opacity] duration-200 ease-enter group-has-[[data-selection-bar]]/sidebar-wrapper:hidden md:hidden",
+          "pointer-events-none fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+16px)] z-20 flex gap-2 transition-[translate,opacity] duration-200 ease-enter has-[~*_[data-selection-bar]]:hidden md:hidden",
           down &&
             "opacity-0 motion-safe:translate-y-[calc(100%+env(safe-area-inset-bottom)+16px)]",
         )}
