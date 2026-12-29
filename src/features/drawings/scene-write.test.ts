@@ -3,7 +3,7 @@ import { PgDialect } from "drizzle-orm/pg-core"
 import { expect, test } from "vitest"
 import { drawingFiles, drawings, type Space } from "@/db/schema"
 import { MAX_DRAWING_IMAGE_BYTES } from "@/features/collab/room-files"
-import { editableBy } from "@/features/spaces/access"
+import { editableBy, inPrivateSpaceOf } from "@/features/spaces/access"
 import { expectCondition } from "@/features/spaces/expect-condition"
 import { writeDrawingScene } from "./scene-write"
 
@@ -34,36 +34,45 @@ function fakeDb(options: {
   const calls: Call[] = []
   const tx = {
     select: () => ({
-      from: (table: unknown) => {
-        const chain = {
-          leftJoin: () => chain,
-          where: (where: SQL) => {
-            calls.push({ kind: "select", table, where })
-            if (table === drawingFiles)
-              return Promise.resolve(
-                (options.storedFileIds ?? []).map((fileId) => ({
-                  fileId,
-                  size: options.storedSize ?? 4,
-                })),
-              )
-            // A target with no space is Private.
-            return Promise.resolve(
-              options.target ? [{ space: "private", ...options.target }] : [],
-            )
+      from: (table: unknown) => ({
+        leftJoin: () => ({
+          where: (where: SQL) => ({
+            for: (strength: string, lock: { of: unknown }) => {
+              expect(strength).toBe("no key update")
+              expect(lock.of).toBe(drawings)
+              calls.push({ kind: "select", table, where })
+              return options.target
+                ? [{ space: "private", ...options.target }]
+                : []
+            },
+          }),
+        }),
+        where: (where: SQL) => where, // no-share subquery
+      }),
+    }),
+    $with: () => ({ as: (update: Call) => update }),
+    with: (update: Call) => ({
+      select: () => ({
+        from: () => ({
+          leftJoin: (table: unknown, on: SQL) => {
+            expect(table).toBe(drawingFiles)
+            expect(toParams(on)).toEqual([options.target?.id])
+            calls.push(update)
+            if (options.updateHits === false) return []
+            if (!options.storedFileIds?.length)
+              return [{ fileId: null, size: null }]
+            return options.storedFileIds.map((fileId) => ({
+              fileId,
+              size: options.storedSize ?? 4,
+            }))
           },
-        }
-        return chain
-      },
+        }),
+      }),
     }),
     update: (table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
         where: (where: SQL) => ({
-          returning: () => {
-            calls.push({ kind: "update", table, set, where })
-            return Promise.resolve(
-              options.updateHits === false ? [] : [{ id: "d1" }],
-            )
-          },
+          returning: () => ({ kind: "update", table, set, where }),
         }),
       }),
     }),
@@ -90,7 +99,10 @@ function fakeDb(options: {
     }),
   }
   const db = {
-    transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(tx),
+    transaction: (fn: (tx: unknown) => Promise<unknown>, config: unknown) => {
+      expect(config).toEqual({ isolationLevel: "read committed" })
+      return fn(tx)
+    },
   } as unknown as Parameters<typeof writeDrawingScene>[0]
   return { db, calls }
 }
@@ -138,6 +150,7 @@ test("the gate is one statement: access rule, not trashed, and whether it is sha
     MAX_IMAGE_BYTES,
   )
 
+  expect(calls.map((call) => call.kind)).toEqual(["select", "update"])
   const gate = calls[0] as Extract<Call, { kind: "select" }>
   expect(gate.table).toBe(drawings)
   expectCondition(gate.where, editableBy(drawings, "user-1"))
@@ -385,9 +398,7 @@ test("a stored file the scene still uses is kept, even if the payload lacks it",
   expect(calls.some((call) => call.kind === "delete")).toBe(false)
 })
 
-// Spec §5.5's single-writer invariant has to survive another tab of the
-// owner's minting a link between the gate and the write.
-test("a share or a move to a shared space between the gate and the write still refuses the save", async () => {
+test("a share committed while the gate waited for the lock still refuses the save", async () => {
   const { db, calls } = fakeDb({
     target: { id: "d1", shareId: null },
     updateHits: false,
@@ -409,7 +420,7 @@ test("a share or a move to a shared space between the gate and the write still r
   // and the files must not be reconciled behind a write that never landed.
   const update = calls.find((call) => call.kind === "update")
   expect(toSql(update?.where as SQL)).toContain("not exists")
-  expect(toSql(update?.where as SQL)).toContain(`"drawings"."space" = $`)
+  expectCondition(update?.where as SQL, inPrivateSpaceOf(drawings, "user-1"))
   expect(calls.some((call) => call.kind === "insert")).toBe(false)
   expect(calls.some((call) => call.kind === "delete")).toBe(false)
 })
