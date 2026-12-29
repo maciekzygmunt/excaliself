@@ -1,4 +1,4 @@
-// Solo scene save, kept out of server.ts so tests can drive it with a fake db.
+// Solo scene save, kept out of server.ts so tests can drive it directly.
 
 import { randomUUID } from "node:crypto"
 import { and, eq, inArray, isNull, notExists, sql } from "drizzle-orm"
@@ -9,11 +9,7 @@ import {
   parseFileUpload,
   type RoomFileUpload,
 } from "@/features/collab/room-files"
-import {
-  editableBy,
-  inPrivateSpaceOf,
-  isSharedSpace,
-} from "@/features/spaces/access"
+import { editableBy, inPrivateSpaceOf } from "@/features/spaces/access"
 import { bodyToBytes, bytesToDataUrl } from "./file-bytes"
 import type { PersistedFile } from "./scene"
 import { sceneRevision, storedSceneRevision } from "./scene-revision"
@@ -83,26 +79,32 @@ export async function writeDrawingScene(
   const save = async (tx: Db) => {
     const now = new Date()
 
-    // One query for both gates, so the share check never answers for a drawing
-    // the caller can't access.
+    // Exclude Room drawings before taking a lock. A stale solo tab should
+    // be able to join the Room even while it is saving or accepting uploads.
+    const live = and(eq(drawings.id, id), isNull(drawings.deletedAt))
+    const solo = and(
+      live,
+      inPrivateSpaceOf(drawings, userId),
+      notExists(
+        tx.select({ one: sql`1` }).from(shares).where(eq(shares.drawingId, id)),
+      ),
+    )
     const [target] = await tx
-      .select({ id: drawings.id, space: drawings.space, shareId: shares.id })
+      .select({ id: drawings.id })
       .from(drawings)
-      .leftJoin(shares, eq(shares.drawingId, drawings.id))
-      .where(
-        and(
-          eq(drawings.id, id),
-          editableBy(drawings, userId),
-          isNull(drawings.deletedAt),
-        ),
-      )
-      .for("no key update", { of: drawings })
+      .where(solo)
+      .for("no key update")
     if (!target) {
+      // Only classify the refusal here. Even if sharing ended in between,
+      // we never write without having locked the drawing.
+      const [editable] = await tx
+        .select({ id: drawings.id })
+        .from(drawings)
+        .where(and(live, editableBy(drawings, userId)))
+      if (editable) return { status: "shared" as const }
       if (revisions) return { status: "conflict" as const }
       throw new Error("Drawing not found")
     }
-    if (target.shareId || isSharedSpace(target.space))
-      return { status: "shared" as const }
 
     // A share, save, upload or sweep may have committed while the gate
     // waited for the drawing lock. READ COMMITTED gives this next statement
@@ -116,15 +118,7 @@ export async function writeDrawingScene(
       })
       .where(
         and(
-          eq(drawings.id, id),
-          inPrivateSpaceOf(drawings, userId),
-          isNull(drawings.deletedAt),
-          notExists(
-            tx
-              .select({ one: sql`1` })
-              .from(shares)
-              .where(eq(shares.drawingId, id)),
-          ),
+          solo,
           revisions
             ? inArray(storedSceneRevision(drawings.data), revisions)
             : undefined,

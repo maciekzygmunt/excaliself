@@ -1,22 +1,45 @@
+import { randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
-import { beforeAll, expect, test } from "vitest"
+import { beforeAll, expect, test, vi } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
-import { drawingFiles, drawings } from "@/db/schema"
+import {
+  drawingFiles,
+  drawings,
+  shares,
+  spaceMembers,
+  TEAM_SPACE,
+  users,
+} from "@/db/schema"
 import { writeDrawingScene } from "./scene-write"
 
+// Three four-byte images fill a drawing.
+vi.mock("@/features/collab/room-files", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/collab/room-files")>()),
+  MAX_DRAWING_IMAGE_BYTES: 12,
+}))
+
+const owner = demoAdmin.id
+const viewer = "viewer"
 let db: Db
 beforeAll(async () => {
   db = await createPreviewDb()
-  await db.insert(drawings).values(
-    ["empty", "solo", "other", "rollback"].map((id) => ({
-      id,
-      name: id,
-      createdBy: demoAdmin.id,
-    })),
-  )
+  await db
+    .insert(users)
+    .values({ id: viewer, name: viewer, email: "viewer@example.org" })
+  await db
+    .insert(spaceMembers)
+    .values({ spaceId: TEAM_SPACE, userId: viewer, permission: "view" })
 }, 30_000)
+
+async function createDrawing(space = "private") {
+  const id = randomUUID()
+  await db
+    .insert(drawings)
+    .values({ id, name: id, createdBy: owner, space, updatedAt: new Date(0) })
+  return id
+}
 
 const image = (fileId: string) => ({
   fileId,
@@ -25,12 +48,12 @@ const image = (fileId: string) => ({
 const save = (
   id: string,
   ids: string[],
-  uploads: string[],
+  uploads: string[] = ids,
   keepFileIds: string[] = [],
 ) =>
   writeDrawingScene(
     db,
-    demoAdmin.id,
+    owner,
     {
       id,
       data: JSON.stringify({
@@ -54,34 +77,150 @@ const stored = async (id: string) =>
 const drawing = async (id: string) =>
   (await db.select().from(drawings).where(eq(drawings.id, id)))[0]
 
-test("a drawing with no files still saves its scene", async () => {
-  expect(await save("empty", ["unavailable"], [])).toMatchObject({
+test("a drawing with no files still saves its scene, search text and edit time", async () => {
+  const id = await createDrawing()
+  const data = JSON.stringify({ elements: [{ type: "text", text: "Login" }] })
+  const result = await writeDrawingScene(
+    db,
+    owner,
+    { id, data, files: [] },
+    1024,
+  )
+  expect(result).toEqual({
     status: "saved",
-    missingFileIds: ["unavailable"],
+    missingFileIds: [],
+    overCapFileIds: [],
+    evictedFiles: [],
+    updatedAt: expect.any(Date),
   })
-  expect(JSON.parse((await drawing("empty")).data).elements).toEqual([
-    { type: "image", fileId: "unavailable" },
-  ])
+  const row = await drawing(id)
+  expect(row).toMatchObject({ data, searchText: "Login" })
+  expect(row.updatedAt.getTime()).toBeGreaterThan(0)
+})
+
+test.each(["link", "team"])(
+  "a %s drawing refuses solo saves and hides its status from non-editors",
+  async (kind) => {
+    const id = await createDrawing(kind === "team" ? TEAM_SPACE : "private")
+    if (kind === "link")
+      await db.insert(shares).values({ id, token: id, drawingId: id })
+    const before = await drawing(id)
+    expect(await save(id, ["late"])).toEqual({ status: "shared" })
+    await expect(
+      writeDrawingScene(
+        db,
+        viewer,
+        { id, data: "{}", files: [image("late")] },
+        1024,
+      ),
+    ).rejects.toThrow("Drawing not found")
+    expect(await drawing(id)).toEqual(before)
+    expect(await stored(id)).toEqual([])
+  },
+)
+
+test("a trashed drawing is as inaccessible as a missing one", async () => {
+  const id = await createDrawing()
+  await db
+    .update(drawings)
+    .set({ deletedAt: new Date() })
+    .where(eq(drawings.id, id))
+  await expect(save(id, ["late"])).rejects.toThrow("Drawing not found")
+  await expect(save(randomUUID(), ["late"])).rejects.toThrow(
+    "Drawing not found",
+  )
+  expect(await stored(id)).toEqual([])
 })
 
 test("reconciliation keeps live and undo images and ignores other drawings", async () => {
-  await save("other", ["lost"], ["lost"])
-  const ids = ["live", "undo", "drop"]
-  expect(await save("solo", ids, ids)).toMatchObject({
-    status: "saved",
-    missingFileIds: [],
-  })
-  expect(await save("solo", ["live", "lost"], [], ["undo"])).toMatchObject({
+  const other = await createDrawing()
+  const solo = await createDrawing()
+  await save(other, ["lost"])
+  await save(solo, ["live", "undo", "drop"])
+  // The tab hasn't fetched the live image yet. Its bytes must survive.
+  expect(
+    await save(solo, ["live", "lost", "new"], ["new"], ["undo"]),
+  ).toMatchObject({
     status: "saved",
     missingFileIds: ["lost"],
+    overCapFileIds: [],
+    evictedFiles: [],
   })
-  expect(await stored("solo")).toEqual(["live", "undo"])
-  expect(await stored("other")).toEqual(["lost"])
+  expect(await stored(solo)).toEqual(["live", "new", "undo"])
+  expect(await stored(other)).toEqual(["lost"])
+})
+
+test("a deleted image frees room for a new upload", async () => {
+  const id = await createDrawing()
+  await save(id, ["a", "b", "deleted"])
+  const data = JSON.stringify({
+    elements: ["a", "b", "deleted", "new"].map((fileId) => ({
+      type: "image",
+      fileId,
+      isDeleted: fileId === "deleted",
+    })),
+  })
+  expect(
+    await writeDrawingScene(
+      db,
+      owner,
+      { id, data, files: [image("new")] },
+      1024,
+    ),
+  ).toMatchObject({
+    status: "saved",
+    overCapFileIds: [],
+  })
+  expect(await stored(id)).toEqual(["a", "b", "new"])
+})
+
+test("invalid and oversized uploads leave their live images missing", async () => {
+  const id = await createDrawing()
+  const data = JSON.stringify({
+    elements: ["lost", "bad", "big"].map((fileId) => ({
+      type: "image",
+      fileId,
+    })),
+  })
+  const files = [
+    { fileId: "bad", dataUrl: "data:text/html;base64,QQ==" },
+    image("big"),
+  ]
+  expect(
+    await writeDrawingScene(db, owner, { id, data, files }, 3),
+  ).toMatchObject({
+    status: "saved",
+    missingFileIds: ["lost", "bad", "big"],
+    overCapFileIds: [],
+  })
+  expect(await stored(id)).toEqual([])
+})
+
+test("repeated uploads count once and over-cap images aren't reported missing too", async () => {
+  const id = await createDrawing()
+  await save(id, ["a", "b"])
+  expect(await save(id, ["a", "b", "fits", "over"])).toMatchObject({
+    status: "saved",
+    missingFileIds: [],
+    overCapFileIds: ["over"],
+  })
+  expect(await stored(id)).toEqual(["a", "b", "fits"])
+})
+
+test("an image kept for undo gives up its bytes to a new one at the cap", async () => {
+  const id = await createDrawing()
+  await save(id, ["a", "b", "undo"])
+  expect(await save(id, ["a", "b", "new"], ["new"], ["undo"])).toMatchObject({
+    status: "saved",
+    overCapFileIds: [],
+    evictedFiles: [image("undo")],
+  })
+  expect(await stored(id)).toEqual(["a", "b", "new"])
 })
 
 test("a failed file insert rolls back both the scene and file removal", async () => {
-  const id = "rollback"
-  await save(id, ["original"], ["original"])
+  const id = await createDrawing()
+  await save(id, ["original"])
   const before = await drawing(id)
   // Duplicate file ids violate the per-drawing unique index.
   await expect(save(id, ["new"], ["new", "new"])).rejects.toThrow()
