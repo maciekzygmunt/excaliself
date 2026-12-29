@@ -20,6 +20,18 @@ pnpm lint
 
 The tests need Node 22.
 
+### Rerunning tests as you edit
+
+For repeated changes, start Vitest once and leave it running in a terminal:
+
+```bash
+pnpm test:watch src/features/mcp/scene/library.test.ts
+```
+
+Saving the test or a module it imports reruns the affected tests in your
+selection. Press `q` to quit. The full pre-PR check above still runs once
+and exits.
+
 ## Updating Excalidraw
 
 `@excalidraw/excalidraw` is pinned to an exact pre-release build from

@@ -8,6 +8,7 @@
     "dev:preview": "PREVIEW_MODE=true pnpm dev",
     "build": "vite build",
     "preview": "vite preview",
+    "test:watch": "vitest --watch",
     "test": "vitest run",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
