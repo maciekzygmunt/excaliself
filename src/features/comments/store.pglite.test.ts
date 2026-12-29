@@ -229,6 +229,7 @@ test("a view-only client's first comment shares its pin's author and time", asyn
   ])
   expect(first[0].id).not.toBe(id)
 
+  const before = await db.$count(commentThreads)
   await expect(
     createThread(db, { ...client, spaceIds: ["private"] }, input),
   ).rejects.toMatchObject({ reason: "no-drawing" })
@@ -236,6 +237,7 @@ test("a view-only client's first comment shares its pin's author and time", asyn
   await expect(createThread(db, client, input)).rejects.toMatchObject({
     reason: "no-drawing",
   })
+  expect(await db.$count(commentThreads)).toBe(before)
 })
 
 test("body validation comes before the missing drawing refusal", async () => {

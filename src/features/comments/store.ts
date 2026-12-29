@@ -73,25 +73,6 @@ const person = (
 
 const userFields = { name: users.name, email: users.email, image: users.image }
 
-/** The drawing, if `actor` can see it. Writes also need it untrashed. */
-async function findDrawing(
-  db: Db,
-  actor: Actor,
-  drawingId: string,
-  forWrite: boolean,
-) {
-  const [drawing] = await db
-    .select({ id: drawings.id })
-    .from(drawings)
-    .where(
-      and(
-        eq(drawings.id, drawingId),
-        (forWrite ? visibleLiveTo : visibleTo)(drawings, actor),
-      ),
-    )
-  if (!drawing) throw new CommentRefused("no-drawing")
-}
-
 /** A thread on an untrashed drawing `actor` can see. */
 const writableThread = (
   db: Pick<Db, "select">,
