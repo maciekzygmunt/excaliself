@@ -14,21 +14,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Check for app changes
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash .github/app-scope.sh
 
       # Keep in sync with the Dockerfile.
       - uses: pnpm/action-setup@v6
+        if: steps.scope.outputs.skip != 'true'
         with:
           version: 11.14.0
 
       - uses: actions/setup-node@v7
+        if: steps.scope.outputs.skip != 'true'
         with:
           node-version: 22
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
+      - if: steps.scope.outputs.skip != 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.scope.outputs.skip != 'true'
+        run: pnpm typecheck
       # Fails on a missing translation, variable or plural form.
-      - run: pnpm i18n:check
-      - run: pnpm lint
-      - run: pnpm test
-      # No build step: the Docker workflow builds the app on every PR and main.
+      - if: steps.scope.outputs.skip != 'true'
+        run: pnpm i18n:check
+      - if: steps.scope.outputs.skip != 'true'
+        run: pnpm lint
+      - if: steps.scope.outputs.skip != 'true'
+        run: pnpm test
+      # No build step: the Docker workflow builds the app on app PRs and main.
