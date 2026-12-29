@@ -120,13 +120,11 @@ function makeTrashedDrawing(
 ): TrashedDrawing {
   return {
     name: `Drawing ${overrides.id}`,
-    searchText: "",
     folderId: null,
     space: "private",
     createdBy: "user-1",
     deletedBy: null,
     deletedByName: null,
-    starred: false,
     deletedAt: daysAgo(5),
     trashRootId: overrides.id,
     createdAt: new Date("2026-01-01T00:00:00Z"),
