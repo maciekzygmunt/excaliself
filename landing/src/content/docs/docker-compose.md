@@ -81,6 +81,9 @@ location / {
 }
 ```
 
+The app compresses large pages, so a proxy that rewrites HTML, such as nginx
+with `sub_filter`, also needs `proxy_set_header Accept-Encoding "";`.
+
 ## Upgrade or pin a version
 
 ```bash

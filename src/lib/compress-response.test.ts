@@ -21,27 +21,30 @@ beforeEach(() => {
   zlib.fails = false
 })
 
-const CHROME =
-  "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
-const FIREFOX = "Mozilla/5.0 (Macintosh; rv:162.0) Gecko/20100101 Firefox/162.0"
-const SAFARI =
-  "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15"
-const CHROME_ON_IPHONE =
-  "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/158.0 Mobile/15E148 Safari/604.1"
-
 const PAGE = "<p>drawing</p>".repeat(500)
 
-/** A page load from the address bar. */
-const ask = (headers: Record<string, string> = {}) =>
-  new Request("http://app.test/draw", {
+/** A page load from the address bar. An empty header is left out. */
+const ask = (headers: Record<string, string> = {}, path = "/draw") => {
+  const request = new Request(`http://app.test${path}`, {
     headers: {
       "accept-encoding": "gzip, deflate, br, zstd",
       "sec-fetch-site": "none",
       "sec-fetch-mode": "navigate",
-      "user-agent": CHROME,
+      "sec-fetch-user": "?1",
       ...headers,
     },
   })
+  for (const [name, value] of Object.entries(headers))
+    if (!value) request.headers.delete(name)
+  return request
+}
+
+/** The app's own call to a server fn. */
+const FETCH = {
+  "sec-fetch-site": "same-origin",
+  "sec-fetch-mode": "cors",
+  "sec-fetch-user": "",
+}
 
 const page = (headers: Record<string, string> = {}, body: BodyInit = PAGE) =>
   new Response(body, {
@@ -103,11 +106,11 @@ test("headers describe the compressed body and keep the rest", () => {
   expect(headers.getSetCookie()).toEqual(["a=1", "b=2"])
 })
 
+const markedAnswer = () =>
+  page({ "content-type": "application/json", [COMPRESS_HEADER]: "1" })
+
 test("a marked answer is compressed, and the mark stays on the server", () => {
-  const { headers } = compressResponse(
-    ask(),
-    page({ "content-type": "application/json", [COMPRESS_HEADER]: "1" }),
-  )
+  const { headers } = compressResponse(ask(FETCH), markedAnswer())
   expect(headers.get("content-encoding")).toBe("br")
   expect(headers.has(COMPRESS_HEADER)).toBe(false)
 })
@@ -122,28 +125,61 @@ test.each([
   expect(compressResponse(ask(), response)).toBe(response)
 })
 
-test.each([
-  ["the address bar", "none", "navigate", CHROME, "br"],
-  ["Firefox's address bar", "none", "navigate", FIREFOX, "br"],
-  ["Safari's address bar", "none", "navigate", SAFARI, null],
-  ["Chrome on an iPhone", "none", "navigate", CHROME_ON_IPHONE, null],
-  ["the app's own link", "same-origin", "navigate", SAFARI, "br"],
-  ["the app's own fetch", "same-origin", "cors", SAFARI, "br"],
-  ["a link on another site", "cross-site", "navigate", CHROME, null],
-  ["a sibling subdomain", "same-site", "navigate", CHROME, null],
-  ["the offline worker", "same-origin", "same-origin", CHROME, null],
-  ["a browser that does not say", "", "", CHROME, null],
-])("a request from %s", (_, site, mode, agent, encoding) => {
-  const request = ask({ "user-agent": agent })
-  for (const [name, value] of [
-    ["sec-fetch-site", site],
-    ["sec-fetch-mode", mode],
-  ])
-    if (value) request.headers.set(name, value)
-    else request.headers.delete(name)
+const ID = "3f0c1f3e-7d2b-4c55-9a1e-0b8f6c2d4e5a"
 
+test.each(["/draw", "/drawings", "/trash", `/draw/${ID}`, `/folder/${ID}`])(
+  "%s has no room for free text",
+  (path) => {
+    const sent = compressResponse(ask({}, path), page())
+    expect(sent.headers.get("content-encoding")).toBe("br")
+  },
+)
+
+// Each of these shows words someone else can pick next to private names.
+test.each([
+  "/drawings?q=guess",
+  "/draw?space=guess",
+  "/draw/guess",
+  `/draw/${ID}?guess`,
+  `/draw/${ID}/guess`,
+  `/folder/guess%20${ID}`,
+  "/guess",
+  "//draw",
+  "/login?redirect=guess",
+])("%s goes out plain", (path) => {
+  const response = page()
+  expect(compressResponse(ask({}, path), response)).toBe(response)
+})
+
+// What Chromium, Firefox and WebKit send, measured.
+test.each([
+  ["a link in the app", "same-origin", "navigate", "?1", "br"],
+  ["the app moving on by itself", "same-origin", "navigate", "", null],
+  ["Safari's address bar", "none", "navigate", "", null],
+  ["a click on another site", "cross-site", "navigate", "?1", null],
+  ["a sibling subdomain", "same-site", "navigate", "?1", null],
+  ["the offline worker", "same-origin", "same-origin", "", null],
+  ["the app's own fetch", "same-origin", "cors", "", null],
+  ["a browser that does not say", "", "", "", null],
+])("a page asked for by %s", (_, site, mode, user, encoding) => {
+  const request = ask({
+    "sec-fetch-site": site,
+    "sec-fetch-mode": mode,
+    "sec-fetch-user": user,
+  })
   const sent = compressResponse(request, page())
   expect(sent.headers.get("content-encoding")).toBe(encoding)
+})
+
+test.each([
+  ["another site", { ...FETCH, "sec-fetch-site": "cross-site" }],
+  ["a page load", { ...FETCH, "sec-fetch-mode": "navigate" }],
+  ["a clicked link", { "sec-fetch-site": "same-origin" }],
+  ["a browser that does not say", { ...FETCH, "sec-fetch-site": "" }],
+])("a marked answer asked for by %s goes out plain", (_, headers) => {
+  const response = markedAnswer()
+  expect(compressResponse(ask(headers), response)).toBe(response)
+  expect(response.headers.has(COMPRESS_HEADER)).toBe(false)
 })
 
 test("each part of a streamed page arrives before the next is made", async () => {

@@ -4,9 +4,9 @@ import { constants, createBrotliCompress, createGzip } from "node:zlib"
 
 /**
  * Set by a server fn whose answer may be compressed. Only for a long answer
- * where one person's text never sits next to text they may not read: the size
- * of a compressed answer tells a little about its text (the BREACH attack).
- * The drawings list does mix them.
+ * that repeats nothing from the request, and where everyone whose text is in
+ * it may read all of it: the size of a compressed answer tells a little about
+ * its text (the BREACH attack). The drawings list mixes private and shared text.
  */
 export const COMPRESS_HEADER = "x-compress"
 /** Below this many characters, compressing saves no time worth having. */
@@ -24,22 +24,32 @@ function pickEncoding(acceptEncoding: string): "br" | "gzip" | undefined {
 }
 
 /**
- * Whether the browser says the app itself or the address bar made it ask.
- * Pages echo parts of their URL next to private text, so another site must
- * not get to pick that URL and have the answer compressed. When unsure, no:
- * - Safari also says "none" when another site sends a window back to a page.
- * - The offline worker's page loads hide where they came from. Only they have
- *   the mode "same-origin".
+ * Pages big enough to matter whose address has no room for free text: pages
+ * put their address next to private names. Any search, an id that is no UUID,
+ * or a path that is not here goes out plain.
  */
-function askedByMember({ headers }: Request) {
-  const site = headers.get("sec-fetch-site")
-  if (headers.get("sec-fetch-mode") === "same-origin") return false
+const PLAIN_ADDRESS = /^\/(draw|drawings|trash|(draw|folder)\/[\da-f-]{36})$/
+
+/**
+ * Whether nobody but the member chose this page and its address. Another site
+ * can make the app open a page (an OAuth redirect does), and that counts as
+ * the app's own request. So the browser must also say that a person acted.
+ * Safari never says so, and it gets no compressed pages.
+ */
+function openedByMember({ headers, url }: Request) {
+  const { pathname, search } = new URL(url)
   return (
-    site === "same-origin" ||
-    (site === "none" &&
-      /(Chrome|Firefox)\//.test(headers.get("user-agent") ?? ""))
+    headers.get("sec-fetch-mode") === "navigate" &&
+    headers.get("sec-fetch-user") === "?1" &&
+    ["same-origin", "none"].includes(headers.get("sec-fetch-site") ?? "") &&
+    PLAIN_ADDRESS.test(pathname + search)
   )
 }
+
+/** Whether the app's own code fetched this answer. */
+const fetchedByApp = ({ headers }: Request) =>
+  headers.get("sec-fetch-mode") === "cors" &&
+  headers.get("sec-fetch-site") === "same-origin"
 
 // Flushed per chunk, so a streamed page still arrives in parts. Brotli's
 // level 2 is the fastest that looks back across flushes; level 1 doubles a page.
@@ -108,8 +118,9 @@ const compressed = (
   })
 
 /**
- * Compresses a page, or an answer marked with COMPRESS_HEADER, chunk by chunk
- * on its way out. Everything else goes out as it came.
+ * Compresses a page the member opened, or an answer marked with
+ * COMPRESS_HEADER, chunk by chunk on its way out. When in doubt, and for
+ * everything else, the response goes out as it came.
  */
 export function compressResponse(
   request: Request,
@@ -122,8 +133,10 @@ export function compressResponse(
   if (
     !body ||
     !encoding ||
-    !(marked || headers.get("content-type")?.startsWith("text/html")) ||
-    !askedByMember(request) ||
+    !(marked
+      ? fetchedByApp(request)
+      : headers.get("content-type")?.startsWith("text/html") &&
+        openedByMember(request)) ||
     headers.has("content-encoding") ||
     /\bno-transform\b/i.test(headers.get("cache-control") ?? "")
   )
