@@ -5,7 +5,7 @@ import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
 import { drawings, folders, spaceMembers, users } from "@/db/schema"
-import { listFolders } from "@/features/folders/list"
+import { listFolderRefs, listFolders } from "@/features/folders/list"
 import { listDrawings } from "./list"
 import {
   drawingDetailColumns,
@@ -70,4 +70,11 @@ test("another member's Team folder name reaches the list cut short", async () =>
   const long = (await listFolders(db, member.id)).find((f) => f.id === "long")
 
   expect(long?.name).toBe("f".repeat(MAX_NAME_LENGTH))
+  const refs = await listFolderRefs(db, member.id)
+  expect(refs.find((f) => f.id === "long")).toEqual({
+    id: "long",
+    name: long?.name,
+    parentId: null,
+    space: "team",
+  })
 }, 30_000)

@@ -189,6 +189,34 @@ test("create_drawing still reports the new drawing when its preview fails", asyn
   }
 })
 
+test("create_folder only looks up paths for nested folders", async () => {
+  const lookup = vi.spyOn(folders, "listFolderRefs")
+  try {
+    const { json: root } = await tool("create_folder", {
+      name: "  Plans  ",
+      space: "team",
+    })
+    expect(root).toEqual({
+      id: expect.any(String),
+      path: "Plans",
+      space: "team",
+    })
+    expect(lookup).not.toHaveBeenCalled()
+    const { json: child } = await tool("create_folder", {
+      name: "Drafts",
+      parentId: root.id,
+    })
+    expect(lookup).toHaveBeenCalledOnce()
+    expect(child).toEqual({
+      id: expect.any(String),
+      path: "Plans / Drafts",
+      space: "team",
+    })
+  } finally {
+    lookup.mockRestore()
+  }
+})
+
 test("a failed folder lookup after creation still returns the saved drawing", async () => {
   const folder = await insertFolder(db, demoAdmin.id, {
     parentId: null,
@@ -196,9 +224,11 @@ test("a failed folder lookup after creation still returns the saved drawing", as
     space: "private",
   })
   const before = await drawingCount()
-  const lookup = vi.spyOn(folders, "listFolders").mockImplementationOnce(() => {
-    throw new Error("lookup failed")
-  })
+  const lookup = vi
+    .spyOn(folders, "listFolderRefs")
+    .mockImplementationOnce(() => {
+      throw new Error("lookup failed")
+    })
   try {
     const { json } = await tool("create_drawing", {
       ...tidy,

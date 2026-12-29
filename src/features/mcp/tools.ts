@@ -48,7 +48,7 @@ import { updateDrawingFields } from "@/features/drawings/update"
 import { prepareHtml } from "@/features/embeds/html"
 import { readEmbed } from "@/features/embeds/model"
 import { insertFolder } from "@/features/folders/create"
-import { listFolders } from "@/features/folders/list"
+import { listFolderRefs as listFolders } from "@/features/folders/list"
 import { folderPaths } from "@/features/folders/subtree"
 import { listUpdates } from "@/features/list-updates/hub"
 import {
@@ -904,10 +904,12 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         space: parentId ? PRIVATE_SPACE : await toSpace(space),
       })
       notifySpaces(member.id, [folder.space], LISTS_CHANGED)
-      const paths = folderPaths(await listFolders(db, member))
+      const paths = folder.parentId
+        ? folderPaths(await listFolders(db, member))
+        : undefined
       return json({
         id: folder.id,
-        path: paths.get(folder.id) ?? folder.name,
+        path: paths?.get(folder.id) ?? folder.name,
         space: folder.space,
       })
     },

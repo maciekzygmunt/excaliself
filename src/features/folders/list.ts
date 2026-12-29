@@ -15,3 +15,13 @@ export function listFolders(db: Db, actor: Actor) {
     .where(visibleLiveTo(folders, actor))
     .orderBy(asc(folders.name))
 }
+
+/** MCP needs only the path components and the Space each folder belongs to. */
+export function listFolderRefs(db: Db, actor: Actor) {
+  const { id, name, parentId, space } = folderColumns
+  return db
+    .select({ id, name, parentId, space })
+    .from(folders)
+    .where(visibleLiveTo(folders, actor))
+    .orderBy(asc(folders.name))
+}
