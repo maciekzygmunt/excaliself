@@ -119,6 +119,14 @@ const PRESENCE_MENU_ROW_CLASS = "@min-[77rem]/canvas:hidden!"
 // can't do.
 const READ_ONLY_CLASS = "[&_button.disable-view-mode]:hidden!"
 
+/**
+ * A new image or a big paste can take minutes to upload, or be refused, so the
+ * edits made before it are saved first.
+ */
+const isSmallStep = (waiting: ScenePayload, next: ScenePayload) =>
+  next.data.length - waiting.data.length < 100_000 &&
+  next.fileIds.every((fileId) => waiting.fileIds.includes(fileId))
+
 // `useRoom` needs a stable reference.
 const NO_FILE_IDS: readonly string[] = []
 
@@ -447,6 +455,7 @@ export function DrawingCanvas({
     getSignature: getScenePayloadSignature,
     onSave: saveScene,
     scopeId: `save-drawing:${drawingId}`,
+    canReplace: isSmallStep,
     skipInitialChange: true,
     // `readOnly` also unwires onChange below; pausing here is belt and
     // braces so no code path can flush a save for a trashed drawing.

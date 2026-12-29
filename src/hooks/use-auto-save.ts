@@ -27,6 +27,11 @@ type Options<TData, TPayload> = {
    * across a remount too.
    */
   scopeId: string
+  /**
+   * Whether a newer payload may take the place of one still waiting to be
+   * sent. If not, both go out in turn. Default: always.
+   */
+  canReplace?: (waiting: TPayload, next: TPayload) => boolean
   /** When true, the very first change is treated as initial state and skipped. */
   skipInitialChange?: boolean
   /**
@@ -43,8 +48,10 @@ type SaveVars<TData, TPayload> = {
   data: TData
   payload: TPayload
   sig: string
-  /** Until its request starts, a newer state replaces the one in it. */
+  /** Until its request starts, a newer state can replace the one in it. */
   started: boolean
+  /** How many times it may go out again: one for each state it replaced. */
+  retries: number
 }
 
 type SaveStatus = {
@@ -96,14 +103,16 @@ export function useAutoSave<TData, TPayload>({
   getSignature,
   onSave,
   scopeId,
+  canReplace,
   skipInitialChange = false,
   paused = false,
   onError,
 }: Options<TData, TPayload>) {
   // Hold all consumer callbacks in a single ref so the debounced closure stays
   // stable across renders without going stale on consumer re-renders.
-  const handlersRef = useRef({ toPayload, getSignature, onSave, onError })
-  handlersRef.current = { toPayload, getSignature, onSave, onError }
+  const handlers = { toPayload, getSignature, onSave, canReplace, onError }
+  const handlersRef = useRef(handlers)
+  handlersRef.current = handlers
   const pausedRef = useRef(paused)
   pausedRef.current = paused
 
@@ -114,6 +123,7 @@ export function useAutoSave<TData, TPayload>({
   const pendingRef = useRef<SaveVars<TData, TPayload> | null>(null)
   const latestDataRef = useRef<TData | null>(null)
   const performSaveRef = useRef<(data: TData) => void>(() => {})
+  const retryRef = useRef<(vars: SaveVars<TData, TPayload>) => void>(() => {})
   const inFlightRef = useRef<Promise<unknown> | null>(null)
 
   // All bookkeeping lives in mutation-level callbacks: unlike per-mutate
@@ -132,11 +142,14 @@ export function useAutoSave<TData, TPayload>({
         // A finished save would otherwise hold its whole scene for minutes. Not
         // 0: a save paused offline is checked again at this interval.
         gcTime: 10_000,
-        onSuccess: (result, { data, sig }) => {
+        onSuccess: (result, vars) => {
+          const { data, sig } = vars
           // A skip must not record its signature, or dedup would never retry it.
           if (result === "saved") {
             lastSavedSigRef.current = sig
             status.markSaved()
+          } else {
+            retryRef.current(vars)
           }
           // The user may have kept editing while this save was in flight. If
           // the latest state no longer matches what was committed, save it now.
@@ -144,13 +157,14 @@ export function useAutoSave<TData, TPayload>({
           if (latest != null && latest !== data && !pausedRef.current)
             performSaveRef.current(latest)
         },
-        onError: (err) => {
+        onError: (err, vars) => {
           // The request may have landed or not, so no state counts as saved.
           lastSavedSigRef.current = null
           const repeated = status.get().failed
           // Paused since: this hook no longer saves, so nothing is failing.
           status.setFailed(!pausedRef.current)
           handlersRef.current.onError?.(err, repeated)
+          retryRef.current(vars)
         },
         onSettled: (_data, _err, vars) => {
           if (pendingRef.current === vars) pendingRef.current = null
@@ -163,25 +177,8 @@ export function useAutoSave<TData, TPayload>({
     [observer, status],
   )
 
-  /**
-   * At most one save waits, for the one in flight or for the network, and it
-   * sends the newest state. It is queued right away, not once the other
-   * settles, so it also goes out after a failure, a pause or an unmount, and
-   * before any save of a later mount.
-   */
-  const performSave = useCallback(
-    (data: TData) => {
-      const payload = handlersRef.current.toPayload(data)
-      const sig = handlersRef.current.getSignature(payload)
-      const pending = pendingRef.current
-      if (pending && !pending.started) {
-        Object.assign(pending, { data, payload, sig })
-        return
-      }
-      // A save in flight replaces the last saved state, so an undo back to
-      // that one has to be sent.
-      if (sig === (pending ? pending.sig : lastSavedSigRef.current)) return
-      const vars = { data, payload, sig, started: false }
+  const enqueue = useCallback(
+    (vars: SaveVars<TData, TPayload>) => {
       pendingRef.current = vars
       // `flush` awaits the rejection; the catch only silences unawaited saves.
       const settled = observer.mutate(vars)
@@ -189,6 +186,52 @@ export function useAutoSave<TData, TPayload>({
       inFlightRef.current = settled
     },
     [observer],
+  )
+
+  /**
+   * Nothing was stored. A save for each replaced state would have been another
+   * try, also after an unmount, so this one gets those tries. Unless a newer
+   * save waits, maybe of a later mount: this one would then land over it.
+   */
+  retryRef.current = (vars) => {
+    if (!vars.retries || pausedRef.current) return
+    const waiting = queryClient.getMutationCache().find({
+      status: "pending",
+      predicate: ({ options, state }) =>
+        options.scope?.id === scopeId && state.variables !== vars,
+    })
+    if (!waiting)
+      enqueue({ ...vars, started: false, retries: vars.retries - 1 })
+  }
+
+  /**
+   * One save waits, for the one in flight or for the network, and it sends the
+   * newest state. More wait only if `canReplace` refuses. It is queued right
+   * away, not once the other settles, so it also goes out after a failure, a
+   * pause or an unmount, and before any save of a later mount.
+   */
+  const performSave = useCallback(
+    (data: TData) => {
+      const { toPayload, getSignature, canReplace } = handlersRef.current
+      const payload = toPayload(data)
+      const sig = getSignature(payload)
+      const pending = pendingRef.current
+      if (
+        pending &&
+        !pending.started &&
+        (canReplace?.(pending.payload, payload) ?? true)
+      ) {
+        if (sig !== pending.sig) pending.retries++
+        Object.assign(pending, { data, payload, sig })
+        return
+      }
+      // A save in flight replaces the last saved state, so an undo back to
+      // that one has to be sent.
+      if (sig === (pending ? pending.sig : lastSavedSigRef.current)) return
+      const retries = pending?.retries ?? 0
+      enqueue({ data, payload, sig, started: false, retries })
+    },
+    [enqueue],
   )
   performSaveRef.current = performSave
 
@@ -207,11 +250,15 @@ export function useAutoSave<TData, TPayload>({
         if (resend) lastSavedSigRef.current = null
         performSave(latest)
       }
-      // A save can chain another from onSuccess, so wait until none is new.
+      // A save can chain another as it settles, so wait until none is new.
       let awaited: Promise<unknown> | null = null
       while (inFlightRef.current && inFlightRef.current !== awaited) {
         awaited = inFlightRef.current
-        await awaited
+        try {
+          await awaited
+        } catch (error) {
+          if (inFlightRef.current === awaited) throw error
+        }
       }
     },
     [flushDebouncedSave, performSave],

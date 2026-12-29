@@ -31,6 +31,7 @@ function Harness({
   onError,
   paused = false,
   skipInitialChange = false,
+  canReplace,
 }: {
   /** Anything but "skipped" counts as "saved". */
   onSave: (payload: string) => Promise<unknown>
@@ -46,6 +47,7 @@ function Harness({
   onError?: (error: unknown, repeated: boolean) => void
   paused?: boolean
   skipInitialChange?: boolean
+  canReplace?: (waiting: string, next: string) => boolean
 }) {
   const { handleChange, flush, isUnsaved, status } = useAutoSave<
     string,
@@ -58,6 +60,7 @@ function Harness({
     onError,
     paused,
     skipInitialChange,
+    canReplace,
     scopeId: "drawing",
   })
   onChangeRef.current = handleChange
@@ -659,6 +662,9 @@ function renderManualSaves() {
     <Harness
       key={props.key}
       paused={props.paused}
+      canReplace={(waiting, next) =>
+        waiting.includes("image") || !next.includes("image")
+      }
       onSave={onSave}
       onChangeRef={onChangeRef}
       flushRef={flushRef}
@@ -786,4 +792,56 @@ test("an undo to the state in flight is unsaved while a newer save waits", async
   await hook.settle(1)
   expect(hook.isUnsaved()).toBe(false)
   expect(hook.payloads()).toEqual(["a", "a"])
+})
+
+// A big upload would otherwise hold up the edits made before it.
+test("edits before a new image are not held up by it", async () => {
+  const hook = renderManualSaves()
+  await hook.edit("1")
+  await hook.edit("2")
+  await hook.edit("3")
+  await hook.edit("3 + image")
+  await hook.edit("4 + image")
+  for (const index of [0, 1, 2]) await hook.settle(index)
+  expect(hook.payloads()).toEqual(["1", "3", "4 + image"])
+  expect(hook.isUnsaved()).toBe(false)
+})
+
+// Each edit would have been a save of its own, and so another try. After an
+// unmount nothing else sends the last state again.
+test.each([
+  ["fails", new Error("network down")],
+  ["stores nothing", "skipped"],
+] as const)(
+  "a save that %s is tried again once for each state it replaced",
+  async (_, outcome) => {
+    const hook = renderManualSaves()
+    await hook.edit("1")
+    await hook.edit("2")
+    await hook.edit("3")
+    const flushed = await hook.edit("left")
+    await hook.show({ key: "reopened" })
+
+    await hook.settle(0, outcome)
+    await hook.settle(1, outcome)
+    await hook.settle(2, outcome)
+    expect(hook.payloads()).toEqual(["1", "left", "left", "left"])
+    expect(flushed).not.toHaveBeenCalled()
+    await hook.settle(3, outcome)
+    expect(hook.payloads()).toEqual(["1", "left", "left", "left"])
+    expect(flushed).toHaveBeenCalledTimes(1)
+  },
+)
+
+test("a retry never lands over an edit made after reopening", async () => {
+  const hook = renderManualSaves()
+  await hook.edit("1")
+  await hook.edit("2")
+  await hook.edit("left")
+  await hook.show({ key: "reopened" })
+  await hook.settle(0)
+  await hook.edit("reopened")
+  await hook.settle(1, new Error("network down"))
+  await hook.settle(2)
+  expect(hook.payloads()).toEqual(["1", "left", "reopened"])
 })
