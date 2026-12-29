@@ -14,6 +14,7 @@ import {
   LISTS_CHANGED,
   libraryChanged,
   MAX_NAMED_DRAWINGS,
+  SPACES_CHANGED,
   TRASH_CHANGED,
 } from "./protocol"
 
@@ -64,6 +65,27 @@ test("a member's own change reaches all their tabs and no teammate's", () => {
 
   for (const tab of tabs) expect(tab.notify).toHaveBeenCalledOnce()
   expect(bob.notify).not.toHaveBeenCalled()
+})
+
+test("a permission change stays private on replay, but a rename reaches everyone", () => {
+  const { hub, join } = setup()
+  const tabs = [join("ada"), join("ada")]
+  const bob = join("bob")
+  hub.notify(SPACES_CHANGED, { to: ["ada"] })
+  settle()
+
+  for (const tab of [...tabs, join("ada")]) {
+    expect(tab.notify.mock.calls).toEqual([[SPACES_CHANGED]])
+    tab.notify.mockClear()
+  }
+  expect(bob.notify).not.toHaveBeenCalled()
+  expect(join("bob").notify).not.toHaveBeenCalled()
+
+  hub.notify(SPACES_CHANGED)
+  hub.notify(SPACES_CHANGED, { to: ["ada"] })
+  settle()
+  for (const tab of [...tabs, bob, join("ada"), join("bob")])
+    expect(tab.notify.mock.calls).toEqual([[SPACES_CHANGED]])
 })
 
 test("the tab that made a change is skipped, but still hears a teammate's", () => {

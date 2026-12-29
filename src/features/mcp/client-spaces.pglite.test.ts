@@ -25,7 +25,7 @@ import {
   clientSpacesSchema,
   requireOwnSpaces,
 } from "@/features/spaces/client-spaces"
-import { mcpSpaces } from "./spaces"
+import * as spaceTools from "./spaces"
 import { createMcpServer } from "./tools"
 
 vi.mock("@/db", () => ({ db: undefined }))
@@ -379,6 +379,33 @@ test("a limited client lists and finds only its own Spaces", async () => {
   }
 })
 
+test("only an allowed, exact private id skips Space discovery", async () => {
+  const discover = vi.spyOn(spaceTools, "mcpSpaces")
+  const list = (space: string, limit: string[] | null = null) =>
+    call(db, limit, "list_folders", { space })
+  try {
+    for (const limit of [null, ["private"]]) {
+      const result = await list("private", limit)
+      expect(result.content[0].text).toContain("private-folder")
+    }
+    expect(discover.mock.calls.length).toBe(0)
+
+    // The shared Space named Private makes a name ambiguous, even for an admin.
+    for (const name of ["Private", " private "]) {
+      const result = await list(name)
+      expect(result.isError).toBe(true)
+      expect(result.content[0].text).toContain("private, decoy")
+    }
+    const denied = await list("private", ["decoy"])
+    expect(denied.isError).toBe(true)
+    expect(denied.content[0].text).toContain("list_spaces")
+    expect((await list("work")).content[0].text).toContain("work-folder")
+    expect(discover.mock.calls.length).toBe(4)
+  } finally {
+    discover.mockRestore()
+  }
+})
+
 test("without Private, a create with no Space fails instead of landing in another", async () => {
   // Also with the shared Space named "Private" in the limit.
   const result = await call(db, ["work", "decoy"], "create_folder", {
@@ -411,7 +438,9 @@ test("the limit never adds access: a Space the member left is gone", async () =>
 
   await db.delete(spaceMembers)
 
-  expect(await mcpSpaces(db, { id: "guest", spaceIds: ["work"] })).toEqual([])
+  expect(
+    await spaceTools.mcpSpaces(db, { id: "guest", spaceIds: ["work"] }),
+  ).toEqual([])
 })
 
 test("a member can pick only Spaces they can see, and never an empty list", async () => {

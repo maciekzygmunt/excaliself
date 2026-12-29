@@ -1,7 +1,9 @@
 // @vitest-environment node
+import { PGlite } from "@electric-sql/pglite"
 import type { LibraryItem } from "@excalidraw/excalidraw/types"
-import { beforeEach, expect, test, vi } from "vitest"
-import { libraryItems, spaceMembers, users } from "@/db/schema"
+import { eq } from "drizzle-orm"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { libraryItems, spaceMembers, spaces, users } from "@/db/schema"
 
 // Server fns without the Start compiler: each one is its validator + handler,
 // called as the member in `as`.
@@ -42,6 +44,7 @@ const { changeLibrary, getLibrary } = await import("./server")
 const { importLibrary } = await import("@/features/mcp/library")
 const {
   LIBRARY_CHANGES_PER_MINUTE,
+  LIBRARY_VERSION_HEADER,
   MAX_LIBRARY_BYTES,
   MAX_LIBRARY_ITEM_BYTES,
 } = await import("./limits")
@@ -75,6 +78,58 @@ beforeEach(async () => {
   await db.delete(libraryItems)
   await change([item("kept")])
 })
+afterEach(() => vi.restoreAllMocks())
+
+async function loadInOneQuery() {
+  const query = vi.spyOn(PGlite.prototype, "query")
+  const response = await getLibrary()
+  expect(query).toHaveBeenCalledTimes(1)
+  query.mockRestore()
+  return response
+}
+
+test("an empty library gives Team members a versioned empty array", async () => {
+  const saved = await change([], ["kept"])
+  const response = await loadInOneQuery()
+  expect(response.status).toBe(200)
+  expect(response.headers.get("content-type")).toBe("application/json")
+  expect(response.headers.get(LIBRARY_VERSION_HEADER)).toMatch(/^\d+$/)
+  expect(response.headers.get(LIBRARY_VERSION_HEADER)).toBe(
+    saved.headers.get(LIBRARY_VERSION_HEADER),
+  )
+  expect(await response.text()).toBe("[]")
+})
+
+test("an admin without a Team row gets the same raw JSON, newest first", async () => {
+  const saved = await change([item("a"), item("z")])
+  await signInAs("implicit-admin", false)
+  await db.update(users).set({ role: "admin" }).where(eq(users.id, as.userId))
+  const response = await loadInOneQuery()
+  expect(await response.clone().text()).toBe(await saved.text())
+  expect(await ids(response)).toEqual(["a", "z", "kept"])
+})
+
+test("a save announced while the read returns cannot advance its version", async () => {
+  const before = (await getLibrary()).headers.get(LIBRARY_VERSION_HEADER)
+  const query = PGlite.prototype.query
+  vi.spyOn(PGlite.prototype, "query").mockImplementationOnce(async function (
+    this: PGlite,
+    ...args
+  ) {
+    const result = await query.call(this, ...args)
+    // The rows are fixed, but the socket announces a change before they arrive.
+    const saved = await change([item("new")])
+    expect(Number(saved.headers.get(LIBRARY_VERSION_HEADER))).toBeGreaterThan(
+      Number(before),
+    )
+    return result
+  })
+
+  const response = await getLibrary()
+  expect(await ids(response)).toEqual(["kept"])
+  expect(response.headers.get(LIBRARY_VERSION_HEADER)).toBe(before)
+  expect(await ids(await getLibrary())).toEqual(["new", "kept"])
+})
 
 test("refuses an item over the per-item cap and keeps the library as it was", async () => {
   const response = await change([item("huge", MAX_LIBRARY_ITEM_BYTES)])
@@ -105,7 +160,7 @@ test("a library already past its cap still loads in full, and removes still save
     { id: "old-2", item: { ...item("old-2", 0), name: big } },
     { id: "old-3", item: { ...item("old-3", 0), name: big } },
   ])
-  expect(await ids(await getLibrary())).toEqual([
+  expect(await ids(await loadInOneQuery())).toEqual([
     "old-3",
     "old-2",
     "old-1",
@@ -143,11 +198,19 @@ test("refuses a member's changes past the per-minute budget, from the editor or 
 
 test("a member outside Team can neither load nor change the library", async () => {
   await signInAs("client", false)
+  await db.insert(spaces).values({ id: "other", name: "Other" })
+  await db.insert(spaceMembers).values({ spaceId: "other", userId: as.userId })
 
-  expect((await getLibrary()).status).toBe(403)
+  const denied = await loadInOneQuery()
+  expect(denied.status).toBe(403)
+  expect(denied.headers.has(LIBRARY_VERSION_HEADER)).toBe(false)
+  expect(await denied.text()).toBe("")
   expect((await change([item("theirs")])).status).toBe(403)
   await signInAs("insider")
   expect(await ids(await getLibrary())).toEqual(["kept"])
+  await change([], ["kept"])
+  as.userId = "client"
+  expect((await loadInOneQuery()).status).toBe(403)
 })
 
 test("a view-only Team member sees the library but can't change it", async () => {
@@ -157,5 +220,5 @@ test("a view-only Team member sees the library but can't change it", async () =>
 
   expect(response.status).toBe(403)
   expect(await response.text()).toMatch(/only view/)
-  expect(await ids(await getLibrary())).toEqual(["kept"])
+  expect(await ids(await loadInOneQuery())).toEqual(["kept"])
 })

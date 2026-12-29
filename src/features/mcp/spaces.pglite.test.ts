@@ -6,6 +6,7 @@ import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
 import { drawings, spaceMembers, spaces, users } from "@/db/schema"
+import { LIST_SEARCH_TEXT_LENGTH } from "@/features/drawings/list-columns"
 import { createMcpServer, type Member } from "./tools"
 
 vi.mock("@/db", () => ({ db: undefined }))
@@ -153,6 +154,38 @@ test("a space input takes an id or a unique name, wherever a space is taken", as
   })
   expect(inFolder.space).toBe("private")
 }, 30_000)
+
+test("search_drawings ranks visible matches in the requested space before limiting", async () => {
+  const base = { space: "team", name: "Orbit", createdBy: member.id }
+  await db.insert(drawings).values([
+    {
+      ...base,
+      id: "title",
+      name: "Orbit map",
+      createdBy: null,
+      updatedAt: new Date(0),
+    },
+    { ...base, id: "recent", searchText: "A map", updatedAt: new Date(2) },
+    { ...base, id: "older", searchText: "A map", updatedAt: new Date(1) },
+    { ...base, id: "outside", name: "Orbit map", space: "private" },
+    { ...base, id: "trashed", name: "Orbit map", deletedAt: new Date() },
+    {
+      ...base,
+      id: "beyond",
+      searchText: `${"x".repeat(LIST_SEARCH_TEXT_LENGTH)}map`,
+    },
+  ])
+  const found = await tool("search_drawings", {
+    query: "MAP orbit",
+    space: "Team",
+    limit: 2,
+  })
+  expect(found.total).toBe(3)
+  expect(found.drawings).toMatchObject([
+    { id: "title", match: "name", creator: "Former member" },
+    { id: "recent", match: "text", snippet: "A map", creator: "B" },
+  ])
+})
 
 test("an ambiguous name or a space the caller is not in is refused", async () => {
   const before = await drawingCount()

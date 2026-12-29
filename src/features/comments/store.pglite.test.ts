@@ -54,6 +54,9 @@ test("only members who can see the drawing read and write its comments", async (
   await expect(listThreads(db, bo.id, "adas")).rejects.toThrow(
     "Drawing not found",
   )
+  await expect(
+    listThreads(db, { id: ada.id, spaceIds: ["private"] }, "team"),
+  ).rejects.toThrow("Drawing not found")
   await expect(start(bo.id, "adas")).rejects.toThrow("Drawing not found")
   await expect(
     addReply(db, bo.id, { threadId: onPrivate, body: "Hi" }),
@@ -61,6 +64,21 @@ test("only members who can see the drawing read and write its comments", async (
   await expect(setResolved(db, bo.id, onPrivate, true)).rejects.toThrow(
     "Comment not found",
   )
+})
+
+test("a visible drawing can have no threads or only resolved ones", async () => {
+  await db.insert(drawings).values({
+    id: "quiet",
+    name: "Quiet",
+    space: "team",
+    createdBy: ada.id,
+  })
+  expect(await listThreads(db, bo.id, "quiet")).toEqual([])
+
+  const thread = await start(ada.id, "quiet")
+  await setResolved(db, ada.id, thread, true)
+  expect(await listThreads(db, bo.id, "quiet", false)).toEqual([])
+  expect(await listThreads(db, bo.id, "quiet")).toHaveLength(1)
 })
 
 test("a trashed drawing's comments stay readable but take no writes", async () => {
