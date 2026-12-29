@@ -104,6 +104,7 @@ export function SharedCanvas({
     onLinkDead,
     onSceneUnreadable,
     storedFileIds,
+    openedWith: initialData.elements,
   })
   const followStatusFrame = useFollowStatusFrame(room)
   const roomChange = room.onChange

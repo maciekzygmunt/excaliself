@@ -119,6 +119,9 @@ const PRESENCE_MENU_ROW_CLASS = "@min-[77rem]/canvas:hidden!"
 // can't do.
 const READ_ONLY_CLASS = "[&_button.disable-view-mode]:hidden!"
 
+const payloadSize = ({ data, files }: ScenePayload) =>
+  files.reduce((size, file) => size + file.dataUrl.length, data.length)
+
 // `useRoom` needs a stable reference.
 const NO_FILE_IDS: readonly string[] = []
 
@@ -263,6 +266,7 @@ export function DrawingCanvas({
     onLinkDead: handleLinkDead,
     onSceneUnreadable: handleSceneUnreadable,
     storedFileIds,
+    openedWith: initialData?.elements,
   })
   // In a space the member can only view: no edits, but presence, comments and
   // following still work. The Room's answer wins, as it enforces it.
@@ -445,6 +449,7 @@ export function DrawingCanvas({
   } = useAutoSave({
     toPayload: (scene: SceneData) => buildScenePayload(scene, knownStoredIds),
     getSignature: getScenePayloadSignature,
+    getSize: payloadSize,
     onSave: saveScene,
     scopeId: `save-drawing:${drawingId}`,
     skipInitialChange: true,

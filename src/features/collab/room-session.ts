@@ -35,6 +35,7 @@ import {
   reconcileElements,
   shouldDiscardRemoteElement,
 } from "./reconcile"
+import { withoutHeld } from "./scene-digest"
 import type { SaveState, StoredScene } from "./scene-store"
 import { isSyncableElement } from "./scene-sync"
 
@@ -459,6 +460,8 @@ export async function joinRoom(
   peer: RoomPeer,
   identity: ParticipantIdentity,
   seats: number = MAX_ROOM_PARTICIPANTS,
+  /** The digest of what the tab holds. Null, as from an older tab: nothing. */
+  have: string | null = null,
 ): Promise<RoomJoinResult> {
   // A Room made now would never get its final write.
   if (registry.closing) return { status: "closing" }
@@ -536,7 +539,8 @@ export async function joinRoom(
     // copy; a joiner never needs them.
     const now = registry.now()
     const elements = sceneOf(room).filter((el) => isSyncableElement(el, now))
-    peer.send(frameOf({ type: "SCENE_INIT", payload: { elements } }))
+    const payload = (have && withoutHeld(elements, have)) || { elements }
+    peer.send(frameOf({ type: "SCENE_INIT", payload }))
   }
   return { status: "ok" }
 }

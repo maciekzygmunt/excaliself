@@ -319,6 +319,7 @@ function SpacePane({
   const ownFolders = useMemo(() => inSpace(folders, space), [folders, space])
   return (
     <div
+      data-sidebar="content"
       inert={!shown}
       aria-hidden={!shown}
       className="flex h-full w-1/2 min-w-0 flex-col overflow-auto pt-0.5 [scrollbar-width:none]"
@@ -441,7 +442,9 @@ function SpaceBody({
           onDrop={onDrop(target)}
         >
           <SidebarMenu className="gap-0">
-            <TreeNodes nodes={tree} active={active} live={live} />
+            {tree.length > 0 && (
+              <TreeNodes nodes={tree} active={active} live={live} />
+            )}
           </SidebarMenu>
         </div>
       </div>
