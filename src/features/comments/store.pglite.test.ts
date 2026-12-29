@@ -1,9 +1,15 @@
 // @vitest-environment node
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { beforeAll, expect, test } from "vitest"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
-import { drawings, spaceMembers, users } from "@/db/schema"
+import {
+  comments,
+  commentThreads,
+  drawings,
+  spaceMembers,
+  users,
+} from "@/db/schema"
 import { hardDeleteUser } from "@/features/admin/delete-user"
 import { MAX_COMMENT_LENGTH } from "./limits"
 import {
@@ -150,9 +156,13 @@ test("bodies are trimmed and limited", async () => {
     "team",
     ` ${"🙂".repeat(MAX_COMMENT_LENGTH)} `,
   )
-  expect((await threadOf(ada.id, "team", thread))?.comments[0].body).toBe(
-    "🙂".repeat(MAX_COMMENT_LENGTH),
-  )
+  expect(await threadOf(ada.id, "team", thread)).toMatchObject({
+    ...point,
+    elementId: null,
+    offsetX: null,
+    offsetY: null,
+    comments: [{ body: "🙂".repeat(MAX_COMMENT_LENGTH), via: null }],
+  })
 })
 
 test("a deleted member's Team comments stay, with no author", async () => {
@@ -165,4 +175,71 @@ test("a deleted member's Team comments stay, with no author", async () => {
   expect(
     (await threadOf(ada.id, "team", thread))?.comments[0].author,
   ).toBeNull()
+})
+
+test("a view-only client's first comment shares its pin's author and time", async () => {
+  const client = { id: "reader", spaceIds: ["team"] }
+  await db
+    .insert(users)
+    .values({ id: client.id, email: "reader@example.com", name: "Reader" })
+  await db
+    .insert(spaceMembers)
+    .values({ spaceId: "team", userId: client.id, permission: "view" })
+  const anchor = { ...point, elementId: "box", offsetX: 0, offsetY: 0.5 }
+  const input = { drawingId: "team", anchor, body: " Hi ", via: "CLI" }
+  const id = await createThread(db, client, input)
+  const [thread] = await db
+    .select()
+    .from(commentThreads)
+    .where(eq(commentThreads.id, id))
+  expect(thread).toMatchObject({
+    ...anchor,
+    createdBy: client.id,
+    lastActivityAt: thread.createdAt,
+  })
+  const first = await db
+    .select()
+    .from(comments)
+    .where(eq(comments.threadId, id))
+  expect(first).toMatchObject([
+    {
+      authorId: client.id,
+      via: "CLI",
+      body: "Hi",
+      createdAt: thread.createdAt,
+    },
+  ])
+  expect(first[0].id).not.toBe(id)
+
+  await expect(
+    createThread(db, { ...client, spaceIds: ["private"] }, input),
+  ).rejects.toMatchObject({ reason: "no-drawing" })
+  await db.delete(spaceMembers).where(eq(spaceMembers.userId, client.id))
+  await expect(createThread(db, client, input)).rejects.toMatchObject({
+    reason: "no-drawing",
+  })
+})
+
+test("body validation comes before the missing drawing refusal", async () => {
+  await expect(start(ada.id, "missing", " ")).rejects.toMatchObject({
+    reason: "empty",
+  })
+  await expect(start(ada.id, "missing")).rejects.toMatchObject({
+    reason: "no-drawing",
+  })
+})
+
+test("a failed first comment leaves no empty thread and surfaces the database error", async () => {
+  const before = await db.$count(commentThreads)
+  await db.execute(
+    sql`alter table comments add constraint reject_first check (body <> 'fail')`,
+  )
+  try {
+    await expect(start(ada.id, "team", "fail")).rejects.toMatchObject({
+      cause: { code: "23514", constraint: "reject_first" },
+    })
+    expect(await db.$count(commentThreads)).toBe(before)
+  } finally {
+    await db.execute(sql`alter table comments drop constraint reject_first`)
+  }
 })

@@ -230,35 +230,61 @@ export async function createThread(
   input: { drawingId: string; anchor: Anchor; body: string; via?: string },
 ): Promise<string> {
   const body = commentBody(input.body)
-  await findDrawing(db, actor, input.drawingId, true)
-  const { anchor } = input
-  const id = randomUUID()
-  const now = new Date()
-  await db.transaction(async (tx) => {
-    await tx.insert(commentThreads).values({
-      id,
-      drawingId: input.drawingId,
-      createdBy: actorId(actor),
-      x: anchor.x,
-      y: anchor.y,
-      ...(anchor.elementId !== undefined && {
-        elementId: anchor.elementId,
-        offsetX: anchor.offsetX,
-        offsetY: anchor.offsetY,
+  const { anchor, drawingId } = input
+  const element = anchor.elementId === undefined ? null : anchor
+  const now = sql.param(new Date(), commentThreads.createdAt)
+
+  // Only a visible, live drawing can yield a thread. Feed its RETURNING row
+  // directly to the first comment so both inserts succeed or fail together.
+  const thread = db.$with("thread").as(
+    db
+      .insert(commentThreads)
+      .select(
+        db
+          .select({
+            id: sql`${randomUUID()}`.as("id"),
+            drawingId: drawings.id,
+            createdBy: sql`${actorId(actor)}`.as("createdBy"),
+            x: sql`${anchor.x}`.as("x"),
+            y: sql`${anchor.y}`.as("y"),
+            elementId: sql`${element?.elementId ?? null}`.as("elementId"),
+            offsetX: sql`${element?.offsetX ?? null}`.as("offsetX"),
+            offsetY: sql`${element?.offsetY ?? null}`.as("offsetY"),
+            resolvedAt: sql`null`.as("resolvedAt"),
+            resolvedBy: sql`null`.as("resolvedBy"),
+            createdAt: sql`${now}`.as("createdAt"),
+            lastActivityAt: sql`${now}`.as("lastActivityAt"),
+          })
+          .from(drawings)
+          .where(
+            and(eq(drawings.id, drawingId), visibleLiveTo(drawings, actor)),
+          ),
+      )
+      .returning({
+        id: commentThreads.id,
+        createdBy: commentThreads.createdBy,
+        createdAt: commentThreads.createdAt,
       }),
-      createdAt: now,
-      lastActivityAt: now,
-    })
-    await tx.insert(comments).values({
-      id: randomUUID(),
-      threadId: id,
-      authorId: actorId(actor),
-      via: input.via ?? null,
-      body,
-      createdAt: now,
-    })
-  })
-  return id
+  )
+  const [first] = await db
+    .with(thread)
+    .insert(comments)
+    .select(
+      db
+        .select({
+          id: sql`${randomUUID()}`.as("id"),
+          threadId: thread.id,
+          authorId: thread.createdBy,
+          via: sql`${input.via ?? null}`.as("via"),
+          body: sql`${body}`.as("body"),
+          createdAt: thread.createdAt,
+          editedAt: sql`null`.as("editedAt"),
+        })
+        .from(thread),
+    )
+    .returning({ threadId: comments.threadId })
+  if (!first) throw new CommentRefused("no-drawing")
+  return first.threadId
 }
 
 /** Adds a comment to an open thread. Like the writes below, returns its drawing's id. */
