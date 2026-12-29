@@ -411,35 +411,33 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
 
   const notes: string[] = []
   const changed = (id: string) => Number(!!focus?.has(ownerOf(id)))
-  const findings = diagnose(live, focus)
-  const issues: Review["issues"] = findings
-    .slice(0, MAX_ISSUES)
-    .map((found) => {
-      // An overlap reads either way: name what the edit changed first.
-      const issue =
-        found.kind === "overlap"
-          ? {
-              ...found,
-              ids: [...found.ids].sort((x, y) => changed(y) - changed(x)),
-            }
-          : found
-      const [a, b] = issue.ids.map(describe)
-      const message = {
-        overlap: `${a} overlaps ${b}. Move one, or make room.`,
-        "text-overflow":
-          issue.ids.length === 1
-            ? `The label of ${a} doesn't fit inside it. Make the shape bigger or the label shorter.`
-            : `${a} runs past the edge of ${b}. Shorten it, wrap it, or enlarge ${b}.`,
-        "arrow-crosses-shape": `${a} passes through ${b}, which it doesn't connect. Move shapes so its path is clear.`,
-        "hidden-under-screen": `${a} is under ${b}, and screens draw on top, so it's hidden. Move one.`,
-      }[issue.kind]
-      return {
-        kind: issue.kind,
-        message,
-        elements: issue.ids.map((id) => refOf(ownerOf(id))),
-        at: issue.at,
-      }
-    })
+  const findings = diagnose(live, focus, MAX_ISSUES)
+  const issues: Review["issues"] = findings.issues.map((found) => {
+    // An overlap reads either way: name what the edit changed first.
+    const issue =
+      found.kind === "overlap"
+        ? {
+            ...found,
+            ids: [...found.ids].sort((x, y) => changed(y) - changed(x)),
+          }
+        : found
+    const [a, b] = issue.ids.map(describe)
+    const message = {
+      overlap: `${a} overlaps ${b}. Move one, or make room.`,
+      "text-overflow":
+        issue.ids.length === 1
+          ? `The label of ${a} doesn't fit inside it. Make the shape bigger or the label shorter.`
+          : `${a} runs past the edge of ${b}. Shorten it, wrap it, or enlarge ${b}.`,
+      "arrow-crosses-shape": `${a} passes through ${b}, which it doesn't connect. Move shapes so its path is clear.`,
+      "hidden-under-screen": `${a} is under ${b}, and screens draw on top, so it's hidden. Move one.`,
+    }[issue.kind]
+    return {
+      kind: issue.kind,
+      message,
+      elements: issue.ids.map((id) => refOf(ownerOf(id))),
+      at: issue.at,
+    }
+  })
 
   for (const element of live) {
     const id = str(element.id)
@@ -593,9 +591,7 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
           }
         : null,
     issues: issues.slice(0, MAX_ISSUES),
-    moreIssues:
-      Math.max(0, findings.length - MAX_ISSUES) +
-      Math.max(0, issues.length - MAX_ISSUES),
+    moreIssues: findings.moreIssues + Math.max(0, issues.length - MAX_ISSUES),
     screens,
     notes: [...new Set(notes)].slice(0, 10),
   }
