@@ -235,3 +235,30 @@ test("list_drawings keeps one order for drawings edited at the same time", async
     "c",
   ])
 })
+
+test("read_drawing counts only open threads on the requested drawing", async () => {
+  const create = (name: string, folderId?: string) =>
+    tool("import_scene", { name, folderId, scene: { elements: [] } })
+  const folder = await tool("create_folder", { name: "Notes" })
+  const root = await create("Root")
+  const nested = await create("Nested", folder.id)
+  const add = (id: string) => tool("add_comment", { id, body: "Note" })
+  const read = async (id: string) => {
+    const result = await call("read_drawing", { id })
+    expect(result.isError).not.toBe(true)
+    return result.content[0].text
+  }
+
+  await add(nested.id)
+  const resolved = await add(root.id)
+  await tool("resolve_comment", { threadId: resolved.threadId })
+  expect(await read(root.id)).not.toContain("open comment")
+  await add(root.id)
+  await add(root.id)
+  expect(await read(root.id)).toContain(
+    "2 open comment threads (see list_comments).",
+  )
+  expect(await read(nested.id)).toContain(
+    "1 open comment thread (see list_comments).",
+  )
+})

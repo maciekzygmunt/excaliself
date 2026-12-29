@@ -30,9 +30,9 @@ import {
 } from "@/features/collab/scene-store"
 import {
   addReply,
-  countOpenThreads,
   createThread,
   listThreads,
+  openThreadCount,
   setResolved,
 } from "@/features/comments/store"
 import { withEdit } from "@/features/drawing-edits/apply"
@@ -268,13 +268,14 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     return drawing
   }
 
-  const findDrawing = (id: string) =>
+  const findDrawing = (id: string, { includeOpenThreads = false } = {}) =>
     selectDrawing(id, {
       name: drawings.name,
       data: drawings.data,
       space: drawings.space,
       folderId: drawings.folderId,
       updatedAt: drawings.updatedAt,
+      ...(includeOpenThreads && { openThreads: openThreadCount(id) }),
     })
 
   /** The scene now: a live Room holds newer edits than the stored scene. */
@@ -380,10 +381,11 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     "read_drawing",
     toolDefinitions.read_drawing,
     async ({ id, embedId }) => {
-      const drawing = await findDrawing(id)
-      const [elements, openThreads, folders] = await Promise.all([
+      const drawing = await findDrawing(id, {
+        includeOpenThreads: embedId === undefined,
+      })
+      const [elements, folders] = await Promise.all([
         currentElements(id, drawing.data),
-        embedId === undefined ? countOpenThreads(db, id) : 0,
         embedId === undefined && drawing.folderId
           ? listFolders(db, member)
           : [],
@@ -394,6 +396,7 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         if (!embed) throw new Error("HTML embed not found.")
         return json({ ...embed, buttons: prepareHtml(embed.html).buttons })
       }
+      const openThreads = drawing.openThreads ?? 0
       const folder = drawing.folderId
         ? folderPaths(folders).get(drawing.folderId)
         : undefined

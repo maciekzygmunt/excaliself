@@ -387,19 +387,12 @@ export async function markRead(
   return thread.drawingId
 }
 
-/** Open threads on a drawing the caller already checked. */
-export async function countOpenThreads(
-  db: Db,
-  drawingId: string,
-): Promise<number> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(commentThreads)
-    .where(
-      and(
-        eq(commentThreads.drawingId, drawingId),
-        isNull(commentThreads.resolvedAt),
-      ),
-    )
-  return row?.count ?? 0
+/** Select alongside a visible drawing. Bind its id because Drizzle can
+ * strip the table qualifier from drawings.id in a single-table select. */
+export function openThreadCount(drawingId: string) {
+  return sql<number>`(
+    select count(*)::int from ${commentThreads}
+    where ${commentThreads.drawingId} = ${drawingId}
+      and ${commentThreads.resolvedAt} is null
+  )`
 }
