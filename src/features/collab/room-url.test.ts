@@ -33,12 +33,6 @@ test("a token is escaped into the path rather than pasted in raw", () => {
   ).toBe("ws://localhost:3000/ws/rooms/a%2F..%2Fb")
 })
 
-test("an image's url is relative, so it rides the page's own origin", () => {
-  expect(roomFileUrl(roomPathForToken("abc"), "file-1")).toBe(
-    "/api/rooms/abc/files/file-1",
-  )
-})
-
 test("both segments are escaped rather than pasted in raw", () => {
   expect(roomFileUrl(roomPathForToken("a/../b"), "../secret")).toBe(
     "/api/rooms/a%2F..%2Fb/files/..%2Fsecret",

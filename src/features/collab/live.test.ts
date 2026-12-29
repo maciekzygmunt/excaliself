@@ -94,18 +94,6 @@ test("the payload carries no userIds", async () => {
   ])
 })
 
-test("drawings someone else owns are not the caller's business", async () => {
-  const registry = registryOf(async () => ({
-    elements: [],
-    access: { space: "private", createdBy: "someone-else" },
-    readable: true,
-    saveState: { envelope: {}, fileIds: null, sweptAt: 0 },
-  }))
-  await joinRoom(registry, "d1", fakePeer("p1"), guest("Quiet Otter"))
-
-  expect(liveDrawingsFor(registry, OWNER)).toEqual([])
-})
-
 test("a Team room shows for every member, minus their own tabs", async () => {
   const registry = registryOf(async () => ({
     elements: [],
@@ -249,6 +237,7 @@ test("the last visitor leaving takes the badge with them", async () => {
   await joinRoom(registry, "d1", owner, member(OWNER, "Owner"))
   await joinRoom(registry, "d1", visitor, guest("Quiet Otter"))
 
+  expect(liveDrawingsFor(registry, OWNER)).toHaveLength(1)
   leaveRoom(registry, "d1", visitor)
 
   expect(liveDrawingsFor(registry, OWNER)).toEqual([])

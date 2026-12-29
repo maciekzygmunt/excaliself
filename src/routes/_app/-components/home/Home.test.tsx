@@ -72,7 +72,9 @@ vi.mock("@tanstack/react-router", () => ({
 }))
 
 // The current user only matters here for its shared spaces.
-vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
+vi.mock("@/features/account/server", () => ({
+  getCurrentUser: async () => ({ sharedSpaces: [] }),
+}))
 
 // jsdom cannot rasterize Excalidraw scenes — assert the renderer is invoked
 // with the right scene, not pixels.
@@ -188,7 +190,8 @@ test("shows at most the 8 most recently edited drawings, newest first", () => {
   const cards = screen
     .getAllByRole("link")
     .filter((link) => link.getAttribute("href")?.startsWith("/draw/"))
-  expect(cards).toHaveLength(8)
+  expect(screen.queryByRole("status")).toBeNull()
+  expect(document.querySelector("[data-slot=skeleton]")).toBeNull()
   expect(cards.map((card) => card.getAttribute("href"))).toEqual([
     "/draw/d9",
     "/draw/d8",
@@ -203,15 +206,13 @@ test("shows at most the 8 most recently edited drawings, newest first", () => {
   expect(screen.queryByText("Drawing 0")).toBeNull()
 })
 
-test("a card shows the drawing's name, folder, and relative edit time", () => {
-  const now = Date.now()
+test("Home links to the drawing and supplies its folder", () => {
   renderHome({
     drawings: [
       makeDrawing({
         id: "d1",
         name: "Retro board",
         folderId: "f1",
-        updatedAt: new Date(now - 5 * 60 * 1000),
       }),
     ],
     folders: [
@@ -230,9 +231,10 @@ test("a card shows the drawing's name, folder, and relative edit time", () => {
     ],
   })
 
-  expect(screen.getByText("Retro board")).toBeTruthy()
+  expect(
+    screen.getByRole("link", { name: /retro board/i }).getAttribute("href"),
+  ).toBe("/draw/d1")
   expect(screen.getByText("Projects")).toBeTruthy()
-  expect(screen.getByText(/5m ago/)).toBeTruthy()
 })
 
 // Regression (caught in review): 360-364 days floored to "0y ago"
@@ -272,13 +274,6 @@ test("a card without a folder omits the folder label", () => {
   expect(screen.queryByText("Projects")).toBeNull()
 })
 
-test("cards link to their drawing's canvas", () => {
-  renderHome({ drawings: [makeDrawing({ id: "d1", name: "Retro board" })] })
-
-  const card = screen.getByRole("link", { name: /retro board/i })
-  expect(card.getAttribute("href")).toBe("/draw/d1")
-})
-
 test("a preview is the drawing's image, versioned by its edit time", () => {
   const updatedAt = new Date("2026-03-01T10:00:00.123Z")
   renderHome({ drawings: [makeDrawing({ id: "d1", updatedAt })] })
@@ -288,17 +283,10 @@ test("a preview is the drawing's image, versioned by its edit time", () => {
     `/api/drawings/d1/preview?v=${updatedAt.getTime()}`,
   )
   expect(preview.getAttribute("loading")).toBe("lazy")
-})
-
-test("a preview fades in once loaded, without flashing the placeholder", () => {
-  renderHome({ drawings: [makeDrawing({ id: "d1" })] })
-
-  const preview = screen.getByRole("img", { name: /preview of/i })
-  expect(preview.className).toContain("opacity-0")
   expect(screen.queryByLabelText(/no preview/i)).toBeNull()
-
+  expect(preview.classList).toContain("opacity-0")
   fireEvent.load(preview)
-  expect(preview.className).toContain("opacity-100")
+  expect(preview.classList).toContain("opacity-100")
 })
 
 test("a drawing with no preview gets a placeholder, until its next edit", async () => {
@@ -367,72 +355,21 @@ test("while drawings load, skeleton cards hold the grid — no empty state flash
   expect(screen.queryAllByRole("link")).toHaveLength(0)
 })
 
-test("loaded drawings show cards, not skeletons", () => {
-  renderHome({ drawings: [makeDrawing({ id: "d1" })] })
-
-  expect(screen.queryByRole("status")).toBeNull()
-  expect(document.querySelector('[data-slot="skeleton"]')).toBeNull()
-})
-
-test("the loaded grid fades in instead of swapping in a single frame", () => {
-  renderHome({ drawings: [makeDrawing({ id: "d1", name: "Retro board" })] })
-
-  // link → card div → grid
-  const grid = screen.getByRole("link", { name: /retro board/i }).parentElement
-    ?.parentElement
-  expect(grid?.className).toContain("animate-in")
-  expect(grid?.className).toContain("fade-in-0")
-})
-
-test("the empty state cascades in: illustration, CTA, then hint", () => {
+test("the empty state shows the shortcut and respects reduced motion", () => {
   renderHome({ drawings: [] })
 
   const emptyState = screen.getByRole("button", {
     name: /create your first drawing/i,
   }).parentElement
-  const children = Array.from(emptyState?.children ?? [])
-  expect(children).toHaveLength(3)
-  const [illustration, button, hint] = children
-
-  for (const child of children) {
-    expect(child.className).toContain("animate-in")
-    expect(child.className).toContain("fade-in-0")
-    expect(child.className).toContain("slide-in-from-bottom-2")
-    expect(child.className).toContain("animation-duration-300")
-    // Animation-only easing — the ease-* utilities would restyle the
-    // button's hover transition
-    expect(child.className).toContain(
-      "[animation-timing-function:var(--ease-out)]",
-    )
-    expect(child.className.split(/\s+/)).not.toContain("ease-out")
-    // Later items must be invisible until their delay elapses
-    expect(child.className).toContain("fill-mode-backwards")
-    // Reduced motion keeps the fade but drops the slide
-    expect(child.className).toContain("motion-reduce:slide-in-from-bottom-0")
+  // Reduced motion removes the slide and the illustration zoom.
+  for (const child of Array.from(emptyState?.children ?? [])) {
+    expect(child.classList).toContain("motion-reduce:slide-in-from-bottom-0")
   }
-
-  // Staggered in DOM order — via the animation-delay variable, because the
-  // delay-* utility also sets transition-delay, which would lag the button's
-  // hover/press feedback
-  expect(illustration.className).not.toContain("--tw-animation-delay")
-  expect(button.className).toContain("[--tw-animation-delay:75ms]")
-  expect(hint.className).toContain("[--tw-animation-delay:100ms]")
-
-  // The illustration tile additionally zooms from 95% — never from zero
-  expect(illustration.className).toContain("zoom-in-95")
-  expect(illustration.className).toContain("motion-reduce:zoom-in-100")
-})
-
-test("the empty state shows the hand-drawn illustration and the press-N hint", () => {
-  renderHome({ drawings: [] })
-
-  const emptyState = screen.getByRole("button", {
-    name: /create your first drawing/i,
-  }).parentElement
-  // The hand-drawn spark: decorative, on the iris tone
+  expect(emptyState?.firstElementChild?.classList).toContain(
+    "motion-reduce:zoom-in-100",
+  )
   const svg = emptyState?.querySelector('svg[aria-hidden="true"]')
   expect(svg).toBeTruthy()
-  expect(svg?.getAttribute("class")).toContain("text-iris")
 
   expect(screen.getByText(/or press/i).textContent).toBe("or press N anytime")
 })

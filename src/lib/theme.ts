@@ -26,11 +26,11 @@ export const THEME_COLORS: Record<ThemePreference, string> = {
   dark: "#131316",
 }
 
-export function isThemePreference(value: unknown): value is ThemePreference {
+function isThemePreference(value: unknown): value is ThemePreference {
   return value === "light" || value === "dark"
 }
 
-export function isThemeChoice(value: unknown): value is ThemeChoice {
+function isThemeChoice(value: unknown): value is ThemeChoice {
   return value === "system" || isThemePreference(value)
 }
 
@@ -74,7 +74,7 @@ export const CANVAS_THEME_STORAGE_KEY = "canvas-theme"
 
 export const DEFAULT_CANVAS_THEME: CanvasThemePreference = "match"
 
-export function isCanvasThemePreference(
+function isCanvasThemePreference(
   value: unknown,
 ): value is CanvasThemePreference {
   return value === "match" || isThemePreference(value)

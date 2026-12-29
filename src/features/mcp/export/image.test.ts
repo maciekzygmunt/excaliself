@@ -136,18 +136,9 @@ test("a drawing that is too big fails before its images load", async () => {
       ...options,
       format: "png",
     }),
-  ).rejects.toThrow("Use a smaller scale")
+  ).rejects.toThrow("Use a smaller scale, or SVG")
   expect(await exportImage([], load, { ...options, format: "png" })).toBeNull()
   expect(load).not.toHaveBeenCalled()
-})
-
-test("refuses a PNG over 4096 × 4096 pixels", async () => {
-  await expect(
-    exportImage([{ ...label, width: 3000, height: 3000 }], new Map(), {
-      ...options,
-      format: "png",
-    }),
-  ).rejects.toThrow("Use a smaller scale, or SVG")
 })
 
 test("draws an image at its own size in a wider PNG", async () => {

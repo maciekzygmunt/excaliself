@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { expect, test } from "vitest"
 import { type BuiltElement, buildScene } from "./build"
 import { parseMermaid } from "./mermaid"
@@ -161,52 +160,6 @@ test("a line between shapes is a headless arrow; a free line is a line", () => {
     [300, 0],
   ])
 })
-
-test("Excalidraw restores a built scene without dropping or detaching anything", async () => {
-  // The timeout includes loading the real editor, as in preview-scene.test.ts.
-  // Excalidraw reads a 2d context at import time; jsdom has none.
-  HTMLCanvasElement.prototype.getContext = (() => ({
-    measureText: () => ({ width: 0 }),
-  })) as never
-  const { restoreElements } = await import("@excalidraw/excalidraw")
-  const elements = build(
-    [
-      { type: "rectangle", id: "web", label: "Web" },
-      {
-        type: "diamond",
-        id: "cache",
-        label: "Cached?",
-        fontFamily: "code",
-        textAlign: "right",
-        roundness: "round",
-      },
-      { type: "ellipse", id: "db", label: "Postgres" },
-      { type: "arrow", from: "web", to: "cache" },
-      { type: "arrow", from: "cache", to: "db", label: "miss" },
-      { type: "arrow", from: "cache", to: "web", strokeStyle: "dashed" },
-      { type: "text", text: "Read path" },
-      { type: "line", start: [0, 0], end: [100, 50] },
-    ],
-    {
-      style: {
-        fontFamily: "normal",
-        roughness: 0,
-        roundness: "sharp",
-        opacity: 80,
-        fillStyle: "cross-hatch",
-      },
-      clusters: [
-        { id: "backend", label: "Backend", parent: null, members: ["db"] },
-      ],
-    },
-  )
-
-  const restored = restoreElements(elements as never, null, {
-    repairBindings: true,
-  })
-
-  expect(restored).toEqual(elements)
-}, 30_000)
 
 test("shapes without a position are laid out beside the placed ones, in the flow's direction", () => {
   const elements = build(

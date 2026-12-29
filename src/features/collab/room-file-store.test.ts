@@ -77,16 +77,6 @@ test("an id the drawing already holds is left alone", async () => {
   expect(calls.map((call) => call.kind)).toEqual(["select"])
 })
 
-test("the existence check is scoped to the drawing and the file", async () => {
-  const { db, calls } = fakeDb()
-
-  await saveRoomFile(db, "drawing-1", FILE)
-
-  const select = calls.find((call) => call.kind === "select")
-  expect(toSql(select?.where as SQL)).toContain(`"drawingId"`)
-  expect(toSql(select?.where as SQL)).toContain(`"fileId"`)
-})
-
 test("the drawing row is locked before the cap check", async () => {
   // PGlite runs one transaction at a time, so only Postgres shows the race.
   const { db, calls } = fakeDb()

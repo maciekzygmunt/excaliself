@@ -18,3 +18,11 @@ docker-compose*.yaml
 Dockerfile
 landing
 update-server
+
+# Test edits must not invalidate the application build layer.
+src/AGENTS.md
+src/**/*.test.ts
+src/**/*.test.tsx
+src/features/mcp/export/svg-fixture.ts
+src/test-setup.ts
+vitest.config.ts

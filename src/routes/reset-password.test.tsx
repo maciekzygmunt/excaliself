@@ -46,9 +46,10 @@ beforeEach(() => {
   invalidateMock.mockReset()
 })
 
-async function renderResetPassword(reset: { email: string } | null) {
+const { Route } = await import("./reset-password")
+
+function renderResetPassword(reset: { email: string } | null) {
   loaderState.data = { reset }
-  const { Route } = await import("./reset-password")
   const ResetPasswordPage = (
     Route as unknown as { options: { component: React.ComponentType } }
   ).options.component
@@ -59,8 +60,8 @@ async function renderResetPassword(reset: { email: string } | null) {
   )
 }
 
-test("a live link shows the set-new-password form addressed to the account", async () => {
-  await renderResetPassword({ email: "ada@example.com" })
+test("a live link shows the set-new-password form addressed to the account", () => {
+  renderResetPassword({ email: "ada@example.com" })
   expect(
     screen.getByRole("heading", { name: "Set a new password" }),
   ).toBeDefined()
@@ -70,8 +71,8 @@ test("a live link shows the set-new-password form addressed to the account", asy
   expect(screen.getByRole("button", { name: "Set password" })).toBeDefined()
 })
 
-test("dead link explains itself and offers Go to sign in — no form", async () => {
-  await renderResetPassword(null)
+test("dead link explains itself and offers Go to sign in — no form", () => {
+  renderResetPassword(null)
   expect(
     screen.getByText(
       "This reset link has expired or was already used. Ask an admin to generate a new one.",
@@ -88,7 +89,7 @@ test("mismatched passwords stay on the form with an inline error", async () => {
   const { resetPasswordWithToken } = await import(
     "@/features/password-resets/server"
   )
-  await renderResetPassword({ email: "ada@example.com" })
+  renderResetPassword({ email: "ada@example.com" })
   fireEvent.change(screen.getByLabelText(/new password/i), {
     target: { value: "password123" },
   })
@@ -109,7 +110,7 @@ test("submitting sets the password and lands in the app, not the login page", as
   )
   vi.mocked(resetPasswordWithToken).mockResolvedValue(undefined)
 
-  await renderResetPassword({ email: "ada@example.com" })
+  renderResetPassword({ email: "ada@example.com" })
   fireEvent.change(screen.getByLabelText(/new password/i), {
     target: { value: "password123" },
   })
@@ -139,7 +140,7 @@ test("a link that dies before submit revalidates toward the explanation state", 
     new Error("Invalid or expired reset link"),
   )
 
-  await renderResetPassword({ email: "ada@example.com" })
+  renderResetPassword({ email: "ada@example.com" })
   fireEvent.change(screen.getByLabelText(/new password/i), {
     target: { value: "password123" },
   })
@@ -169,7 +170,7 @@ test("a server that can't be reached says so and keeps the form", async () => {
   vi.mocked(resetPasswordWithToken).mockRejectedValue(
     new TypeError("Failed to fetch"),
   )
-  await renderResetPassword({ email: "ada@example.com" })
+  renderResetPassword({ email: "ada@example.com" })
   for (const label of [/new password/i, /confirm password/i])
     fireEvent.change(screen.getByLabelText(label), {
       target: { value: "password123" },
@@ -190,7 +191,6 @@ test("loader validates the token instead of redirecting", async () => {
   vi.mocked(validatePasswordReset).mockResolvedValue({
     email: "ada@example.com",
   })
-  const { Route } = await import("./reset-password")
   const loader = (
     Route as unknown as {
       options: {

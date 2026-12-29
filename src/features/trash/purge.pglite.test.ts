@@ -37,6 +37,7 @@ test("a pass purges expired units, keeps what outlived them, and locks no other 
       { ...row("live-child", null), parentId: "live" },
     ])
   await db.insert(drawings).values([
+    { ...row("private-expired", 31), space: "private" },
     { ...row("d-expired", 31), folderId: "expired" },
     { ...row("d-fresh", 5), folderId: "expired" },
     { ...row("d-live", null), folderId: "live" },
@@ -52,7 +53,7 @@ test("a pass purges expired units, keeps what outlived them, and locks no other 
   const before = await locks()
 
   expect(await purgeExpiredTrash(db, NOW)).toEqual({
-    purgedDrawings: 1,
+    purgedDrawings: 2,
     purgedFolders: 2,
   })
 
@@ -79,7 +80,14 @@ test("a pass purges expired units, keeps what outlived them, and locks no other 
     await db
       .select({ id: drawings.id, folderId: drawings.folderId })
       .from(drawings)
-      .where(inArray(drawings.id, ["d-expired", "d-fresh", "d-live"]))
+      .where(
+        inArray(drawings.id, [
+          "d-expired",
+          "private-expired",
+          "d-fresh",
+          "d-live",
+        ]),
+      )
       .orderBy(drawings.id),
   ).toEqual([
     { id: "d-fresh", folderId: null },

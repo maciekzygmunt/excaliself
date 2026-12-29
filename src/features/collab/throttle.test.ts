@@ -23,18 +23,6 @@ test("the very first update is never held back", () => {
   expect(allow()).toBe(true)
 })
 
-test("the viewport throttle sends the first frame at once", () => {
-  vi.useFakeTimers()
-  const sent: number[] = []
-  const throttle = createTrailingThrottle<number>(33, (v) => {
-    sent.push(v)
-    return true
-  })
-
-  throttle.push(1)
-  expect(sent).toEqual([1])
-})
-
 test("the last frame of a burst still lands, once the window is up", () => {
   vi.useFakeTimers()
   const sent: number[] = []
@@ -44,6 +32,7 @@ test("the last frame of a burst still lands, once the window is up", () => {
   })
 
   throttle.push(1)
+  expect(sent).toEqual([1])
   vi.advanceTimersByTime(5)
   throttle.push(2)
   vi.advanceTimersByTime(5)

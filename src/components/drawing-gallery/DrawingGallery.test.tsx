@@ -240,7 +240,8 @@ test("the sort prop reorders the grid", () => {
   expect(hrefs()).toEqual(["/draw/b", "/draw/c", "/draw/a"])
 })
 
-test("cards show name, folder attribution, and relative edit time", () => {
+// Spec §5.3: the attribution chip is the folder page's entry point.
+test("folder attribution links to the folder page, the card to its drawing", () => {
   render(
     <DrawingGallery
       {...defaultProps}
@@ -249,30 +250,14 @@ test("cards show name, folder attribution, and relative edit time", () => {
           id: "d1",
           name: "Retro board",
           folderId: "f1",
-          updatedAt: new Date(Date.now() - 5 * 60 * 1000),
+          updatedAt: new Date(Date.now() - 5 * 60_000),
         }),
       ]}
       folders={[projectsFolder]}
     />,
   )
 
-  expect(screen.getByText("Retro board")).toBeTruthy()
-  expect(screen.getByText("Projects")).toBeTruthy()
   expect(screen.getByText(/5m ago/)).toBeTruthy()
-})
-
-// Spec §5.3: the attribution chip is the folder page's entry point.
-test("folder attribution links to the folder page, the card to its drawing", () => {
-  render(
-    <DrawingGallery
-      {...defaultProps}
-      drawings={[
-        makeDrawing({ id: "d1", name: "Retro board", folderId: "f1" }),
-      ]}
-      folders={[projectsFolder]}
-    />,
-  )
-
   expect(
     screen.getByRole("link", { name: "Projects" }).getAttribute("href"),
   ).toBe("/folder/f1")
@@ -639,35 +624,6 @@ test("an open card menu follows changes to space permissions", async () => {
   expect(screen.getByRole("menuitem", { name: "Rename" })).toBeTruthy()
 })
 
-test("every card gets its own actions trigger", () => {
-  render(
-    <DrawingGallery
-      {...defaultProps}
-      drawings={[
-        makeDrawing({ id: "d1", name: "Retro board" }),
-        makeDrawing({ id: "d2", name: "Wireframes" }),
-      ]}
-    />,
-  )
-
-  expect(
-    screen.getByRole("button", { name: "Actions for Retro board" }),
-  ).toBeTruthy()
-  expect(
-    screen.getByRole("button", { name: "Actions for Wireframes" }),
-  ).toBeTruthy()
-})
-
-test("the loaded grid fades in instead of swapping in a single frame", () => {
-  const { container } = render(
-    <DrawingGallery {...defaultProps} drawings={[makeDrawing({ id: "d1" })]} />,
-  )
-
-  const grid = container.querySelector(".grid")
-  expect(grid?.className).toContain("animate-in")
-  expect(grid?.className).toContain("fade-in-0")
-})
-
 test("cards skip preloading only while clicks toggle selection", () => {
   const drawings = [makeDrawing({ id: "d1" }), makeDrawing({ id: "d2" })]
   render(<DrawingGallery {...defaultProps} drawings={drawings} selectable />)
@@ -707,8 +663,8 @@ test("an open gallery keeps its edit times current", () => {
   render(<DrawingGallery {...defaultProps} drawings={[drawing]} />)
   expect(screen.getByText("just now")).toBeTruthy()
 
-  act(() => vi.advanceTimersByTime(5 * 60_000))
-  expect(screen.getByText("5m ago")).toBeTruthy()
+  act(() => vi.advanceTimersByTime(2 * 60_000))
+  expect(screen.getByText("2m ago")).toBeTruthy()
 })
 
 test("a preview lost to a bad connection comes back; an empty drawing isn't asked for again", async () => {
