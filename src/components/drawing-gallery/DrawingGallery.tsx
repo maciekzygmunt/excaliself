@@ -273,6 +273,7 @@ const DrawingCard = memo(function DrawingCard({
         aria-label={drawing.name}
         className="absolute inset-0 rounded-card"
         // While selecting, a click on the card selects instead of opening
+        preload={onToggle && selecting ? false : undefined}
         onClick={(event) => {
           if (!onToggle || !selecting) return
           event.preventDefault()

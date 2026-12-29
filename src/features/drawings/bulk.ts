@@ -5,7 +5,7 @@
 
 import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import type { Db } from "@/db"
-import { drawings, stars } from "@/db/schema"
+import { drawings, type Space, stars } from "@/db/schema"
 import { assertFolderTarget } from "@/features/folders/ownership"
 import { lockFolderTreeOf } from "@/features/folders/tree-lock"
 import { editableBy, visibleLiveTo } from "@/features/spaces/access"
@@ -80,8 +80,8 @@ export async function moveDrawingsToFolder(
   userId: string,
   ids: string[],
   folderId: string | null,
-): Promise<void> {
-  await db.transaction(async (tx) => {
+): Promise<Space[]> {
+  return db.transaction(async (tx) => {
     // To the top too: several row locks could deadlock with a folder's trash.
     const spaces = folderId
       ? [await assertFolderTarget(tx, userId, folderId)]
@@ -90,8 +90,9 @@ export async function moveDrawingsToFolder(
       .update(drawings)
       .set({ folderId, updatedAt: new Date() })
       .where(and(editable(userId, ids), inArray(drawings.space, spaces)))
-      .returning({ id: drawings.id })
+      .returning({ space: drawings.space })
     assertAll(moved, ids)
+    return moved.map((row) => row.space)
   })
 }
 

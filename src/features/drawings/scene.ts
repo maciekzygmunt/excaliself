@@ -157,7 +157,7 @@ export function getScenePayloadSignature(payload: ScenePayload) {
   return `${payload.dataHash}|${payload.fileIds.join(",")}`
 }
 
-function toBinaryFiles(
+export function toBinaryFiles(
   persistedFiles: PersistedFile[] | null | undefined,
 ): BinaryFiles {
   const files: BinaryFiles = {}

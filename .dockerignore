@@ -9,6 +9,8 @@ node_modules
 .vscode
 dist
 docs
+/*.md
+/LICENSE
 .env
 .env.*
 *.log

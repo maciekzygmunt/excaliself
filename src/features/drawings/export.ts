@@ -1,6 +1,4 @@
 import { toast } from "sonner"
-import { fetchRoomFiles } from "@/features/collab/file-transport"
-import { roomPathForDrawing } from "@/features/collab/room-url"
 import { clientOnlyImport } from "@/lib/client-only-import"
 import { mapPool } from "@/lib/map-pool"
 import { m } from "@/paraglide/messages"
@@ -18,11 +16,7 @@ export async function fetchDrawingFile(id: string): Promise<File> {
     loadExportFile(),
   ])
   if (!drawing) throw new Error("Drawing not found")
-  const files = await fetchRoomFiles(
-    roomPathForDrawing(id),
-    drawing.storedFileIds,
-  )
-  return toExcalidrawFile({ ...drawing, files })
+  return toExcalidrawFile(drawing)
 }
 
 /** Hands a file to the browser's download. */

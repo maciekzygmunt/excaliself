@@ -45,11 +45,13 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({
     to: _to,
     params,
+    preload: _preload,
     children,
     ...rest
   }: {
     to: string
     params?: Record<string, string>
+    preload?: boolean | string
     children?: React.ReactNode
   }) => (
     <a href={`/draw/${params?.id}`} {...rest}>

@@ -145,7 +145,12 @@ ${worker}`,
   }
 }
 
+// Local build checks exercise the bundler without producing deployment assets.
+const checkBuild = process.env.EXCALISELF_BUILD_CHECK === "1"
+
 const config = defineConfig({
+  // Nitro creates the actual compressed files. Skip Vite's gzip size estimates.
+  build: { reportCompressedSize: false },
   // roughjs uses extensionless imports that Node cannot resolve directly.
   ssr: { noExternal: ["roughjs"] },
   resolve: {
@@ -172,7 +177,7 @@ const config = defineConfig({
       features: { websocket: true },
       // Precompressed at build time. API and page responses are not
       // compressed: Nitro has no runtime compression.
-      compressPublicAssets: { gzip: true, brotli: true },
+      compressPublicAssets: checkBuild ? false : { gzip: true, brotli: true },
       rolldownConfig: {
         plugins: [wsFrameCap()],
         output: {

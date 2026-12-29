@@ -20,7 +20,7 @@ import { starDrawings } from "./bulk"
 import { insertDrawing } from "./create"
 import { copyDrawing } from "./duplicate"
 import { listDrawings } from "./list"
-import { drawingColumns, MAX_NAME_LENGTH } from "./list-columns"
+import { drawingDetailColumns, MAX_NAME_LENGTH } from "./list-columns"
 import { importDrawing, sceneContentSchema } from "./scene-import"
 import { writeDrawingScene } from "./scene-write"
 import { updateDrawingFields } from "./update"
@@ -40,7 +40,7 @@ export const getDrawing = createServerFn({ method: "GET" })
     // blocked server-side in saveDrawingScene regardless.
     const [drawing] = await db
       .select({
-        ...drawingColumns,
+        ...drawingDetailColumns,
         // In one statement, so the ids belong to the scene they come with.
         storedFileIds: sql<string[]>`array(
           select ${drawingFiles.fileId} from ${drawingFiles}
@@ -80,14 +80,14 @@ export const duplicateDrawing = createServerFn({ method: "POST" })
   .validator(z.string())
   .handler(async ({ data: id, context }) => {
     const userId = context.session.user.id
-    const copy = await copyDrawing(
+    const { space, ...copy } = await copyDrawing(
       db,
       userId,
       id,
       // A live Room holds newer edits than the stored scene
       await roomElements(rooms, id),
     )
-    await notifyItems(db, drawings, userId, [copy.id], LISTS_CHANGED)
+    notifySpaces(userId, [space], LISTS_CHANGED)
     return copy
   })
 
@@ -124,8 +124,8 @@ export const updateDrawing = createServerFn({ method: "POST" })
   )
   .handler(async ({ data: { id, updateData }, context }) => {
     const userId = context.session.user.id
-    await updateDrawingFields(db, userId, id, updateData)
-    await notifyItems(db, drawings, userId, [id], LISTS_CHANGED)
+    const space = await updateDrawingFields(db, userId, id, updateData)
+    notifySpaces(userId, [space], LISTS_CHANGED)
   })
 
 export const setDrawingStarred = createServerFn({ method: "POST" })

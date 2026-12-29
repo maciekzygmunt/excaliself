@@ -18,7 +18,32 @@ pnpm typecheck
 pnpm lint
 ```
 
-The tests need Node 22.
+The tests need Node 22. While editing, pass paths to check only those files:
+
+```bash
+pnpm lint src/lib/concurrency.ts
+pnpm test src/lib/concurrency.test.ts
+```
+
+`pnpm lint:fix` and `pnpm format` also accept paths. Without paths, all three
+Biome commands still run on the whole project.
+
+### Rerunning tests as you edit
+
+For repeated changes, start Vitest once and leave it running in a terminal:
+
+```bash
+pnpm test:watch src/features/mcp/scene/library.test.ts
+```
+
+Saving the test or a module it imports reruns the affected tests in your
+selection. Press `q` to quit. The full pre-PR check above still runs once
+and exits.
+
+For a local bundling check, use `pnpm build:check`. It builds the client and
+server but skips Nitro's gzip and Brotli files. It writes the same `.output`
+directory as `pnpm build`. Run `pnpm build` again before deploying that
+directory or checking how the server delivers compressed assets.
 
 ## Updating Excalidraw
 
@@ -49,3 +74,16 @@ To update it:
 - After a schema change, run `pnpm db:generate` and commit the migration.
 - For a large change, open an issue first, so we can agree on the approach
   before you spend time on it.
+
+## Running tests in parallel worktrees
+
+During development, run the files that exercise the change, for example
+`pnpm test src/features/mcp/review`. Have one agent run the full checks for
+the final revision. Share that result with reviewers of the same revision.
+On a shared machine, use `pnpm test --maxWorkers=4` or lower it to two
+when other worktrees are busy. This bounds simultaneous databases and
+browser environments, at the cost of a longer run on an idle machine.
+
+Tests in `.test.tsx` get jsdom. Plain `.test.ts` files run in Node unless they
+start with `// @vitest-environment jsdom`. Use that directive for a browser
+API or a module that needs the DOM at import time.

@@ -150,6 +150,9 @@ type Item = {
   rect: Rect
   groups: Set<string>
   arrowLabel: boolean
+  // Build once, only for boxes whose bounds intersect another box.
+  inset?: Point[]
+  grown?: Point[]
 }
 
 const center = (r: Rect): [number, number] => [
@@ -162,7 +165,8 @@ const sharesGroup = (a: Item, b: Item) =>
 
 /** Every corner of `inner`'s box sits inside `outer`, give or take a touch. */
 function contains(outer: Item, inner: Item) {
-  const grown = polygonOf(outer.element, -TOUCH)
+  outer.grown ??= polygonOf(outer.element, -TOUCH)
+  const grown = outer.grown
   const { x1, y1, x2, y2 } = inner.rect
   return (
     [
@@ -216,12 +220,14 @@ function overlapKind(a: Item, b: Item): Pick<Issue, "kind" | "ids"> | null {
 
 /**
  * The layout issues of a scene. With `focus`, only issues that involve one
- * of those element ids: an edit answers for what it touches.
+ * of those element ids: an edit answers for what it touches. A dense scene
+ * can have a finding per pair. Keep only the ones the caller will show.
  */
 export function diagnose(
   rawElements: readonly Record<string, unknown>[],
-  focus?: ReadonlySet<string>,
-): Issue[] {
+  focus: ReadonlySet<string> | undefined,
+  limit: number,
+) {
   const elements = rawElements
     .filter((element) => !element.isDeleted)
     .map((raw) => ({ raw, element: readElement(raw) }))
@@ -263,6 +269,12 @@ export function diagnose(
     !focus || items.some((element) => focus.has(owner(element)))
 
   const issues: Issue[] = []
+  let moreIssues = 0
+  const keepIssue = () => {
+    if (issues.length < limit) return true
+    moreIssues++
+    return false
+  }
 
   // Labels larger than the room their shape leaves them.
   for (const { element } of elements) {
@@ -275,7 +287,7 @@ export function diagnose(
     const overWidth = element.width - textSpace(type, Math.abs(container.width))
     const overHeight =
       element.height - textSpace(type, Math.abs(container.height))
-    if (overWidth > TOUCH || overHeight > TOUCH) {
+    if ((overWidth > TOUCH || overHeight > TOUCH) && keepIssue()) {
       issues.push({
         kind: "text-overflow",
         ids: [container.id],
@@ -288,20 +300,23 @@ export function diagnose(
   // pairs with a focused side, so a large drawing stays cheap.
   const order = new Map(solids.map((solid, index) => [solid, index]))
   const primary = focus ? solids.filter((s) => focused(s.element)) : solids
+  const inset = (item: Item) => {
+    item.inset ??= polygonOf(item.element, 1)
+    return item.inset
+  }
   for (const a of primary) {
+    const ai = order.get(a) as number
     for (const b of solids) {
-      const ai = order.get(a) as number
       const bi = order.get(b) as number
       if (bi <= ai && (!focus || focused(b.element))) continue
       const overlap = intersection(a.rect, b.rect)
       if (overlap.x2 - overlap.x1 <= TOUCH || overlap.y2 - overlap.y1 <= TOUCH)
         continue
       if (sharesGroup(a, b)) continue
-      if (!polygonsOverlap(polygonOf(a.element, 1), polygonOf(b.element, 1)))
-        continue
+      if (!polygonsOverlap(inset(a), inset(b))) continue
       // Keep paint order even when only the frontmost screen has focus.
       const kind = ai < bi ? overlapKind(a, b) : overlapKind(b, a)
-      if (!kind) continue
+      if (!kind || !keepIssue()) continue
       issues.push({
         ...kind,
         at: center(overlap),
@@ -372,7 +387,7 @@ export function diagnose(
       let hit: Point | null = null
       for (let i = 1; i < points.length && !hit; i++)
         hit = segmentHits(points[i - 1], points[i], body)
-      if (!hit || isHolder(target)) continue
+      if (!hit || isHolder(target) || !keepIssue()) continue
       issues.push({
         kind: "arrow-crosses-shape",
         ids: [arrow.id, shape.id],
@@ -380,5 +395,5 @@ export function diagnose(
       })
     }
   }
-  return issues
+  return { issues, moreIssues }
 }

@@ -35,7 +35,8 @@ type Raw = Record<string, unknown>
 export type ReviewInput = {
   /** The whole scene as it would be. */
   elements: readonly Raw[]
-  files: Map<string, ExportFile>
+  /** Only the images in the preview crop, including its rendering margin. */
+  loadFiles?: (images: readonly Raw[]) => Promise<Map<string, ExportFile>>
   backgroundColor: string
   /** An edit's new and changed element ids: issues and "changes" view. */
   focus?: ReadonlySet<string>
@@ -411,35 +412,33 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
 
   const notes: string[] = []
   const changed = (id: string) => Number(!!focus?.has(ownerOf(id)))
-  const findings = diagnose(live, focus)
-  const issues: Review["issues"] = findings
-    .slice(0, MAX_ISSUES)
-    .map((found) => {
-      // An overlap reads either way: name what the edit changed first.
-      const issue =
-        found.kind === "overlap"
-          ? {
-              ...found,
-              ids: [...found.ids].sort((x, y) => changed(y) - changed(x)),
-            }
-          : found
-      const [a, b] = issue.ids.map(describe)
-      const message = {
-        overlap: `${a} overlaps ${b}. Move one, or make room.`,
-        "text-overflow":
-          issue.ids.length === 1
-            ? `The label of ${a} doesn't fit inside it. Make the shape bigger or the label shorter.`
-            : `${a} runs past the edge of ${b}. Shorten it, wrap it, or enlarge ${b}.`,
-        "arrow-crosses-shape": `${a} passes through ${b}, which it doesn't connect. Move shapes so its path is clear.`,
-        "hidden-under-screen": `${a} is under ${b}, and screens draw on top, so it's hidden. Move one.`,
-      }[issue.kind]
-      return {
-        kind: issue.kind,
-        message,
-        elements: issue.ids.map((id) => refOf(ownerOf(id))),
-        at: issue.at,
-      }
-    })
+  const findings = diagnose(live, focus, MAX_ISSUES)
+  const issues: Review["issues"] = findings.issues.map((found) => {
+    // An overlap reads either way: name what the edit changed first.
+    const issue =
+      found.kind === "overlap"
+        ? {
+            ...found,
+            ids: [...found.ids].sort((x, y) => changed(y) - changed(x)),
+          }
+        : found
+    const [a, b] = issue.ids.map(describe)
+    const message = {
+      overlap: `${a} overlaps ${b}. Move one, or make room.`,
+      "text-overflow":
+        issue.ids.length === 1
+          ? `The label of ${a} doesn't fit inside it. Make the shape bigger or the label shorter.`
+          : `${a} runs past the edge of ${b}. Shorten it, wrap it, or enlarge ${b}.`,
+      "arrow-crosses-shape": `${a} passes through ${b}, which it doesn't connect. Move shapes so its path is clear.`,
+      "hidden-under-screen": `${a} is under ${b}, and screens draw on top, so it's hidden. Move one.`,
+    }[issue.kind]
+    return {
+      kind: issue.kind,
+      message,
+      elements: issue.ids.map((id) => refOf(ownerOf(id))),
+      at: issue.at,
+    }
+  })
 
   for (const element of live) {
     const id = str(element.id)
@@ -477,7 +476,17 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
     if (!relevant && !(shown && meets(box, shown))) return []
     return [{ element, html: embed.html, box, links: embed.links, relevant }]
   })
-  const files = new Map(input.files)
+  // Keep the whole scene for diagnosis, but read image bytes only for the
+  // elements the renderer will see. Stored images can total 20 MB.
+  const near = shown && grow(shown, 50)
+  const cropped = near
+    ? live.filter((element) => meets(boxOf(element), near))
+    : live
+  const images = cropped.filter((element) => element.type === "image")
+  const files =
+    input.loadFiles && images.length
+      ? await input.loadFiles(images)
+      : new Map<string, ExportFile>()
   const wireframes = new Map<Raw, Raw[]>()
   const wireframeIds = new Set<string>()
   const screens: ScreenReport[] = []
@@ -556,11 +565,8 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
     )
 
   // Replace HTML in place to keep its stacking order among website embeds.
-  const near = shown && grow(shown, 50)
-  const scene = live.flatMap((element) =>
-    near && !meets(boxOf(element), near)
-      ? []
-      : (wireframes.get(element) ?? [element]),
+  const scene = cropped.flatMap(
+    (element) => wireframes.get(element) ?? [element],
   )
   const image =
     shown &&
@@ -593,9 +599,7 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
           }
         : null,
     issues: issues.slice(0, MAX_ISSUES),
-    moreIssues:
-      Math.max(0, findings.length - MAX_ISSUES) +
-      Math.max(0, issues.length - MAX_ISSUES),
+    moreIssues: findings.moreIssues + Math.max(0, issues.length - MAX_ISSUES),
     screens,
     notes: [...new Set(notes)].slice(0, 10),
   }

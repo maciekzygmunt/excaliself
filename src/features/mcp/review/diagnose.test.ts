@@ -1,7 +1,10 @@
 import { expect, test } from "vitest"
 import { buildScene } from "../scene/build"
 import type { ElementSkeleton } from "../scene/skeleton"
-import { diagnose } from "./diagnose"
+import { diagnose as collect } from "./diagnose"
+
+const diagnose = (elements: Record<string, unknown>[], focus?: Set<string>) =>
+  collect(elements, focus, Infinity).issues
 
 const scene = (elements: ElementSkeleton[]) =>
   buildScene({ elements, clusters: [], direction: "TB" })
@@ -168,4 +171,25 @@ test("a rotated arrow only crosses obstacles on its rendered path", () => {
   expect(issues).toEqual([
     { kind: "arrow-crosses-shape", ids: ["edge", "hit"], at: [100, -66] },
   ])
+})
+
+test("a dense scene keeps the first findings in order and counts every other one", () => {
+  const elements = Array.from({ length: 10 }, (_, i) => ({
+    type: "rectangle",
+    id: String(i),
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 100,
+  }))
+  const all = diagnose(elements)
+  expect(all).toHaveLength(45)
+  expect(collect(elements, undefined, 20)).toEqual({
+    issues: all.slice(0, 20),
+    moreIssues: 25,
+  })
+  expect(collect(elements, new Set(["9"]), 0)).toEqual({
+    issues: [],
+    moreIssues: 9,
+  })
 })

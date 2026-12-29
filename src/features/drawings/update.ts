@@ -13,13 +13,13 @@ export async function updateDrawingFields(
   actor: Actor,
   id: string,
   fields: { name?: string; folderId?: string | null },
-): Promise<void> {
+): Promise<Space> {
   const update = async (tx: Pick<Db, "update">, targetSpace?: Space) => {
     // Access is enforced in the statement itself; zero rows means "not
     // found" so others can't tell a private drawing exists. Trashed
     // drawings are treated the same — no edits while in the trash — and so
     // is a move into a folder of the other space.
-    const updated = await tx
+    const [updated] = await tx
       .update(drawings)
       .set({ ...fields, updatedAt: new Date() })
       .where(
@@ -32,14 +32,15 @@ export async function updateDrawingFields(
             : eq(drawings.space, targetSpace),
         ),
       )
-      .returning({ id: drawings.id })
-    if (updated.length === 0) throw new Error("Drawing not found")
+      .returning({ space: drawings.space })
+    if (!updated) throw new Error("Drawing not found")
+    return updated.space
   }
 
   const { folderId } = fields
   // A rename, or a move to the top: one statement, on no folder.
   if (!folderId) return update(db)
-  await db.transaction(async (tx) =>
+  return db.transaction(async (tx) =>
     update(tx, await assertFolderTarget(tx, actor, folderId)),
   )
 }

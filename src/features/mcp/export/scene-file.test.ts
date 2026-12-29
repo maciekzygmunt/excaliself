@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, test } from "vitest"
 import { toExcalidrawFile } from "./scene-file"
 
@@ -34,6 +35,7 @@ const scene = {
 }
 
 test("writes what Excalidraw's Save to file writes", async () => {
+  // The timeout includes loading the real editor, as in preview-scene.test.ts.
   // Excalidraw reads a 2d context at import time; jsdom has none.
   HTMLCanvasElement.prototype.getContext = (() => ({
     measureText: () => ({ width: 0 }),
@@ -51,4 +53,4 @@ test("writes what Excalidraw's Save to file writes", async () => {
   expect(toExcalidrawFile({ ...scene, source: window.location.origin })).toBe(
     JSON.stringify(JSON.parse(theirs)),
   )
-})
+}, 30_000)

@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, render, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { expect, test, vi } from "vitest"
+import { MAX_DRAWING_IMAGE_BYTES } from "@/features/collab/room-files"
 import { drawingQueryOptions, drawingsQueryOptions } from "./queries"
 import {
   buildScenePayload,
@@ -29,6 +30,12 @@ vi.mock("@excalidraw/excalidraw", () => ({
   restoreAppState: () => ({}),
   restoreElements: (elements?: unknown[]) => elements ?? [],
   serializeAsJSON: () => "{}",
+}))
+
+// Without a meta tag the browser uses the drawing budget as its upload limit.
+vi.mock("@/features/collab/room-files", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/collab/room-files")>()),
+  MAX_DRAWING_IMAGE_BYTES: 20 * 1024,
 }))
 
 vi.mock("./server", () => ({
@@ -470,13 +477,15 @@ test("a refetch that drops or adds an image leaves an untouched scene's signatur
 })
 
 test("flags only unstored images over the cap, base64 or URL-encoded", () => {
-  const cap = 20 * 1024 * 1024
+  const cap = MAX_DRAWING_IMAGE_BYTES
+  const png = (bytes: number) =>
+    `data:image/png;base64,${Buffer.alloc(bytes).toString("base64")}`
   const images = {
-    fits: `data:image/png;base64,${"A".repeat((cap / 3) * 4 - 8)}`,
-    big: `data:image/png;base64,${"A".repeat(Math.ceil(cap / 3) * 4 + 4)}`,
+    fits: png(cap),
+    big: png(cap + 1),
     // Over the cap as text, under it once unescaped.
     svg: `data:image/svg+xml,${"%20".repeat(cap / 2)}`,
-    stored: `data:image/png;base64,${"A".repeat(Math.ceil(cap / 3) * 4 + 4)}`,
+    stored: png(cap + 1),
   }
   const elements = Object.keys(images).map((fileId) => ({
     type: "image",

@@ -25,6 +25,12 @@ vi.mock("@tanstack/react-start", () => {
   })
   return { createServerFn: () => chain() }
 })
+// Exercise both byte limits and the real SQL with small JSON payloads.
+vi.mock("./limits", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./limits")>()),
+  MAX_LIBRARY_ITEM_BYTES: 16 * 1024,
+  MAX_LIBRARY_BYTES: 160 * 1024,
+}))
 vi.mock("@/middleware/auth", () => ({ authMiddleware: {} }))
 vi.mock("@/db", async () => {
   const { createPreviewDb } = await import("@/db/preview")

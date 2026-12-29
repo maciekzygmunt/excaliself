@@ -48,7 +48,7 @@ import { updateDrawingFields } from "@/features/drawings/update"
 import { prepareHtml } from "@/features/embeds/html"
 import { readEmbed } from "@/features/embeds/model"
 import { insertFolder } from "@/features/folders/create"
-import { listFolders } from "@/features/folders/list"
+import { listFolderRefs as listFolders } from "@/features/folders/list"
 import { folderPaths } from "@/features/folders/subtree"
 import { listUpdates } from "@/features/list-updates/hub"
 import {
@@ -573,7 +573,6 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
       const { elements, slots } = await planNewDrawing(input)
       const review = await reviewScene({
         elements,
-        files: new Map(),
         backgroundColor: "#ffffff",
         refOf: (id) => slots.get(id) ?? id,
       })
@@ -631,7 +630,6 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
       try {
         review = await reviewScene({
           elements,
-          files: new Map(),
           backgroundColor: "#ffffff",
           refOf: (id) => {
             const slot = slots.get(id)
@@ -811,17 +809,19 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         pictures,
         library,
       } = await planDrawingEdit(input)
-      const files = await loadImageFiles(db, input.id, after)
-      for (const file of pictures.files)
-        files.set(file.fileId, {
-          id: file.fileId,
-          mimeType: file.mimeType,
-          dataURL: file.dataUrl,
-          created: Date.now(),
-        })
       const review = await reviewScene({
         elements: after,
-        files,
+        loadFiles: async (images) => {
+          const files = await loadImageFiles(db, input.id, images)
+          for (const file of pictures.files)
+            files.set(file.fileId, {
+              id: file.fileId,
+              mimeType: file.mimeType,
+              dataURL: file.dataUrl,
+              created: Date.now(),
+            })
+          return files
+        },
         backgroundColor: sceneBackgroundColor(scene),
         focus: new Set(elements.map((element) => element.id)),
         before: new Map(current.map((element) => [element.id, element])),
@@ -904,10 +904,12 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         space: parentId ? PRIVATE_SPACE : await toSpace(space),
       })
       notifySpaces(member.id, [folder.space], LISTS_CHANGED)
-      const paths = folderPaths(await listFolders(db, member))
+      const paths = folder.parentId
+        ? folderPaths(await listFolders(db, member))
+        : undefined
       return json({
         id: folder.id,
-        path: paths.get(folder.id) ?? folder.name,
+        path: paths?.get(folder.id) ?? folder.name,
         space: folder.space,
       })
     },
@@ -1114,9 +1116,10 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         )
       }
       try {
-        await updateDrawingFields(db, member, id, {
+        const space = await updateDrawingFields(db, member, id, {
           folderId: folderId ?? null,
         })
+        notifySpaces(member.id, [space], LISTS_CHANGED)
       } catch (error) {
         // The engine can't tell a hidden drawing from a Space mismatch.
         if (error instanceof Error && error.message === "Drawing not found") {
@@ -1126,7 +1129,6 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         }
         throw error
       }
-      await notifyItems(db, drawings, member.id, [id], LISTS_CHANGED)
       const folder = folderId
         ? folderPaths(await listFolders(db, member)).get(folderId)
         : undefined

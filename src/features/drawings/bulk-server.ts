@@ -37,8 +37,13 @@ export const moveDrawingsToFolder = createServerFn({ method: "POST" })
   .validator(z.object({ ids, folderId: z.string().nullable() }))
   .handler(async ({ data, context }) => {
     const userId = context.session.user.id
-    await moveDrawingsToFolderEngine(db, userId, data.ids, data.folderId)
-    await notifyItems(db, drawings, userId, data.ids, LISTS_CHANGED)
+    const spaces = await moveDrawingsToFolderEngine(
+      db,
+      userId,
+      data.ids,
+      data.folderId,
+    )
+    notifySpaces(userId, spaces, LISTS_CHANGED)
   })
 
 export const trashDrawings = createServerFn({ method: "POST" })

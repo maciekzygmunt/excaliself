@@ -1,6 +1,6 @@
 name: Docker
 
-# PRs: build the image and boot every deploy compose file against it.
+# App PRs: build the image and boot every deploy compose file against it.
 # main / v*.*.* tags: same smoke test, then publish multi-arch to GHCR and Docker Hub.
 on:
   pull_request:
@@ -20,6 +20,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check for app changes
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash .github/app-scope.sh
 
       # The app shows package.json's version, so a tag must match it
       - name: Check tag matches package.json
@@ -31,9 +40,26 @@ jobs:
             exit 1
           fi
 
-      - uses: docker/setup-buildx-action@v3
+      # The hosted VM is discarded after the job, including the builder.
+      - name: Start BuildKit and the smoke databases in parallel
+        if: steps.scope.outputs.skip != 'true'
+        env: &smoke-env
+          EXCALISELF_VERSION: smoke
+          EXCALISELF_PORT: 127.0.0.1:3000
+          POSTGRES_PASSWORD: smoke-password
+          BETTER_AUTH_SECRET: smoke-secret-at-least-32-characters-long
+          SERVICE_URL_EXCALISELF_3000: http://127.0.0.1:3000
+          SERVICE_PASSWORD_64_AUTH: smoke-secret-at-least-32-characters-long
+          SERVICE_PASSWORD_POSTGRES: smoke-password
+        run: |
+          docker buildx create --driver docker-container --use --bootstrap &
+          builder=$!
+          docker compose -p universal up -d db
+          docker compose -p coolify -f docker-compose.coolify.yaml up -d db
+          wait "$builder"
 
       - name: Build image
+        if: steps.scope.outputs.skip != 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -41,31 +67,32 @@ jobs:
           # must match the image name in the compose files
           tags: ghcr.io/maciekzygmunt/excaliself:smoke
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # PR caches are private to the merge ref. Read main's layers, but
+          # only pay for an export when publishing can reuse this build.
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}
 
-      - name: Boot docker-compose.yaml
-        env:
-          EXCALISELF_VERSION: smoke
-          EXCALISELF_PORT: 127.0.0.1:3000
-          POSTGRES_PASSWORD: smoke-password
-          BETTER_AUTH_SECRET: smoke-secret-at-least-32-characters-long
+      - name: Boot and probe both deployments
+        if: steps.scope.outputs.skip != 'true'
+        env: *smoke-env
         run: |
-          docker compose -p universal up -d --wait --wait-timeout 120
+          docker compose -p universal up -d --wait --wait-timeout 120 &
+          universal=$!
+          docker compose -p coolify -f docker-compose.coolify.yaml up -d --wait --wait-timeout 120 &
+          coolify=$!
+
+          # A bare wait would hide failures. Collect both before checking the endpoints.
+          status=0
+          wait "$universal" || status=1
+          wait "$coolify" || status=1
+          if [ "$status" != 0 ]; then exit 1; fi
+
           curl -fsS http://127.0.0.1:3000/api/health
           curl -fsSL -o /dev/null http://127.0.0.1:3000/login
-
-      - name: Boot docker-compose.coolify.yaml
-        env:
-          EXCALISELF_VERSION: smoke
-          SERVICE_URL_EXCALISELF_3000: http://127.0.0.1:3000
-          SERVICE_PASSWORD_64_AUTH: smoke-secret-at-least-32-characters-long
-          SERVICE_PASSWORD_POSTGRES: smoke-password
-        run: |
-          docker compose -p coolify -f docker-compose.coolify.yaml up -d --wait --wait-timeout 120
           docker compose -p coolify -f docker-compose.coolify.yaml exec -T excaliself sh -c \
             'wget -qO- http://127.0.0.1:3000/api/health && wget -qO /dev/null http://127.0.0.1:3000/login'
 
       - name: Validate docker-compose.build.yaml
+        if: steps.scope.outputs.skip != 'true'
         env:
           POSTGRES_PASSWORD: smoke-password
           BETTER_AUTH_SECRET: smoke-secret-at-least-32-characters-long
@@ -73,6 +100,7 @@ jobs:
 
       # Portainer's file must differ from docker-compose.yaml only in requiring BASE_URL
       - name: Check docker-compose.portainer.yaml
+        if: steps.scope.outputs.skip != 'true'
         env:
           POSTGRES_PASSWORD: smoke-password
           BETTER_AUTH_SECRET: smoke-secret-at-least-32-characters-long
@@ -84,6 +112,7 @@ jobs:
           diff <(docker compose -p x config) <(docker compose -p x -f docker-compose.portainer.yaml config)
 
       - name: Logs on failure
+        env: *smoke-env
         if: failure()
         run: |
           docker compose -p universal logs
@@ -100,6 +129,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: docker/setup-buildx-action@v3
+        with:
+          cleanup: false  # This hosted VM is also single-use.
 
       - uses: docker/login-action@v3
         with:

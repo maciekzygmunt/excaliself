@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { fireEvent, renderHook } from "@testing-library/react"
 import { toast } from "sonner"
 import { beforeEach, expect, test, vi } from "vitest"

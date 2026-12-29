@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { FirstVisitTour } from "./FirstVisitTour"
@@ -10,7 +10,7 @@ vi.mock("@tanstack/react-router", () => ({
     ({ to }: { to: string }) =>
       to === route ? {} : false,
 }))
-vi.mock("./ActiveSpace", () => ({
+vi.mock("@/routes/_app/-components/ActiveSpace", () => ({
   useActiveSpace: () => ({ activeSpace: "private" }),
 }))
 
@@ -44,6 +44,7 @@ beforeEach(() => {
 // Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -107,12 +108,11 @@ test("a dialog on top pauses the tour", async () => {
   expect(await screen.findByText("1 of 4")).toBeDefined()
 })
 
-test("blocked storage means no tour, not a crash", async () => {
+test("blocked storage means no tour, not a crash", () => {
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
     throw new DOMException("denied", "SecurityError")
   })
   render(tree())
-  await new Promise((resolve) => setTimeout(resolve, 50))
   expect(screen.queryByText(/ of 4/)).toBeNull()
 })
 
@@ -121,7 +121,6 @@ test("the Share step waits for an open drawing", async () => {
   route = "/drawings"
   const observe = vi.spyOn(MutationObserver.prototype, "observe")
   const view = render(tree({ drawing: true }))
-  await new Promise((resolve) => setTimeout(resolve, 50))
   expect(screen.queryByText("4 of 4")).toBeNull()
   // Elsewhere the waiting tour costs nothing.
   expect(observe).not.toHaveBeenCalledWith(document.body, expect.anything())
@@ -132,16 +131,21 @@ test("the Share step waits for an open drawing", async () => {
 })
 
 test("a shown step reads the layout only when the page changes", async () => {
+  vi.useFakeTimers()
   render(tree())
-  await screen.findByText("1 of 4")
-  await new Promise((resolve) => setTimeout(resolve, 300))
+  expect(screen.getByText("1 of 4")).toBeDefined()
+  await act(() => vi.advanceTimersByTimeAsync(300))
   const target = document.querySelector('[data-tour="spaces"]')
   const reads = vi.fn(() => new DOMRect(0, 0, 100, 30))
   if (target) target.getBoundingClientRect = reads
 
-  await new Promise((resolve) => setTimeout(resolve, 200))
+  await act(() => vi.advanceTimersByTimeAsync(200))
   expect(reads).not.toHaveBeenCalled()
 
-  document.body.append(document.createElement("i"))
-  await vi.waitFor(() => expect(reads).toHaveBeenCalled())
+  const mutation = document.createElement("i")
+  document.body.append(mutation)
+  // Deliver the mutation and the animation frame it schedules.
+  await act(() => vi.advanceTimersByTimeAsync(32))
+  expect(reads).toHaveBeenCalled()
+  mutation.remove()
 })

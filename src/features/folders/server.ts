@@ -54,8 +54,8 @@ export const updateFolder = createServerFn({ method: "POST" })
   )
   .handler(async ({ data: { id, ...fields }, context }) => {
     const userId = context.session.user.id
-    await updateFolderFields(db, userId, id, fields)
-    await notifyItems(db, folders, userId, [id], LISTS_CHANGED)
+    const space = await updateFolderFields(db, userId, id, fields)
+    notifySpaces(userId, [space], LISTS_CHANGED)
   })
 
 /** Trashes a folder and its subtree as one unit; see trashFolderUnit. */

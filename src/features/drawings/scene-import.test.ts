@@ -1,12 +1,18 @@
 // @vitest-environment node
 import { eq } from "drizzle-orm"
-import { beforeAll, expect, test } from "vitest"
+import { beforeAll, expect, test, vi } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
 import { drawingFiles, drawings, users } from "@/db/schema"
 import { MAX_DRAWING_IMAGE_BYTES } from "@/features/collab/room-files"
 import { importDrawing, prepareScene, type SceneContent } from "./scene-import"
+
+// An image that fills the drawing budget no longer fits after the first PNG.
+vi.mock("@/features/collab/room-files", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/collab/room-files")>()),
+  MAX_DRAWING_IMAGE_BYTES: 20 * 1024,
+}))
 
 const PNG = `data:image/png;base64,${Buffer.from("png-bytes").toString("base64")}`
 

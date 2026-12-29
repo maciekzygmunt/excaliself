@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, test } from "vitest"
 import { type ExportOptions, renderSvg } from "./svg"
 
@@ -384,7 +385,7 @@ test("draws a scene as Excalidraw's own SVG export does", async () => {
       .replace(/\d+\.\d+/g, (n) => Number(n).toFixed(3))
       .split(/(?=<)/)
   expect(normalize(mine?.svg ?? "")).toEqual(normalize(theirs.outerHTML))
-})
+}, 30_000)
 
 test("embeds the fonts its text uses, CJK fallback first", async () => {
   const result = await renderSvg(

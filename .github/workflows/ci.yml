@@ -10,25 +10,71 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  scope:
     runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.diff.outputs.skip }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash .github/app-scope.sh
+
+  static:
+    needs: scope
+    if: needs.scope.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
 
       # Keep in sync with the Dockerfile.
-      - uses: pnpm/action-setup@v6
+      - &pnpm
+        uses: pnpm/action-setup@v6
         with:
           version: 11.14.0
 
-      - uses: actions/setup-node@v7
+      - &node
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      - &install
+        run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       # Fails on a missing translation, variable or plural form.
       - run: pnpm i18n:check
       - run: pnpm lint
-      - run: pnpm test
-      # No build step: the Docker workflow builds the app on every PR and main.
+      # No build step: the Docker workflow builds the app on app PRs and main.
+
+  test:
+    needs: scope
+    if: needs.scope.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - run: pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # Preserve the single required check, even when a dependency fails or skips.
+  check:
+    if: always()
+    needs: [scope, static, test]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          test "${{ needs.scope.result }}" = success
+          expected=success
+          if [ "${{ needs.scope.outputs.skip }}" = true ]; then expected=skipped; fi
+          test "${{ needs.static.result }}" = "$expected"
+          test "${{ needs.test.result }}" = "$expected"
