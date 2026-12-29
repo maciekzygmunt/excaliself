@@ -14,6 +14,9 @@ test("the room socket url follows the page's own origin and scheme", () => {
   expect(
     roomSocketUrl(room, { protocol: "http:", host: "localhost:3000" }),
   ).toBe("ws://localhost:3000/ws/rooms/abc")
+  expect(
+    roomSocketUrl(room, { protocol: "http:", host: "localhost:3000" }, "h4ve"),
+  ).toBe("ws://localhost:3000/ws/rooms/abc?have=h4ve")
 })
 
 test("a Team drawing's room is reached by its id", () => {
