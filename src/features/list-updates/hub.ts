@@ -3,7 +3,7 @@
 
 import { processSingleton } from "@/lib/process-singleton"
 import { registerShutdownFlush } from "@/lib/socket/shutdown"
-import type { ListUpdate } from "./protocol"
+import { DRAWINGS_CHANGED, LISTS_CHANGED, type ListUpdate } from "./protocol"
 
 type Listener = {
   userId: string
@@ -41,6 +41,8 @@ function send(listener: Listener, notices: Iterable<Notice>) {
   const updates = new Set<ListUpdate>()
   for (const notice of notices)
     if (hears(listener, notice)) updates.add(notice.update)
+  // A Private folder change covers a shared drawing change only for its owner.
+  if (updates.has(LISTS_CHANGED)) updates.delete(DRAWINGS_CHANGED)
   for (const update of updates) listener.notify(update)
 }
 

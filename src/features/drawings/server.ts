@@ -11,7 +11,11 @@ import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
 import { roomElements } from "@/features/collab/room-session"
 import { listUpdates } from "@/features/list-updates/hub"
 import { notifyItems, notifySpaces } from "@/features/list-updates/notify"
-import { LISTS_CHANGED, TRASH_CHANGED } from "@/features/list-updates/protocol"
+import {
+  DRAWINGS_CHANGED,
+  LISTS_CHANGED,
+  TRASH_CHANGED,
+} from "@/features/list-updates/protocol"
 import { visibleTo } from "@/features/spaces/access"
 import { restoreDrawingUnit } from "@/features/trash/restore"
 import { trashDrawingUnit } from "@/features/trash/trash"
@@ -125,7 +129,7 @@ export const updateDrawing = createServerFn({ method: "POST" })
   .handler(async ({ data: { id, updateData }, context }) => {
     const userId = context.session.user.id
     const space = await updateDrawingFields(db, userId, id, updateData)
-    notifySpaces(userId, [space], LISTS_CHANGED)
+    notifySpaces(userId, [space], DRAWINGS_CHANGED)
   })
 
 export const setDrawingStarred = createServerFn({ method: "POST" })
@@ -139,7 +143,7 @@ export const setDrawingStarred = createServerFn({ method: "POST" })
   .handler(async ({ data: { id, starred }, context }) => {
     const userId = context.session.user.id
     await starDrawings(db, userId, [id], starred)
-    listUpdates.notify(LISTS_CHANGED, { to: [userId] })
+    listUpdates.notify(DRAWINGS_CHANGED, { to: [userId] })
   })
 
 export const saveDrawingScene = createServerFn({ method: "POST" })

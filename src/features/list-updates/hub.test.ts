@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { createListUpdateHub, MAX_WAIT_MS, QUIET_MS, REPLAY_MS } from "./hub"
-import { LISTS_CHANGED, libraryChanged, TRASH_CHANGED } from "./protocol"
+import {
+  DRAWINGS_CHANGED,
+  LISTS_CHANGED,
+  libraryChanged,
+  TRASH_CHANGED,
+} from "./protocol"
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -85,6 +90,20 @@ test("a burst is one frame of each kind, with the newest library version", () =>
     libraryChanged(20),
     TRASH_CHANGED,
   ])
+})
+
+test("only tabs hearing the full change skip the drawing frame, including on replay", () => {
+  const { hub, join } = setup()
+  const ada = join("ada")
+  const bob = join("bob")
+  hub.notify(DRAWINGS_CHANGED)
+  hub.notify(LISTS_CHANGED, { to: ["ada"] })
+  settle()
+
+  for (const tab of [ada, join("ada")])
+    expect(tab.notify.mock.calls).toEqual([[LISTS_CHANGED]])
+  for (const tab of [bob, join("bob")])
+    expect(tab.notify.mock.calls).toEqual([[DRAWINGS_CHANGED]])
 })
 
 test("a burst that never pauses still gets through", () => {

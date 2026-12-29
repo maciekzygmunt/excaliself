@@ -7,6 +7,7 @@ import {
 import { listUpdates, QUIET_MS, REPLAY_MS } from "./hub"
 import {
   commentsChanged,
+  DRAWINGS_CHANGED,
   LISTS_CHANGED,
   PING,
   PONG,
@@ -103,6 +104,19 @@ test("a tab from before the update gets the kinds it knows", async () => {
   listUpdates.notify(TRASH_CHANGED)
   settle()
   expect(peer.send.mock.calls).toEqual([["comments"], [LISTS_CHANGED]])
+})
+
+test("drawing changes echo to the sender and stay compatible with older tabs", async () => {
+  const legacy = await connect(ada)
+  const sender = await connect(ada, {}, "?tab=tab-1")
+  listUpdates.notify(DRAWINGS_CHANGED, { to: ["ada"] })
+  settle()
+
+  expect(legacy.send.mock.calls).toEqual([[LISTS_CHANGED]])
+  expect(sender.send.mock.calls).toEqual([["changed:drawings"]])
+  expect(sender.send.mock.calls[0][0].split(":")[0]).toBe(LISTS_CHANGED)
+  hooks.close(legacy)
+  hooks.close(sender)
 })
 
 test("a session that ends during the handshake never joins", async () => {
