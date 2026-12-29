@@ -136,7 +136,7 @@ export async function listThreads(
   includeResolved = true,
 ) {
   const resolver = alias(users, "resolver")
-  const threadsQuery = db
+  const matches = await db
     .select({
       thread: commentThreads,
       resolver: {
@@ -146,7 +146,14 @@ export async function listThreads(
       },
       readAt: commentReads.readAt,
     })
-    .from(commentThreads)
+    .from(drawings)
+    .leftJoin(
+      commentThreads,
+      and(
+        eq(commentThreads.drawingId, drawings.id),
+        includeResolved ? undefined : isNull(commentThreads.resolvedAt),
+      ),
+    )
     .leftJoin(resolver, eq(resolver.id, commentThreads.resolvedBy))
     .leftJoin(
       commentReads,
@@ -155,18 +162,14 @@ export async function listThreads(
         eq(commentReads.userId, actorId(actor)),
       ),
     )
-    .where(
-      and(
-        eq(commentThreads.drawingId, drawingId),
-        includeResolved ? undefined : isNull(commentThreads.resolvedAt),
-      ),
-    )
+    .where(and(eq(drawings.id, drawingId), visibleTo(drawings, actor)))
     .orderBy(asc(commentThreads.createdAt))
-  // Rejects, whatever the threads are, if the caller can't see the drawing.
-  const [threads] = await Promise.all([
-    threadsQuery,
-    findDrawing(db, actor, drawingId, false),
-  ])
+  // A visible drawing with no matching threads still yields one null thread.
+  if (matches.length === 0) throw new CommentRefused("no-drawing")
+  const threads = matches.filter(
+    (row): row is typeof row & { thread: typeof commentThreads.$inferSelect } =>
+      row.thread !== null,
+  )
   if (threads.length === 0) return []
 
   const rows = await db
