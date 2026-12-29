@@ -6,6 +6,17 @@ import {
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import {
+  drawingEditQueryOptions,
+  type PendingDrawingEdit,
+  refreshAfterDecision,
+} from "@/features/drawing-edits/queries"
+import { getDrawingEdit } from "@/features/drawing-edits/server"
+import { useToggleStarDrawing } from "@/features/drawings/mutations"
+import { drawingsQueryOptions } from "@/features/drawings/queries"
+import { getDrawings } from "@/features/drawings/server"
+import { foldersQueryOptions } from "@/features/folders/queries"
+import { getFolders } from "@/features/folders/server"
 import type { Library } from "@/features/library/queries"
 import {
   POLL_INTERVAL_MS,
@@ -15,6 +26,7 @@ import {
 import { RECONNECT_MAX_DELAY_MS } from "@/lib/socket/backoff"
 import {
   commentsChanged,
+  DRAWINGS_CHANGED,
   editsChanged,
   LISTS_CHANGED,
   LIVE_CHANGED,
@@ -26,9 +38,12 @@ import {
 } from "./protocol"
 import { useListUpdates } from "./use-list-updates"
 
-// The query modules import server functions; the hook only needs their keys.
-vi.mock("@/features/drawings/server", () => ({}))
-vi.mock("@/features/folders/server", () => ({}))
+vi.mock("@/features/drawing-edits/server", () => ({ getDrawingEdit: vi.fn() }))
+vi.mock("@/features/drawings/server", () => ({
+  getDrawings: vi.fn(),
+  setDrawingStarred: vi.fn(async () => {}),
+}))
+vi.mock("@/features/folders/server", () => ({ getFolders: vi.fn() }))
 vi.mock("@/features/library/server", () => ({}))
 
 let sockets: FakeSocket[] = []
@@ -72,7 +87,7 @@ function renderListUpdates() {
     invalidate.mock.calls
       .filter(([filters]) => filters?.refetchType !== "none")
       .map(([filters]) => filters?.queryKey)
-  return { ...view, queryClient, invalidate, invalidatedKeys }
+  return { ...view, queryClient, invalidate, invalidatedKeys, wrapper }
 }
 
 const LIST = ["drawings", "list"]
@@ -106,6 +121,8 @@ test("each frame refetches only what it names", async () => {
 
   for (const [frame, keys] of [
     [LISTS_CHANGED, [LIST, ["folders"], DETAIL]],
+    [DRAWINGS_CHANGED, [LIST, DETAIL]],
+    ["changed:unknown", [LIST, ["folders"], DETAIL]],
     [TRASH_CHANGED, [["trash"], DETAIL]],
     [
       SPACES_CHANGED,
@@ -124,6 +141,35 @@ test("each frame refetches only what it names", async () => {
     expect(invalidatedKeys()).toEqual(keys)
   }
 })
+
+test.each([
+  [LISTS_CHANGED, 1],
+  [DRAWINGS_CHANGED, 0],
+] as const)(
+  "%s list requests in a warm gallery",
+  async (frame, folderCalls) => {
+    const { queryClient } = renderListUpdates()
+    sockets[0].open()
+    vi.mocked(getDrawings).mockClear().mockResolvedValue([])
+    vi.mocked(getFolders).mockClear().mockResolvedValue([])
+    const drawings = drawingsQueryOptions()
+    const folders = foldersQueryOptions()
+    queryClient.setQueryData(drawings.queryKey, [])
+    queryClient.setQueryData(folders.queryKey, [])
+    const stopDrawings = new QueryObserver(queryClient, drawings).subscribe(
+      () => {},
+    )
+    const stopFolders = new QueryObserver(queryClient, folders).subscribe(
+      () => {},
+    )
+
+    await act(async () => sockets[0].receive(frame))
+    expect(getDrawings).toHaveBeenCalledTimes(1)
+    expect(getFolders).toHaveBeenCalledTimes(folderCalls)
+    stopDrawings()
+    stopFolders()
+  },
+)
 
 test("a list change leaves an open drawing alone, unless it left the list", async () => {
   const { queryClient } = renderListUpdates()
@@ -160,6 +206,46 @@ test("the first item in a hidden space refetches the member's spaces", async () 
 
   await act(async () => sockets[0].receive(LISTS_CHANGED))
   expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
+})
+
+test("a drawing echo reveals Team after an optimistic edit canceled the full refresh", async () => {
+  const { queryClient, invalidatedKeys, wrapper } = renderListUpdates()
+  const { result: star } = renderHook(() => useToggleStarDrawing(), { wrapper })
+  sockets[0].open()
+  const user = ["account", "currentUser"]
+  queryClient.setQueryData(user, { sharedSpaces: [] })
+  const mine = drawing("mine")
+  const team = { ...drawing("new"), space: "team" }
+  const stop = new QueryObserver(queryClient, {
+    queryKey: LIST,
+    initialData: [mine],
+    staleTime: Infinity,
+    queryFn: vi
+      .fn(async () => [{ ...mine, starred: true }, team])
+      .mockImplementationOnce(() => new Promise<never>(() => {})),
+  }).subscribe(() => {})
+  const folder = { id: "f", space: "private", name: "Renamed" }
+  const stopFolders = new QueryObserver(queryClient, {
+    queryKey: ["folders"],
+    initialData: [{ ...folder, name: "Old" }],
+    staleTime: Infinity,
+    queryFn: async () => [folder],
+  }).subscribe(() => {})
+
+  // Another tab creates the first Team drawing. Starring mine interrupts
+  // the drawing request, but the folder refresh must still finish.
+  sockets[0].receive(LISTS_CHANGED)
+  await act(async () => {
+    await star.current.mutateAsync({ data: { id: mine.id, starred: true } })
+  })
+  expect(queryClient.getQueryData(["folders"])).toEqual([folder])
+  expect(invalidatedKeys()).not.toContainEqual(user)
+
+  await act(async () => sockets[0].receive(DRAWINGS_CHANGED))
+  expect(queryClient.getQueryData(LIST)).toContainEqual(team)
+  expect(invalidatedKeys()).toContainEqual(user)
+  stop()
+  stopFolders()
 })
 
 test("a comment frame waits for a read of a thread to be saved", async () => {
@@ -199,6 +285,128 @@ test("the last item leaving Team refetches the member's spaces", async () => {
   queryClient.setQueryData(LIST, [])
   await act(async () => sockets[0].receive(TRASH_CHANGED))
   expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
+})
+
+const proposal = {
+  id: "new",
+  client: "test",
+  summary: "Add a box",
+  base: {},
+  elements: "[]",
+  files: [],
+}
+
+// Let even canceled responses arrive, to exercise late results.
+function delayedEdit(edit: PendingDrawingEdit | null, ms: number) {
+  return () =>
+    new Promise<PendingDrawingEdit | null>((resolve) =>
+      setTimeout(() => resolve(edit), ms),
+    )
+}
+
+function watchEdits() {
+  const { queryClient } = renderListUpdates()
+  sockets[0].open()
+  const options = drawingEditQueryOptions("d1")
+  queryClient.setQueryDefaults(options.queryKey, { staleTime: 300_000 })
+  const observer = new QueryObserver(queryClient, options)
+  const mount = () => observer.subscribe(() => {})
+  const get = vi.mocked(getDrawingEdit).mockReset()
+  return { queryClient, options, observer, mount, get }
+}
+
+test("an edit overtaking the first read reaches the mounted card", async () => {
+  const { observer, mount, get } = watchEdits()
+  vi.spyOn(sockets[0], "send").mockImplementation(() =>
+    sockets[0].receive(PONG),
+  )
+  get.mockImplementationOnce(delayedEdit(null, 1000))
+  const stop = mount()
+  await vi.advanceTimersByTimeAsync(10)
+  get.mockImplementation(delayedEdit(proposal, 50))
+  await vi.advanceTimersByTimeAsync(200)
+  sockets[0].receive(editsChanged("d1"))
+  await vi.advanceTimersByTimeAsync(50)
+  expect(observer.getCurrentResult().data).toEqual(proposal)
+  expect(get.mock.calls[0][0].signal?.aborted).toBe(true)
+  // Past both the late null and the app's five-minute stale time.
+  await vi.advanceTimersByTimeAsync(305_000 - 260)
+  expect(observer.getCurrentResult().data).toEqual(proposal)
+  expect(get).toHaveBeenCalledTimes(2)
+  stop()
+})
+
+test.each(["cold", "warm"])(
+  "an edit stops a %s loader prefetch until mount",
+  async (cache) => {
+    const { queryClient, options, observer, mount, get } = watchEdits()
+    if (cache === "warm") queryClient.setQueryData(options.queryKey, null)
+    get
+      .mockImplementationOnce(delayedEdit({ ...proposal, id: "old" }, 1000))
+      .mockResolvedValue(proposal)
+    const loading = queryClient.prefetchQuery({ ...options, staleTime: 0 })
+    await act(async () => sockets[0].receive(editsChanged("d1")))
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(get.mock.calls[0][0].signal?.aborted).toBe(true)
+    await loading
+    const stop = mount()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(observer.getCurrentResult().data).toEqual(proposal)
+    expect(get).toHaveBeenCalledTimes(2)
+    stop()
+  },
+)
+
+test("reconnect replaces the first read and leaving aborts its replacement", async () => {
+  const { queryClient, options, mount, get } = watchEdits()
+  sockets[0].close(1006)
+  waitOutBackoff()
+  get.mockImplementation(delayedEdit(proposal, 50))
+  const stop = mount()
+  await act(async () => sockets[1].open())
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(get.mock.calls[0][0].signal?.aborted).toBe(true)
+  stop()
+  expect(get.mock.calls[1][0].signal?.aborted).toBe(true)
+  await vi.advanceTimersByTimeAsync(50)
+  expect(queryClient.getQueryData(options.queryKey)).toBeUndefined()
+})
+
+test("the card reuses a completed prefetch and refreshes once per edit", async () => {
+  const { queryClient, options, observer, mount, get } = watchEdits()
+  get.mockResolvedValueOnce(null).mockResolvedValue(proposal)
+  await queryClient.prefetchQuery(options)
+  const stop = mount()
+  expect(get).toHaveBeenCalledTimes(1)
+  await act(async () => sockets[0].receive(editsChanged("d1")))
+  expect(observer.getCurrentResult().data).toEqual(proposal)
+  expect(get).toHaveBeenCalledTimes(2)
+  stop()
+})
+
+test("Apply awaits the replacement refresh even if the card unmounts", async () => {
+  const { queryClient, options, mount, get } = watchEdits()
+  queryClient.setQueryData(options.queryKey, proposal)
+  get.mockImplementation(delayedEdit(null, 100))
+  const stop = mount()
+  const apply = queryClient.getMutationCache().build(queryClient, {
+    mutationFn: async () => true,
+    onSettled: () => refreshAfterDecision(queryClient, "d1"),
+  })
+  const settled = apply.execute(undefined)
+  await vi.advanceTimersByTimeAsync(10)
+  sockets[0].receive(editsChanged("d1"))
+  await vi.advanceTimersByTimeAsync(1)
+  stop()
+  await vi.advanceTimersByTimeAsync(89)
+  expect(apply.state.status).toBe("pending")
+  await vi.advanceTimersByTimeAsync(10)
+  await settled
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(queryClient.getQueryData(options.queryKey)).toBeNull()
+  // A later decision after unmount should only mark the query stale.
+  await refreshAfterDecision(queryClient, "d1")
+  expect(get).toHaveBeenCalledTimes(2)
 })
 
 test("a library change during the first download is loaded after it", async () => {
@@ -255,7 +463,12 @@ test("the echo of this tab's own library save refetches nothing", async () => {
   expect(invalidatedKeys()).toEqual([["library"]])
 })
 
-test("a change during this tab's own mutation waits for it to settle", async () => {
+test.each([
+  [LISTS_CHANGED, LISTS_CHANGED],
+  [DRAWINGS_CHANGED, LISTS_CHANGED],
+  [LISTS_CHANGED, DRAWINGS_CHANGED],
+  [DRAWINGS_CHANGED, DRAWINGS_CHANGED],
+])("%s then %s wait for a mutation and refresh once", async (first, second) => {
   // Query's notify batching runs on timers.
   vi.useRealTimers()
   const { queryClient, invalidate, invalidatedKeys } = renderListUpdates()
@@ -271,8 +484,8 @@ test("a change during this tab's own mutation waits for it to settle", async () 
     .build(queryClient, { mutationFn: () => promise })
   const settled = mutation.execute(undefined)
 
-  act(() => sockets[0].receive(LISTS_CHANGED))
-  act(() => sockets[0].receive(LISTS_CHANGED))
+  act(() => sockets[0].receive(first))
+  act(() => sockets[0].receive(second))
   expect(invalidatedKeys()).toEqual([])
 
   await act(async () => {
@@ -280,7 +493,14 @@ test("a change during this tab's own mutation waits for it to settle", async () 
     await settled
   })
   await waitFor(() => expect(invalidatedKeys()).not.toEqual([]))
-  expect(invalidatedKeys()).toEqual([LIST, ["folders"], DETAIL])
+  const full = first === LISTS_CHANGED || second === LISTS_CHANGED
+  expect(invalidatedKeys()).toEqual(
+    full ? [LIST, ["folders"], DETAIL] : [LIST, DETAIL],
+  )
+
+  invalidate.mockClear()
+  await act(async () => sockets[0].receive(DRAWINGS_CHANGED))
+  expect(invalidatedKeys()).toEqual([LIST, DETAIL])
 })
 
 function observeLive(queryClient: QueryClient) {
@@ -335,7 +555,8 @@ test("a reconnect during a mutation refreshes live badges now and again when spa
     .getMutationCache()
     .build(queryClient, { mutationFn: () => pending })
     .execute(undefined)
-  await act(async () => sockets[1].open())
+  sockets[1].open()
+  sockets[1].receive(DRAWINGS_CHANGED)
   expect(live.queryFn).toHaveBeenCalledTimes(1)
   expect(invalidatedKeys()).not.toContainEqual(["account", "currentUser"])
 
@@ -344,6 +565,7 @@ test("a reconnect during a mutation refreshes live badges now and again when spa
     await settled
   })
   expect(invalidatedKeys()).toContainEqual(["account", "currentUser"])
+  expect(invalidatedKeys()).toContainEqual(["folders"])
   expect(live.queryFn).toHaveBeenCalledTimes(2)
   live.stop()
 })

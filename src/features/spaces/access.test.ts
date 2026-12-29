@@ -1,20 +1,5 @@
-import type { SQL } from "drizzle-orm"
-import { PgDialect } from "drizzle-orm/pg-core"
 import { expect, test } from "vitest"
-import { drawings } from "@/db/schema"
-import { canEdit, canSee, inPrivateSpaceOf } from "./access"
-
-const toSql = (where: SQL) => {
-  const { sql, params } = new PgDialect().sqlToQuery(where)
-  return { sql, params }
-}
-
-test("a member's Private rows are the ones they created in Private", () => {
-  expect(toSql(inPrivateSpaceOf(drawings, "user-ada"))).toEqual({
-    sql: `("drawings"."createdBy" = $1 and "drawings"."space" = $2)`,
-    params: ["user-ada", "private"],
-  })
-})
+import { canEdit, canSee } from "./access"
 
 test("in memory, a Private row is only its creator's and a shared row is its space's", () => {
   const privateRow = { space: "private", createdBy: "user-ada" }

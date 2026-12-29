@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { createListUpdateHub, MAX_WAIT_MS, QUIET_MS, REPLAY_MS } from "./hub"
-import { LISTS_CHANGED, libraryChanged, TRASH_CHANGED } from "./protocol"
+import {
+  DRAWINGS_CHANGED,
+  LISTS_CHANGED,
+  libraryChanged,
+  SPACES_CHANGED,
+  TRASH_CHANGED,
+} from "./protocol"
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -51,6 +57,27 @@ test("a member's own change reaches all their tabs and no teammate's", () => {
   expect(bob.notify).not.toHaveBeenCalled()
 })
 
+test("a permission change stays private on replay, but a rename reaches everyone", () => {
+  const { hub, join } = setup()
+  const tabs = [join("ada"), join("ada")]
+  const bob = join("bob")
+  hub.notify(SPACES_CHANGED, { to: ["ada"] })
+  settle()
+
+  for (const tab of [...tabs, join("ada")]) {
+    expect(tab.notify.mock.calls).toEqual([[SPACES_CHANGED]])
+    tab.notify.mockClear()
+  }
+  expect(bob.notify).not.toHaveBeenCalled()
+  expect(join("bob").notify).not.toHaveBeenCalled()
+
+  hub.notify(SPACES_CHANGED)
+  hub.notify(SPACES_CHANGED, { to: ["ada"] })
+  settle()
+  for (const tab of [...tabs, bob, join("ada"), join("bob")])
+    expect(tab.notify.mock.calls).toEqual([[SPACES_CHANGED]])
+})
+
 test("the tab that made a change is skipped, but still hears a teammate's", () => {
   const { hub, join } = setup()
   const mine = join("ada", "tab-1")
@@ -85,6 +112,20 @@ test("a burst is one frame of each kind, with the newest library version", () =>
     libraryChanged(20),
     TRASH_CHANGED,
   ])
+})
+
+test("only tabs hearing the full change skip the drawing frame, including on replay", () => {
+  const { hub, join } = setup()
+  const ada = join("ada")
+  const bob = join("bob")
+  hub.notify(DRAWINGS_CHANGED)
+  hub.notify(LISTS_CHANGED, { to: ["ada"] })
+  settle()
+
+  for (const tab of [ada, join("ada")])
+    expect(tab.notify.mock.calls).toEqual([[LISTS_CHANGED]])
+  for (const tab of [bob, join("bob")])
+    expect(tab.notify.mock.calls).toEqual([[DRAWINGS_CHANGED]])
 })
 
 test("a burst that never pauses still gets through", () => {

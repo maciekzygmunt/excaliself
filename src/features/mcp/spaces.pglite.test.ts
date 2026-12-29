@@ -6,6 +6,7 @@ import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
 import { drawings, spaceMembers, spaces, users } from "@/db/schema"
+import { LIST_SEARCH_TEXT_LENGTH } from "@/features/drawings/list-columns"
 import { createMcpServer, type Member } from "./tools"
 
 vi.mock("@/db", () => ({ db: undefined }))
@@ -154,6 +155,38 @@ test("a space input takes an id or a unique name, wherever a space is taken", as
   expect(inFolder.space).toBe("private")
 }, 30_000)
 
+test("search_drawings ranks visible matches in the requested space before limiting", async () => {
+  const base = { space: "team", name: "Orbit", createdBy: member.id }
+  await db.insert(drawings).values([
+    {
+      ...base,
+      id: "title",
+      name: "Orbit map",
+      createdBy: null,
+      updatedAt: new Date(0),
+    },
+    { ...base, id: "recent", searchText: "A map", updatedAt: new Date(2) },
+    { ...base, id: "older", searchText: "A map", updatedAt: new Date(1) },
+    { ...base, id: "outside", name: "Orbit map", space: "private" },
+    { ...base, id: "trashed", name: "Orbit map", deletedAt: new Date() },
+    {
+      ...base,
+      id: "beyond",
+      searchText: `${"x".repeat(LIST_SEARCH_TEXT_LENGTH)}map`,
+    },
+  ])
+  const found = await tool("search_drawings", {
+    query: "MAP orbit",
+    space: "Team",
+    limit: 2,
+  })
+  expect(found.total).toBe(3)
+  expect(found.drawings).toMatchObject([
+    { id: "title", match: "name", creator: "Former member" },
+    { id: "recent", match: "text", snippet: "A map", creator: "B" },
+  ])
+})
+
 test("an ambiguous name or a space the caller is not in is refused", async () => {
   const before = await drawingCount()
   expect(
@@ -234,4 +267,31 @@ test("list_drawings keeps one order for drawings edited at the same time", async
     "b",
     "c",
   ])
+})
+
+test("read_drawing counts only open threads on the requested drawing", async () => {
+  const create = (name: string, folderId?: string) =>
+    tool("import_scene", { name, folderId, scene: { elements: [] } })
+  const folder = await tool("create_folder", { name: "Notes" })
+  const root = await create("Root")
+  const nested = await create("Nested", folder.id)
+  const add = (id: string) => tool("add_comment", { id, body: "Note" })
+  const read = async (id: string) => {
+    const result = await call("read_drawing", { id })
+    expect(result.isError).not.toBe(true)
+    return result.content[0].text
+  }
+
+  await add(nested.id)
+  const resolved = await add(root.id)
+  await tool("resolve_comment", { threadId: resolved.threadId })
+  expect(await read(root.id)).not.toContain("open comment")
+  await add(root.id)
+  await add(root.id)
+  expect(await read(root.id)).toContain(
+    "2 open comment threads (see list_comments).",
+  )
+  expect(await read(nested.id)).toContain(
+    "1 open comment thread (see list_comments).",
+  )
 })

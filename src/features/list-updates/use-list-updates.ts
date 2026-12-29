@@ -21,6 +21,7 @@ import { setPushDown } from "@/lib/polling"
 import { createReconnectBackoff } from "@/lib/socket/backoff"
 import { createHeartbeat } from "@/lib/socket/heartbeat"
 import {
+  DRAWINGS_CHANGED,
   LISTS_CHANGED,
   LIVE_CHANGED,
   listUpdatesUrl,
@@ -95,6 +96,16 @@ export function useListUpdates() {
       await queryClient.cancelQueries({ queryKey })
       refetch(queryKey)
     }
+    const refetchEdits = async (queryKey: QueryKey) => {
+      // Invalidation joins a first read and leaves loader prefetches running.
+      // Let it replace warm reads itself so Apply still awaits the new one.
+      await queryClient.cancelQueries({
+        queryKey,
+        predicate: (query) =>
+          !query.isActive() || query.state.data === undefined,
+      })
+      refetch(queryKey)
+    }
     const refetchLive = () => refetch(LIVE_KEY)
     // Badges show only in the member's spaces.
     const refetchSpaces = () => {
@@ -124,12 +135,17 @@ export function useListUpdates() {
       void refetchTrashChanges(queryClient)
       refetchSpacesIfTeamChanged()
     }
+    // One callback in the queue. A full refresh wins in either arrival order.
+    let foldersPending = false
     const refetchLists = async () => {
+      const includeFolders = foldersPending
+      foldersPending = false
       await Promise.all([
         refetchDrawings(queryClient),
-        queryClient.invalidateQueries({
-          queryKey: foldersQueryOptions().queryKey,
-        }),
+        includeFolders &&
+          queryClient.invalidateQueries({
+            queryKey: foldersQueryOptions().queryKey,
+          }),
       ])
       refetchSpacesIfTeamChanged()
     }
@@ -152,11 +168,13 @@ export function useListUpdates() {
 
     const receive = (frame: string) => {
       const [kind, detail] = frame.split(":")
-      if (kind === LISTS_CHANGED) lists.add(refetchLists)
-      else if (kind === TRASH_CHANGED) lists.add(refetchTrash)
+      if (kind === LISTS_CHANGED) {
+        foldersPending ||= frame !== DRAWINGS_CHANGED
+        lists.add(refetchLists)
+      } else if (kind === TRASH_CHANGED) lists.add(refetchTrash)
       else if (kind === SPACES_CHANGED) lists.add(refetchSpaces)
       else if (kind === LIVE_CHANGED) refetchLive()
-      else if (kind === "edits") refetch([...EDITS_KEY, detail])
+      else if (kind === "edits") void refetchEdits([...EDITS_KEY, detail])
       else if (kind === "comments")
         comments.add(() =>
           restart(detail ? [...COMMENTS_KEY, detail] : COMMENTS_KEY),
@@ -170,7 +188,7 @@ export function useListUpdates() {
         receive(kind)
       // SPACES_CHANGED already refreshed badges unless a mutation queued it.
       if (queryClient.isMutating() > 0) refetchLive()
-      refetch(EDITS_KEY)
+      void refetchEdits(EDITS_KEY)
       library.add(() => restart(LIBRARY_KEY))
       comments.add(() => restart(COMMENTS_KEY))
     }

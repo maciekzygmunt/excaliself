@@ -1,5 +1,4 @@
 import { expect, test, vi } from "vitest"
-import type { RateLimiter } from "@/lib/rate-limit"
 import {
   FAILED_TOKEN_LOOKUPS_PER_MINUTE,
   spendFailedTokenLookup,
@@ -50,23 +49,11 @@ test("the budget refills the next minute", () => {
 // built server, so a second evaluation of this module must adopt the limiter
 // the first one pinned — otherwise each surface quietly gets its own budget.
 test("a second evaluation of the module adopts the limiter already in the process", async () => {
-  const key = Symbol.for("excaliself.share-token-rate-limit")
-  const host = globalThis as typeof globalThis & { [key]?: RateLimiter }
-  const pinned = host[key]
-  const stub: RateLimiter = {
-    allow: vi.fn(() => true),
-    exhausted: () => false,
-    trackedKeys: () => 0,
-  }
-  host[key] = stub
+  const visitor = from("203.0.113.20")
+  fail(visitor, FAILED_TOKEN_LOOKUPS_PER_MINUTE)
 
-  try {
-    vi.resetModules()
-    const reloaded = await import("./token-rate-limit")
-    reloaded.spendFailedTokenLookup(from("203.0.113.20"), 0)
-    expect(stub.allow).toHaveBeenCalledWith("203.0.113.20", 0)
-  } finally {
-    host[key] = pinned
-    vi.resetModules()
-  }
+  vi.resetModules()
+  const reloaded = await import("./token-rate-limit")
+  expect(reloaded.spendFailedTokenLookup).not.toBe(spendFailedTokenLookup)
+  expect(reloaded.spendFailedTokenLookup(visitor, 0)).toBe(false)
 })

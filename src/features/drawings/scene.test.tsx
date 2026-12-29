@@ -71,7 +71,7 @@ function renderSaver(
   onEvicted: (files: unknown[]) => void = () => {},
 ) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   })
   // Only the fields this path reads; the row has a dozen more.
   queryClient.setQueryData(drawingQueryOptions("d1").queryKey, drawing as never)
@@ -495,13 +495,10 @@ test("flags only unstored images over the cap, base64 or URL-encoded", () => {
   const files = Object.fromEntries(
     Object.entries(images).map(([id, dataURL]) => [id, { id, dataURL }]),
   )
-  const select = () =>
-    selectOversizedImages(
-      elements as never,
-      files as never,
-      new Set(["stored"]),
-    )
+  const select = (stored: string[]) =>
+    selectOversizedImages(elements as never, files as never, new Set(stored))
 
-  expect(select()).toEqual(["big"])
-  expect(select()).toEqual(["big"])
+  expect(select(["stored"])).toEqual(["big"])
+  // The next pass sees the same file objects but a different stored set.
+  expect(select([])).toEqual(["big", "stored"])
 })

@@ -32,7 +32,9 @@ const {
 }))
 
 // Space labels read the shared spaces off the current user.
-vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
+vi.mock("@/features/account/server", () => ({
+  getCurrentUser: async () => ({ sharedSpaces: [] }),
+}))
 vi.mock("@/features/drawings/import-files", () => ({
   useImportDrawingFiles: () => importFiles,
 }))
@@ -285,18 +287,30 @@ test("a restored search can be cleared when the folder has no drawings left", ()
 })
 
 test("the sort dropdown reorders the grid", () => {
-  renderFolderPage()
+  // Keep the three orders distinct so falling back to last-edited fails too.
+  renderFolderPage({
+    drawings: [
+      ...fixture.drawings,
+      makeDrawing({
+        id: "d5",
+        name: "Notes",
+        folderId: "f1",
+        createdAt: new Date(Date.UTC(2026, 0, 6)),
+      }),
+    ],
+  })
+  expect(cardHrefs()).toEqual(["/draw/d1", "/draw/d4", "/draw/d5"])
 
   const trigger = screen.getByRole("button", { name: /sort/i })
   fireEvent.pointerDown(trigger)
   fireEvent.click(trigger)
   fireEvent.click(screen.getByRole("menuitemradio", { name: "Name" }))
-  expect(cardHrefs()).toEqual(["/draw/d4", "/draw/d1"])
+  expect(cardHrefs()).toEqual(["/draw/d4", "/draw/d5", "/draw/d1"])
 
   fireEvent.pointerDown(trigger)
   fireEvent.click(trigger)
   fireEvent.click(screen.getByRole("menuitemradio", { name: "Date created" }))
-  expect(cardHrefs()).toEqual(["/draw/d4", "/draw/d1"])
+  expect(cardHrefs()).toEqual(["/draw/d5", "/draw/d4", "/draw/d1"])
 })
 
 test("an empty folder gets tier-2: quiet line + create scoped here", () => {

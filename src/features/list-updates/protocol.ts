@@ -3,6 +3,8 @@
 
 /** Drawings or folders. */
 export const LISTS_CHANGED = "changed"
+/** Older tabs read the part before the colon and refresh both lists. */
+export const DRAWINGS_CHANGED = "changed:drawings"
 export const TRASH_CHANGED = "trash"
 /** The member's own account: their spaces, permissions, role or profile. */
 export const SPACES_CHANGED = "spaces"
@@ -20,6 +22,7 @@ export const commentsChanged = (drawingId: string) =>
 
 export type ListUpdate =
   | typeof LISTS_CHANGED
+  | typeof DRAWINGS_CHANGED
   | typeof TRASH_CHANGED
   | typeof SPACES_CHANGED
   | typeof LIVE_CHANGED

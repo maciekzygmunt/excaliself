@@ -2,9 +2,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import {
   applyResolvedTheme,
-  isCanvasThemePreference,
-  isThemeChoice,
-  isThemePreference,
   readStoredCanvasThemePreference,
   readStoredThemePreference,
   resolveCanvasTheme,
@@ -66,21 +63,6 @@ function stubSystemTheme(dark: boolean) {
   }
 }
 
-test("isThemePreference accepts exactly light and dark", () => {
-  expect(isThemePreference("light")).toBe(true)
-  expect(isThemePreference("dark")).toBe(true)
-  expect(isThemePreference("system")).toBe(false)
-  expect(isThemePreference(null)).toBe(false)
-})
-
-test("isThemeChoice accepts light, dark and system", () => {
-  expect(isThemeChoice("light")).toBe(true)
-  expect(isThemeChoice("dark")).toBe(true)
-  expect(isThemeChoice("system")).toBe(true)
-  expect(isThemeChoice("banana")).toBe(false)
-  expect(isThemeChoice(null)).toBe(false)
-})
-
 test("resolveThemeChoice: System reads the OS; Light and Dark never do", () => {
   const os = stubSystemTheme(true)
   expect(resolveThemeChoice("light")).toBe("light")
@@ -124,6 +106,7 @@ test("applyResolvedTheme drives the root class, the theme-color meta and subscri
 })
 
 test("setThemePreference persists and applies in one step — the round-trip", () => {
+  const os = stubSystemTheme(true)
   setThemePreference("dark")
   expect(window.localStorage.getItem("theme")).toBe("dark")
   expect(appliedDark()).toBe(true)
@@ -132,6 +115,8 @@ test("setThemePreference persists and applies in one step — the round-trip", (
   setThemePreference("light")
   expect(window.localStorage.getItem("theme")).toBe("light")
   expect(appliedDark()).toBe(false)
+  expect(readStoredThemePreference()).toBe("light")
+  expect(os.matchMedia).not.toHaveBeenCalled()
 })
 
 test("setThemePreference('system') persists System and applies the OS theme", () => {
@@ -141,14 +126,6 @@ test("setThemePreference('system') persists System and applies the OS theme", ()
   expect(readStoredThemePreference()).toBe("system")
   expect(appliedDark()).toBe(true)
   expect(meta.content).toBe(THEME_COLORS.dark)
-})
-
-test("an explicit Light or Dark choice never consults the OS", () => {
-  const os = stubSystemTheme(true)
-  setThemePreference("dark")
-  setThemePreference("light")
-  expect(appliedDark()).toBe(false)
-  expect(os.matchMedia).not.toHaveBeenCalled()
 })
 
 test("junk in storage reads as unset; a stored 'system' reads as System", () => {
@@ -168,14 +145,6 @@ test("resolveCanvasTheme: a Light or Dark override wins over the app theme", () 
   expect(resolveCanvasTheme("light", "dark")).toBe("dark")
   expect(resolveCanvasTheme("light", "light")).toBe("light")
   expect(resolveCanvasTheme("dark", "dark")).toBe("dark")
-})
-
-test("isCanvasThemePreference accepts exactly match, light and dark", () => {
-  expect(isCanvasThemePreference("match")).toBe(true)
-  expect(isCanvasThemePreference("light")).toBe(true)
-  expect(isCanvasThemePreference("dark")).toBe(true)
-  expect(isCanvasThemePreference("system")).toBe(false)
-  expect(isCanvasThemePreference(null)).toBe(false)
 })
 
 test("setCanvasThemePreference persists, notifies subscribers, and never touches the document", () => {
@@ -219,18 +188,12 @@ test("bootstrap: nothing stored means Light, and the OS is never consulted", () 
   expect(matchMediaSpy).not.toHaveBeenCalled()
 })
 
-test("bootstrap: a stored dark choice applies before first paint", () => {
-  window.localStorage.setItem("theme", "dark")
-  runBootstrap()
-  expect(appliedDark()).toBe(true)
-  expect(meta.content).toBe(THEME_COLORS.dark)
-})
-
 test("bootstrap: a stored dark choice never consults the OS", () => {
   const os = stubSystemTheme(false)
   window.localStorage.setItem("theme", "dark")
   runBootstrap()
   expect(appliedDark()).toBe(true)
+  expect(meta.content).toBe(THEME_COLORS.dark)
   expect(os.matchMedia).not.toHaveBeenCalled()
 })
 

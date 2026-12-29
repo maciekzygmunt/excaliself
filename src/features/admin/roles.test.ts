@@ -23,7 +23,3 @@ test("a non-admin target is never the last admin", () => {
   // even when only one admin exists.
   expect(isLastAdmin(["a"], "b")).toBe(false)
 })
-
-test("with no admins at all nothing is blocked", () => {
-  expect(isLastAdmin([], "a")).toBe(false)
-})

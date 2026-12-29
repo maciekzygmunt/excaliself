@@ -30,15 +30,14 @@ import {
 } from "@/features/collab/scene-store"
 import {
   addReply,
-  countOpenThreads,
   createThread,
   listThreads,
+  openThreadCount,
   setResolved,
 } from "@/features/comments/store"
 import { withEdit } from "@/features/drawing-edits/apply"
 import { type DrawingEdit, drawingEdits } from "@/features/drawing-edits/store"
 import { insertDrawing } from "@/features/drawings/create"
-import { listDrawings } from "@/features/drawings/list"
 import { importDrawing } from "@/features/drawings/scene-import"
 import {
   matchDrawing,
@@ -63,6 +62,7 @@ import {
   TRASH_CHANGED,
 } from "@/features/list-updates/protocol"
 import {
+  canUsePrivate,
   isSharedSpace,
   memberSpaces,
   visibleLiveTo,
@@ -75,7 +75,7 @@ import { purgeDeadline, TRASH_RETENTION_DAYS } from "@/features/trash/retention"
 import { trashDrawingUnit, trashFolderUnit } from "@/features/trash/trash"
 import packageJson from "../../../package.json"
 import { anchorForTool, anchorReader } from "./comments"
-import { pageOfDrawings } from "./drawings"
+import { drawingsForSearch, pageOfDrawings } from "./drawings"
 import { exportImage } from "./export/image"
 import {
   loadImageFiles,
@@ -243,8 +243,10 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
   }
 
   /** The id of the Space `input` names, or an error a client can act on. */
-  const toSpace = async (input: string) =>
-    resolveSpace(await mcpSpaces(db, member), input)
+  const toSpace = async (input: string) => {
+    if (input === PRIVATE_SPACE && canUsePrivate(member)) return PRIVATE_SPACE
+    return resolveSpace(await mcpSpaces(db, member), input)
+  }
 
   type ListedDrawing = Awaited<
     ReturnType<typeof pageOfDrawings>
@@ -268,13 +270,14 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     return drawing
   }
 
-  const findDrawing = (id: string) =>
+  const findDrawing = (id: string, { includeOpenThreads = false } = {}) =>
     selectDrawing(id, {
       name: drawings.name,
       data: drawings.data,
       space: drawings.space,
       folderId: drawings.folderId,
       updatedAt: drawings.updatedAt,
+      ...(includeOpenThreads && { openThreads: openThreadCount(id) }),
     })
 
   /** The scene now: a live Room holds newer edits than the stored scene. */
@@ -336,14 +339,16 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     "search_drawings",
     toolDefinitions.search_drawings,
     async ({ query, space: input, limit }) => {
-      const [all, folders, space] = await Promise.all([
-        listDrawings(db, member),
+      const candidates = async () => {
+        const space = input && (await toSpace(input))
+        return drawingsForSearch(db, member, space)
+      }
+      const [all, folders] = await Promise.all([
+        candidates(),
         listFolders(db, member),
-        input && toSpace(input),
       ])
       const paths = folderPaths(folders)
       const results = all.flatMap((drawing) => {
-        if (space && drawing.space !== space) return []
         const found = matchDrawing(drawing, query)
         if (!found) return []
         const { match, snippet } = found
@@ -380,10 +385,11 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     "read_drawing",
     toolDefinitions.read_drawing,
     async ({ id, embedId }) => {
-      const drawing = await findDrawing(id)
-      const [elements, openThreads, folders] = await Promise.all([
+      const drawing = await findDrawing(id, {
+        includeOpenThreads: embedId === undefined,
+      })
+      const [elements, folders] = await Promise.all([
         currentElements(id, drawing.data),
-        embedId === undefined ? countOpenThreads(db, id) : 0,
         embedId === undefined && drawing.folderId
           ? listFolders(db, member)
           : [],
@@ -394,6 +400,7 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         if (!embed) throw new Error("HTML embed not found.")
         return json({ ...embed, buttons: prepareHtml(embed.html).buttons })
       }
+      const openThreads = drawing.openThreads ?? 0
       const folder = drawing.folderId
         ? folderPaths(folders).get(drawing.folderId)
         : undefined

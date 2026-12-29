@@ -264,11 +264,12 @@ test("an image the session decided on varies by cookie", async () => {
 })
 
 test("a browser that holds the image gets a 304, and its bytes stay unread", async () => {
-  holds()
+  holds(true)
 
   const response = await get("?raw=1", { "if-none-match": 'W/"x", W/"file-1"' })
 
   expect(response.status).toBe(304)
+  expect(response.headers.get("vary")).toBe("Cookie")
   expect(response.headers.get("etag")).toBe('"file-1"')
   expect(readSharedImage.mock.calls[0][3]).toBe(false)
   // Another image's copy is no use.

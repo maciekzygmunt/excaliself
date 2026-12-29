@@ -11,7 +11,11 @@ import { userDisplayName } from "@/features/account/display-name"
 import { endTrashedRooms } from "@/features/collab/room-registry"
 import { listUpdates } from "@/features/list-updates/hub"
 import { notifyItems, notifySpaces } from "@/features/list-updates/notify"
-import { LISTS_CHANGED, TRASH_CHANGED } from "@/features/list-updates/protocol"
+import {
+  DRAWINGS_CHANGED,
+  LISTS_CHANGED,
+  TRASH_CHANGED,
+} from "@/features/list-updates/protocol"
 import { moveDrawingsToSpaceLive } from "@/features/spaces/move-live"
 import { restoreDrawingUnits } from "@/features/trash/restore"
 import { authMiddleware } from "@/middleware/auth"
@@ -29,7 +33,7 @@ export const setDrawingsStarred = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const userId = context.session.user.id
     await starDrawings(db, userId, data.ids, data.starred)
-    listUpdates.notify(LISTS_CHANGED, { to: [userId] })
+    listUpdates.notify(DRAWINGS_CHANGED, { to: [userId] })
   })
 
 export const moveDrawingsToFolder = createServerFn({ method: "POST" })
@@ -43,7 +47,7 @@ export const moveDrawingsToFolder = createServerFn({ method: "POST" })
       data.ids,
       data.folderId,
     )
-    notifySpaces(userId, spaces, LISTS_CHANGED)
+    notifySpaces(userId, spaces, DRAWINGS_CHANGED)
   })
 
 export const trashDrawings = createServerFn({ method: "POST" })

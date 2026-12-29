@@ -23,7 +23,7 @@ import { getCurrentUser } from "@/features/account/server"
 import { getLiveDrawings } from "@/features/collab/server"
 import type { Drawing } from "@/features/drawings/queries"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
-import { getDrawings, updateDrawing } from "@/features/drawings/server"
+import { getDrawings } from "@/features/drawings/server"
 import type { Folder } from "@/features/folders/queries"
 import { foldersQueryOptions } from "@/features/folders/queries"
 import { getFolders } from "@/features/folders/server"
@@ -414,7 +414,7 @@ test("a Team drawing can't be dropped on Private, nor spring-load it", () => {
 
   fireEvent.drop(segment("Private"), { dataTransfer: dt })
   expect(screen.queryByRole("heading")).toBeNull()
-  expect(updateDrawing).not.toHaveBeenCalled()
+  expect(moveToSpace).not.toHaveBeenCalled()
 })
 
 test("files dropped from the computer on a folder import into it", () => {
