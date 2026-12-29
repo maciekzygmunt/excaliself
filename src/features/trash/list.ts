@@ -3,14 +3,20 @@
 
 import { and, count, eq, isNotNull, sql } from "drizzle-orm"
 import type { Db } from "@/db"
-import { drawings, folders, PRIVATE_SPACE, stars, users } from "@/db/schema"
+import { drawings, folders, PRIVATE_SPACE, users } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import {
   drawingListColumns,
   folderColumns,
-  starOf,
 } from "@/features/drawings/list-columns"
 import { editableBy } from "@/features/spaces/access"
+
+// Trash cards have neither scene search nor stars.
+const {
+  searchText: _text,
+  starred: _starred,
+  ...trashDrawingColumns
+} = drawingListColumns
 
 // The member who trashed a unit, joined on deletedBy. Null once deleted.
 const trasherColumns = { name: users.name, email: users.email }
@@ -67,9 +73,8 @@ export async function listTrash(db: Db, userId: string) {
   const [drawingUnits, folderUnits, drawingCounts, folderCounts] =
     await Promise.all([
       db
-        .select({ ...drawingListColumns, trasher: trasherColumns })
+        .select({ ...trashDrawingColumns, trasher: trasherColumns })
         .from(drawings)
-        .leftJoin(stars, starOf(userId))
         .leftJoin(users, eq(users.id, drawings.deletedBy))
         .where(
           and(

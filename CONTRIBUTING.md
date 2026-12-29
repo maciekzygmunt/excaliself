@@ -18,7 +18,27 @@ pnpm typecheck
 pnpm lint
 ```
 
-The tests need Node 22.
+The tests need Node 22. While editing, pass paths to check only those files:
+
+```bash
+pnpm lint src/lib/concurrency.ts
+pnpm test src/lib/concurrency.test.ts
+```
+
+`pnpm lint:fix` and `pnpm format` also accept paths. Without paths, all three
+Biome commands still run on the whole project.
+
+### Rerunning tests as you edit
+
+For repeated changes, start Vitest once and leave it running in a terminal:
+
+```bash
+pnpm test:watch src/features/mcp/scene/library.test.ts
+```
+
+Saving the test or a module it imports reruns the affected tests in your
+selection. Press `q` to quit. The full pre-PR check above still runs once
+and exits.
 
 ## Updating Excalidraw
 

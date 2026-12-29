@@ -10,23 +10,26 @@ export const MAX_NAME_LENGTH = 1000
  */
 export const LIST_SEARCH_TEXT_LENGTH = 10_000
 
-/** Every drawing column the client reads: the import source stays on the server. */
-export const { excalidrawPlusId: _drawingSource, ...drawingColumns } =
-  getTableColumns(drawings)
+/** The scene already contains its text. Only lists need the search index. */
+export const {
+  excalidrawPlusId: _drawingSource,
+  searchText: _searchText,
+  ...drawingDetailColumns
+} = getTableColumns(drawings)
 
 const { excalidrawPlusId: _folderSource, ...folderTableColumns } =
   getTableColumns(folders)
 
 /**
- * Every folder column the client reads; see {@link drawingColumns}. The name
- * is cut to {@link MAX_NAME_LENGTH}, for rows saved before that limit.
+ * The import source stays on the server. Cut the name to {@link MAX_NAME_LENGTH}
+ * for rows saved before that limit.
  */
 export const folderColumns = {
   ...folderTableColumns,
   name: sql<string>`left(${folders.name}, ${MAX_NAME_LENGTH})`,
 }
 
-const { data: _scene, ...columns } = drawingColumns
+const { data: _scene, ...columns } = drawingDetailColumns
 
 /**
  * Every client drawing column but the scene, plus the caller's `starred` flag.

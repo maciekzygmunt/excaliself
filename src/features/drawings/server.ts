@@ -20,7 +20,7 @@ import { starDrawings } from "./bulk"
 import { insertDrawing } from "./create"
 import { copyDrawing } from "./duplicate"
 import { listDrawings } from "./list"
-import { drawingColumns, MAX_NAME_LENGTH } from "./list-columns"
+import { drawingDetailColumns, MAX_NAME_LENGTH } from "./list-columns"
 import { importDrawing, sceneContentSchema } from "./scene-import"
 import { writeDrawingScene } from "./scene-write"
 import { updateDrawingFields } from "./update"
@@ -40,7 +40,7 @@ export const getDrawing = createServerFn({ method: "GET" })
     // blocked server-side in saveDrawingScene regardless.
     const [drawing] = await db
       .select({
-        ...drawingColumns,
+        ...drawingDetailColumns,
         // In one statement, so the ids belong to the scene they come with.
         storedFileIds: sql<string[]>`array(
           select ${drawingFiles.fileId} from ${drawingFiles}

@@ -27,7 +27,7 @@ jobs:
         id: scope
         if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bash .github/app-scope.sh
 
       # The app shows package.json's version, so a tag must match it
@@ -39,6 +39,21 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
             exit 1
           fi
+
+      # Let both databases initialize while BuildKit builds the app.
+      - name: Start smoke databases
+        if: steps.scope.outputs.skip != 'true'
+        env: &smoke-env
+          EXCALISELF_VERSION: smoke
+          EXCALISELF_PORT: 127.0.0.1:3000
+          POSTGRES_PASSWORD: smoke-password
+          BETTER_AUTH_SECRET: smoke-secret-at-least-32-characters-long
+          SERVICE_URL_EXCALISELF_3000: http://127.0.0.1:3000
+          SERVICE_PASSWORD_64_AUTH: smoke-secret-at-least-32-characters-long
+          SERVICE_PASSWORD_POSTGRES: smoke-password
+        run: |
+          docker compose -p universal up -d db
+          docker compose -p coolify -f docker-compose.coolify.yaml up -d db
 
       - uses: docker/setup-buildx-action@v3
         if: steps.scope.outputs.skip != 'true'
@@ -52,29 +67,27 @@ jobs:
           # must match the image name in the compose files
           tags: ghcr.io/maciekzygmunt/excaliself:smoke
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # PR caches are private to the merge ref. Read main's layers, but
+          # only pay for an export when publishing can reuse this build.
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}
 
-      - name: Boot docker-compose.yaml
+      - name: Boot and probe both deployments
         if: steps.scope.outputs.skip != 'true'
-        env:
-          EXCALISELF_VERSION: smoke
-          EXCALISELF_PORT: 127.0.0.1:3000
-          POSTGRES_PASSWORD: smoke-password
-          BETTER_AUTH_SECRET: smoke-secret-at-least-32-characters-long
+        env: *smoke-env
         run: |
-          docker compose -p universal up -d --wait --wait-timeout 120
+          docker compose -p universal up -d --wait --wait-timeout 120 &
+          universal=$!
+          docker compose -p coolify -f docker-compose.coolify.yaml up -d --wait --wait-timeout 120 &
+          coolify=$!
+
+          # A bare wait would hide failures. Collect both before checking the endpoints.
+          status=0
+          wait "$universal" || status=1
+          wait "$coolify" || status=1
+          if [ "$status" != 0 ]; then exit 1; fi
+
           curl -fsS http://127.0.0.1:3000/api/health
           curl -fsSL -o /dev/null http://127.0.0.1:3000/login
-
-      - name: Boot docker-compose.coolify.yaml
-        if: steps.scope.outputs.skip != 'true'
-        env:
-          EXCALISELF_VERSION: smoke
-          SERVICE_URL_EXCALISELF_3000: http://127.0.0.1:3000
-          SERVICE_PASSWORD_64_AUTH: smoke-secret-at-least-32-characters-long
-          SERVICE_PASSWORD_POSTGRES: smoke-password
-        run: |
-          docker compose -p coolify -f docker-compose.coolify.yaml up -d --wait --wait-timeout 120
           docker compose -p coolify -f docker-compose.coolify.yaml exec -T excaliself sh -c \
             'wget -qO- http://127.0.0.1:3000/api/health && wget -qO /dev/null http://127.0.0.1:3000/login'
 
@@ -99,6 +112,7 @@ jobs:
           diff <(docker compose -p x config) <(docker compose -p x -f docker-compose.portainer.yaml config)
 
       - name: Logs on failure
+        env: *smoke-env
         if: failure()
         run: |
           docker compose -p universal logs

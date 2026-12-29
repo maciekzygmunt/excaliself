@@ -14,6 +14,14 @@ Default label vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `read
 
 Single-context layout — one `CONTEXT.md` and `docs/adr/` at the repo root (created lazily by `/domain-modeling`). See `docs/agents/domain.md`.
 
+## Repeated test runs
+
+For several edits to the same code, keep one interactive process open, for
+example `pnpm test:watch src/features/mcp/scene/library.test.ts`. After each
+save, read the new result and wait for “Waiting for file changes”. Press
+`q` when done. Use `pnpm test <path>` for a single run and `pnpm test` for
+the full check before opening a PR.
+
 ## UI text
 
 UI text goes through `m.*()` from `@/paraglide/messages`, in all 6 languages (`messages/*.json`), and `pnpm i18n:check` must pass. Rules and a Polish plural example: `docs/agents/i18n.md`.
