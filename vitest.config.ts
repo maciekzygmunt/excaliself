@@ -17,8 +17,25 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}", "update-server/*.test.ts"],
+    // Plain TypeScript tests can opt into jsdom with a file directive.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          include: ["src/**/*.test.ts", "update-server/*.test.ts"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "ui",
+          environment: "jsdom",
+          include: ["src/**/*.test.tsx"],
+        },
+      },
+    ],
     setupFiles: ["./src/test-setup.ts"],
     // Transformed by Vite, whose resolver handles its extensionless ESM
     // imports, so a test can load the real package where it must.

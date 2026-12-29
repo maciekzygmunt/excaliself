@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import type { Db } from "@/db"
-import { drawingFiles, drawings } from "@/db/schema"
+import { drawingFiles, drawings, type Space } from "@/db/schema"
 import { lockFolderTreeOf } from "@/features/folders/tree-lock"
 import { editableBy } from "@/features/spaces/access"
 import { MAX_NAME_LENGTH } from "./list-columns"
@@ -21,7 +21,7 @@ export async function copyDrawing(
   userId: string,
   id: string,
   liveElements: readonly Record<string, unknown>[] | null,
-): Promise<{ id: string; name: string }> {
+): Promise<{ id: string; name: string; space: Space }> {
   return db.transaction(async (tx) => {
     const [space] = await lockFolderTreeOf(tx, "place", userId, drawings, [id])
     if (space === undefined) throw new Error("Drawing not found")
@@ -91,7 +91,7 @@ export async function copyDrawing(
         .from(drawingFiles)
         .where(eq(drawingFiles.drawingId, id)),
     )
-    return copy
+    return { ...copy, space }
   })
 }
 

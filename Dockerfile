@@ -22,15 +22,17 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOST=0.0.0.0
 
-COPY --from=builder /app/.output ./.output
-COPY --from=builder /app/drizzle ./drizzle
+# Keep app layers independent of the target architecture's base image so
+# publishing can reuse the smoke build without unpacking the builder's dependencies.
+COPY --link --from=builder /app/.output ./.output
+COPY --link --from=builder /app/drizzle ./drizzle
 # Preview mode loads PGlite and its wasm from node_modules at runtime
 # (src/db/preview.ts). It has no dependencies of its own.
-COPY --from=builder /app/node_modules/@electric-sql/pglite ./node_modules/@electric-sql/pglite
+COPY --link --from=builder /app/node_modules/@electric-sql/pglite ./node_modules/@electric-sql/pglite
 # The MCP PNG export loads resvg and wawoff2 from node_modules at runtime
 # (src/features/mcp/export/png.ts). Neither needs its dependencies there.
-COPY --from=builder /app/node_modules/@resvg/resvg-wasm ./node_modules/@resvg/resvg-wasm
-COPY --from=builder /app/node_modules/wawoff2 ./node_modules/wawoff2
+COPY --link --from=builder /app/node_modules/@resvg/resvg-wasm ./node_modules/@resvg/resvg-wasm
+COPY --link --from=builder /app/node_modules/wawoff2 ./node_modules/wawoff2
 
 # The app runs plain node. npm, npx and corepack only bring their own CVEs.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \

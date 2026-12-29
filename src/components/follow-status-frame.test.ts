@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { cleanup, renderHook } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import type { Participant } from "@/features/collab/protocol"

@@ -1,6 +1,6 @@
 name: Docker
 
-# PRs: build the image and boot every deploy compose file against it.
+# App PRs: build the image and boot every deploy compose file against it.
 # main / v*.*.* tags: same smoke test, then publish multi-arch to GHCR and Docker Hub.
 on:
   pull_request:
@@ -20,6 +20,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check for app changes
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash .github/app-scope.sh
 
       # The app shows package.json's version, so a tag must match it
       - name: Check tag matches package.json
@@ -33,6 +42,7 @@ jobs:
 
       # The hosted VM is discarded after the job, including the builder.
       - name: Start BuildKit and the smoke databases in parallel
+        if: steps.scope.outputs.skip != 'true'
         env: &smoke-env
           EXCALISELF_VERSION: smoke
           EXCALISELF_PORT: 127.0.0.1:3000
@@ -49,6 +59,7 @@ jobs:
           wait "$builder"
 
       - name: Build image
+        if: steps.scope.outputs.skip != 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -61,6 +72,7 @@ jobs:
           cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}
 
       - name: Boot and probe both deployments
+        if: steps.scope.outputs.skip != 'true'
         env: *smoke-env
         run: |
           docker compose -p universal up -d --wait --wait-timeout 120 &
@@ -80,6 +92,7 @@ jobs:
             'wget -qO- http://127.0.0.1:3000/api/health && wget -qO /dev/null http://127.0.0.1:3000/login'
 
       - name: Validate docker-compose.build.yaml
+        if: steps.scope.outputs.skip != 'true'
         env:
           POSTGRES_PASSWORD: smoke-password
           BETTER_AUTH_SECRET: smoke-secret-at-least-32-characters-long
@@ -87,6 +100,7 @@ jobs:
 
       # Portainer's file must differ from docker-compose.yaml only in requiring BASE_URL
       - name: Check docker-compose.portainer.yaml
+        if: steps.scope.outputs.skip != 'true'
         env:
           POSTGRES_PASSWORD: smoke-password
           BETTER_AUTH_SECRET: smoke-secret-at-least-32-characters-long

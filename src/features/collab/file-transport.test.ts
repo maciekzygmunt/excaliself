@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest"
 import { fetchRoomFile, uploadRoomFile } from "./file-transport"
 import { roomPathForToken } from "./room-url"

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, test } from "vitest"
 import { type BuiltElement, buildScene } from "./build"
 import { parseMermaid } from "./mermaid"
@@ -162,6 +163,7 @@ test("a line between shapes is a headless arrow; a free line is a line", () => {
 })
 
 test("Excalidraw restores a built scene without dropping or detaching anything", async () => {
+  // The timeout includes loading the real editor, as in preview-scene.test.ts.
   // Excalidraw reads a 2d context at import time; jsdom has none.
   HTMLCanvasElement.prototype.getContext = (() => ({
     measureText: () => ({ width: 0 }),
@@ -204,7 +206,7 @@ test("Excalidraw restores a built scene without dropping or detaching anything",
   })
 
   expect(restored).toEqual(elements)
-})
+}, 30_000)
 
 test("shapes without a position are laid out beside the placed ones, in the flow's direction", () => {
   const elements = build(

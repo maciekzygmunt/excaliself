@@ -41,7 +41,7 @@ const schema = {
 }
 ---
 
-<Layout title={`${post.data.title}: Excaliself blog`} description={post.data.description} ogType="article">
+<Layout title={`${post.data.title}: Excaliself blog`} description={post.data.description} ogType="article" preloadHandFont={false}>
   <Fragment slot="head">
     <meta property="article:published_time" content={published} />
     <meta property="article:author" content={author.name} />

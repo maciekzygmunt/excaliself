@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, expect, test } from "vitest"
 import { extractLocaleFromRequestAsync, getLocale } from "@/paraglide/runtime"
 import { matchLanguage, readLanguageCookie } from "./language"

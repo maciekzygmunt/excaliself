@@ -80,14 +80,14 @@ export const duplicateDrawing = createServerFn({ method: "POST" })
   .validator(z.string())
   .handler(async ({ data: id, context }) => {
     const userId = context.session.user.id
-    const copy = await copyDrawing(
+    const { space, ...copy } = await copyDrawing(
       db,
       userId,
       id,
       // A live Room holds newer edits than the stored scene
       await roomElements(rooms, id),
     )
-    await notifyItems(db, drawings, userId, [copy.id], LISTS_CHANGED)
+    notifySpaces(userId, [space], LISTS_CHANGED)
     return copy
   })
 
@@ -124,8 +124,8 @@ export const updateDrawing = createServerFn({ method: "POST" })
   )
   .handler(async ({ data: { id, updateData }, context }) => {
     const userId = context.session.user.id
-    await updateDrawingFields(db, userId, id, updateData)
-    await notifyItems(db, drawings, userId, [id], LISTS_CHANGED)
+    const space = await updateDrawingFields(db, userId, id, updateData)
+    notifySpaces(userId, [space], LISTS_CHANGED)
   })
 
 export const setDrawingStarred = createServerFn({ method: "POST" })
