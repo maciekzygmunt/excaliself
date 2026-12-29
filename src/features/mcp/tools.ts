@@ -37,7 +37,6 @@ import {
 import { withEdit } from "@/features/drawing-edits/apply"
 import { type DrawingEdit, drawingEdits } from "@/features/drawing-edits/store"
 import { insertDrawing } from "@/features/drawings/create"
-import { listDrawings } from "@/features/drawings/list"
 import { importDrawing } from "@/features/drawings/scene-import"
 import {
   matchDrawing,
@@ -74,7 +73,7 @@ import { purgeDeadline, TRASH_RETENTION_DAYS } from "@/features/trash/retention"
 import { trashDrawingUnit, trashFolderUnit } from "@/features/trash/trash"
 import packageJson from "../../../package.json"
 import { anchorForTool, anchorReader } from "./comments"
-import { pageOfDrawings } from "./drawings"
+import { drawingsForSearch, pageOfDrawings } from "./drawings"
 import { exportImage } from "./export/image"
 import {
   loadImageFiles,
@@ -329,14 +328,16 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     "search_drawings",
     toolDefinitions.search_drawings,
     async ({ query, space: input, limit }) => {
-      const [all, folders, space] = await Promise.all([
-        listDrawings(db, member),
+      const candidates = async () => {
+        const space = input && (await toSpace(input))
+        return drawingsForSearch(db, member, space)
+      }
+      const [all, folders] = await Promise.all([
+        candidates(),
         listFolders(db, member),
-        input && toSpace(input),
       ])
       const paths = folderPaths(folders)
       const results = all.flatMap((drawing) => {
-        if (space && drawing.space !== space) return []
         const found = matchDrawing(drawing, query)
         if (!found) return []
         const { match, snippet } = found
