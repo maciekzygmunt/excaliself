@@ -4,17 +4,17 @@ import { shouldDiscardRemoteElement } from "./reconcile"
 /** A merge that takes longer, drawing included, can't keep up with a drag. */
 export const SLOW_MERGE_MS = 1000 / 60
 
-/** This many slow merges in a row are not a hiccup. */
+/** Falling behind this many times in a row is not a hiccup. */
 export const SLOW_MERGES = 3
 
 export const MAX_REST_MS = 200
 
 /**
  * The Room's edits on their way to the canvas. Each merges as it arrives. A
- * merge walks the whole scene, so on a big drawing or a slow computer they can
- * use up all the time there is. Then, and until merges are fast again, the
- * canvas rests after each for as long as it took, and the edits that arrive
- * meanwhile merge together.
+ * merge walks the whole scene, so on a big drawing or a slow computer the next
+ * edit can come before the last one is drawn, time after time. Then, and until
+ * the canvas has caught up, it rests after each merge for as long as that
+ * took, and the edits that arrive meanwhile merge together.
  *
  * Only the newest copy of an element waits, by the merge's own rule.
  */
@@ -26,21 +26,26 @@ export function createIncomingEdits(
     { sent: SceneElement; restored: SceneElement | undefined }
   >()
   let timer: ReturnType<typeof setTimeout> | null = null
-  /** How long the latest merges took, newest first. */
+  /** Messages so far, and how many of them the last merge had. */
+  let arrived = 0
+  let merged = 0
+  /** How long the latest merges took, newest first. Zero if it kept up. */
   let costs: number[] = []
   let restUntil = Number.NEGATIVE_INFINITY
 
-  /** Zero unless the latest merges were all slow. */
+  /** Zero unless the latest merges were all slow and fell behind. */
   const rest = () => {
     const cost = costs.length < SLOW_MERGES ? 0 : Math.min(...costs)
     return cost > SLOW_MERGE_MS ? Math.min(cost, MAX_REST_MS) : 0
   }
 
   /** Two turns after a merge, the editor has rendered and drawn it. */
-  const timeMerge = (startedAt: number) =>
+  const timeMerge = (startedAt: number, merged: number) =>
     setTimeout(() =>
       setTimeout(() => {
-        costs = [performance.now() - startedAt, ...costs].slice(0, SLOW_MERGES)
+        const fellBehind = arrived > merged || rest() > 0
+        const cost = fellBehind ? performance.now() - startedAt : 0
+        costs = [cost, ...costs].slice(0, SLOW_MERGES)
         restUntil = performance.now() + rest()
       }),
     )
@@ -67,15 +72,20 @@ export function createIncomingEdits(
       timer = setTimeout(mergeWaiting, restUntil - startedAt)
       return
     }
+    // A merge and its rest take two merges' time, so these had time to merge
+    // one by one.
+    if (rest() > 0 && arrived - merged <= 2) costs = []
+    merged = arrived
     flush()
     // Until this one is timed.
     restUntil = performance.now() + rest()
-    timeMerge(startedAt)
+    timeMerge(startedAt, merged)
   }
 
   return {
     /** One message's elements, as sent and as `restoreElements` left them. */
     push(sent: readonly SceneElement[], restored: readonly SceneElement[]) {
+      arrived++
       const restoredById = new Map(restored.map((el) => [el.id, el]))
       for (const element of sent) {
         const queued = waiting.get(element.id)

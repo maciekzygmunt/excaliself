@@ -1271,15 +1271,21 @@ const elapse = (ms: number) => act(() => vi.advanceTimersByTime(ms))
 const hideTab = (hidden: boolean) =>
   vi.spyOn(document, "hidden", "get").mockReturnValue(hidden)
 
-/** A tab that can't keep up, just after a merge: "a" is at 4, and edits wait. */
+/** Edits come faster than merges, up to version 5. The next ones wait. */
+function fallBehind(
+  { api, socket }: Pick<ReturnType<typeof joinedRoom>, "api" | "socket">,
+  edit: (version: number) => SceneElement,
+) {
+  slowMerges(api, () => MERGE_MS)
+  for (let version = 2; version <= SLOW_MERGES + 2; version++)
+    act(() => socket.receive(update(edit(version))))
+  expect(api.scene().map((e) => e.version)).toEqual([5])
+}
+
+/** A tab that can't keep up, just after a merge: "a" is at 5, and edits wait. */
 function busyRoom() {
   const room = joinedRoom()
-  slowMerges(room.api, () => MERGE_MS)
-  for (let i = 0; i < SLOW_MERGES; i++) {
-    act(() => room.socket.receive(update(element("a", i + 2))))
-    elapse(DRAWN_MS)
-  }
-  expect(versionsOf(room.api.scene())).toEqual({ a: 4 })
+  fallBehind(room, (version) => element("a", version))
   room.api.updateScene.mockClear()
   return room
 }
@@ -1294,43 +1300,64 @@ test("each edit shows as it arrives while the canvas keeps up", () => {
   }
 })
 
+test("a slow canvas shows each edit as it arrives if it is done before the next", () => {
+  const { api, socket } = joinedRoom()
+  slowMerges(api, () => MERGE_MS)
+  for (let version = 2; version < 20; version++) {
+    act(() => socket.receive(update(element("a", version))))
+    expect(versionsOf(api.scene())).toEqual({ a: version })
+    elapse(DRAWN_MS)
+  }
+})
+
 test("a canvas that can't keep up rests, then merges the newest copies together", () => {
   const { api, socket } = busyRoom()
 
   act(() => {
     socket.receive(update(element("b", 7, { index: "a1", isDeleted: true })))
-    socket.receive(update(element("a", 6)))
-    socket.receive(update(element("a", 5), element("b", 6, { index: "a1" })))
+    socket.receive(update(element("a", 7)))
+    socket.receive(update(element("a", 6), element("b", 6, { index: "a1" })))
   })
   elapse(MERGE_MS / 2)
   expect(api.updateScene).not.toHaveBeenCalled()
   elapse(MERGE_MS / 2 + DRAWN_MS)
   expect(api.updateScene).toHaveBeenCalledTimes(1)
-  expect(versionsOf(api.scene())).toEqual({ a: 6, b: 7 })
+  expect(versionsOf(api.scene())).toEqual({ a: 7, b: 7 })
   expect(api.scene().find((e) => e.id === "b")?.isDeleted).toBe(true)
   expect(socket.scenesSent).toEqual([])
 })
 
-test("one fast merge ends the rests", () => {
+test("the rests end once edits come no faster than merges", () => {
   const { api, socket } = busyRoom()
   elapse(REST_MS)
+  for (let version = 6; version < 20; version++) {
+    act(() => socket.receive(update(element("a", version))))
+    expect(versionsOf(api.scene())).toEqual({ a: version })
+    elapse(DRAWN_MS)
+  }
+})
+
+test("one fast merge ends the rests", () => {
+  const { api, socket } = busyRoom()
   api.updateScene.mockImplementation(({ elements }) => {
     if (elements) api.setScene(elements)
   })
-  act(() => socket.receive(update(element("a", 5))))
-  elapse(DRAWN_MS)
-  act(() => {
-    socket.receive(update(element("a", 6)))
-    socket.receive(update(element("a", 7)))
-  })
-  expect(versionsOf(api.scene())).toEqual({ a: 7 })
+  const receive = (version: number) =>
+    act(() => socket.receive(update(element("a", version))))
+  for (const version of [6, 7, 8]) receive(version)
+  expect(versionsOf(api.scene())).toEqual({ a: 5 })
+  elapse(REST_MS)
+  for (const version of [9, 10, 11]) {
+    receive(version)
+    expect(versionsOf(api.scene())).toEqual({ a: version })
+  }
 })
 
 test("a hidden tab never rests, as its timers are held back", () => {
   const { api, socket } = busyRoom()
   hideTab(true)
-  act(() => socket.receive(update(element("a", 5))))
-  expect(versionsOf(api.scene())).toEqual({ a: 5 })
+  act(() => socket.receive(update(element("a", 6))))
+  expect(versionsOf(api.scene())).toEqual({ a: 6 })
 })
 
 test.each([
@@ -1349,10 +1376,10 @@ test.each([
   }
   document.body.addEventListener(type, read, { once: true })
   act(() => {
-    socket.receive(update(element("a", 5)))
+    socket.receive(update(element("a", 6)))
     document.body.dispatchEvent(new Event(type, { bubbles: true }))
   })
-  expect(seen).toEqual({ a: 5 })
+  expect(seen).toEqual({ a: 6 })
 })
 
 test("an edit waiting as an image is stored doesn't undo its saved status", async () => {
@@ -1367,26 +1394,22 @@ test("an edit waiting as an image is stored doesn't undo its saved status", asyn
   act(() => socket.receive({ type: "SCENE_INIT", payload: { elements: [] } }))
   change([image("img", 1, "file-1")])
   // Someone moves it before the upload is done, and the last move waits.
-  slowMerges(api, () => MERGE_MS)
-  for (const version of [2, 3, 4]) {
-    act(() => socket.receive(update(image("img", version, "file-1"))))
-    elapse(DRAWN_MS)
-  }
-  act(() => socket.receive(update(image("img", 5, "file-1"))))
-  expect(api.scene().map((e) => e.version)).toEqual([4])
+  fallBehind({ api, socket }, (version) => image("img", version, "file-1"))
+  act(() => socket.receive(update(image("img", 6, "file-1"))))
+  expect(api.scene().map((e) => e.version)).toEqual([5])
   await act(() => flushUploads())
   elapse(REST_MS)
-  expect(api.scene().map((e) => [e.version, e.status])).toEqual([[6, "saved"]])
+  expect(api.scene().map((e) => [e.version, e.status])).toEqual([[7, "saved"]])
 })
 
 test("edits still waiting as the connection drops reach the canvas", () => {
   const { api, socket } = busyRoom()
 
   act(() => {
-    socket.receive(update(element("a", 5)))
+    socket.receive(update(element("a", 6)))
     socket.close(1006)
   })
-  expect(versionsOf(api.scene())).toEqual({ a: 5 })
+  expect(versionsOf(api.scene())).toEqual({ a: 6 })
 
   // Nothing is left to land on what comes next.
   api.updateScene.mockClear()
