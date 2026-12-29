@@ -18,7 +18,15 @@ pnpm typecheck
 pnpm lint
 ```
 
-The tests need Node 22.
+The tests need Node 22. While editing, pass paths to check only those files:
+
+```bash
+pnpm lint src/lib/concurrency.ts
+pnpm test src/lib/concurrency.test.ts
+```
+
+`pnpm lint:fix` and `pnpm format` also accept paths. Without paths, all three
+Biome commands still run on the whole project.
 
 ## Updating Excalidraw
 
