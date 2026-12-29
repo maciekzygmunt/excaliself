@@ -21,8 +21,9 @@ import { authMiddleware } from "@/middleware/auth"
 import { starDrawings } from "./bulk"
 import { insertDrawing } from "./create"
 import { copyDrawing } from "./duplicate"
-import { listDrawings } from "./list"
+import { listDrawingChanges, listDrawings } from "./list"
 import { MAX_NAME_LENGTH } from "./list-columns"
+import { BUCKETS } from "./list-digest"
 import { importDrawing, sceneContentSchema } from "./scene-import"
 import { readDrawingScene } from "./scene-read"
 import { writeDrawingScene } from "./scene-write"
@@ -31,6 +32,14 @@ import { updateDrawingFields } from "./update"
 export const getDrawings = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(({ context }) => listDrawings(db, context.session.user.id))
+
+/** The part of `getDrawings` that differs from the list a tab holds. */
+export const getDrawingChanges = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.array(z.number()).length(BUCKETS))
+  .handler(({ data: digest, context }) =>
+    listDrawingChanges(db, context.session.user.id, digest),
+  )
 
 /** One drawing with its scene. The canvas fetches the images' bytes itself. */
 export const getDrawing = createServerFn({ method: "GET" })
