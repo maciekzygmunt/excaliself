@@ -15,7 +15,12 @@ import {
 } from "@/lib/socket/shutdown"
 import { utf8ByteLength } from "./frame-cap"
 import { guestNameForConnection, pickParticipantColor } from "./identity"
-import type { Participant, SceneElement, ServerMessage } from "./protocol"
+import type {
+  ClientMessage,
+  Participant,
+  SceneElement,
+  ServerMessage,
+} from "./protocol"
 import {
   DRAWING_TRASHED_CLOSE_CODE,
   LINK_DEAD_CLOSE_CODE,
@@ -94,6 +99,12 @@ export type Seat = {
   spaces: MemberSpaces
   /** Last frame time, for the ghost sweep. */
   lastSeenAt: number
+  /** Said KEEPS_SELECTIONS. */
+  keepsSelections: boolean
+  /** Its last selection that wasn't too large to keep. */
+  selection: { ids: Record<string, true>; seq?: number } | null
+  /** Someone new hasn't heard its selection, so its next cursor carries it. */
+  selectionDue: boolean
 }
 
 export type Room = {
@@ -495,6 +506,9 @@ export async function joinRoom(
     canEdit: identity.canEdit,
     spaces: identity.spaces,
     lastSeenAt: registry.now(),
+    keepsSelections: false,
+    selection: null,
+    selectionDue: false,
   })
   // An empty Room's retry may be minutes away; new edits can't wait for it.
   if (room.dirty && room.seats.size === 1) {
@@ -736,6 +750,52 @@ const sceneUpdate = (elements: SceneElement[]): ServerMessage => ({
   payload: { elements },
 })
 
+/**
+ * A cursor frame larger than this (some 35,000 selected elements) is relayed,
+ * but its selection isn't kept or acknowledged, which caps a seat's memory.
+ */
+export const MAX_KEPT_SELECTION_LENGTH = 1024 * 1024
+
+/**
+ * Relays a cursor, with the selection only if someone may not have it. One tab
+ * that doesn't keep selections makes every cursor carry it.
+ */
+function relayCursor(
+  room: Room,
+  seat: Seat,
+  payload: Extract<ClientMessage, { type: "MOUSE_LOCATION" }>["payload"],
+  keep: boolean,
+) {
+  const { selectedElementIds: ids, selectionSeq: seq, ...cursor } = payload
+  const isKnown =
+    ids === undefined || (seq !== undefined && seq === seat.selection?.seq)
+  if (ids && keep) {
+    seat.selection = { ids, seq }
+    if (seq !== undefined)
+      seat.peer.send(frameOf({ type: "SELECTION_ACK", payload: { seq } }))
+  }
+
+  const carriesSelection =
+    !isKnown ||
+    seat.selectionDue ||
+    [...room.seats.values()].some((other) => !other.keepsSelections)
+  seat.selectionDue = false
+  publish(
+    room,
+    seat.peer,
+    frameOf({
+      type: "MOUSE_LOCATION",
+      payload: {
+        ...cursor,
+        selectedElementIds: carriesSelection
+          ? (ids ?? seat.selection?.ids)
+          : undefined,
+        connectionId: seat.peer.id,
+      },
+    }),
+  )
+}
+
 /** `evicted`: the seat is gone, so the transport must close to make it rejoin. */
 export type FrameOutcome = "ok" | "evicted"
 
@@ -807,14 +867,17 @@ export async function receiveFromPeer(
       return "ok"
     }
 
+    case "KEEPS_SELECTIONS":
+      seat.keepsSelections = true
+      for (const other of room.seats.values()) other.selectionDue = true
+      return "ok"
+
     case "MOUSE_LOCATION":
-      publish(
+      relayCursor(
         room,
-        peer,
-        frameOf({
-          type: "MOUSE_LOCATION",
-          payload: { ...message.payload, connectionId: peer.id },
-        }),
+        seat,
+        message.payload,
+        raw.length <= MAX_KEPT_SELECTION_LENGTH,
       )
       return "ok"
 

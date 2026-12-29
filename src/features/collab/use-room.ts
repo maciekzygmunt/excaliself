@@ -133,6 +133,13 @@ export function useRoom(options: {
   const flushedRef = useRef<(() => void)[]>([])
   const fullSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pointersRef = useRef(new Map<string, PointerUpdate>())
+  /** The selection last sent on this connection. Null `ids`: none yet. */
+  const selectionRef = useRef<{
+    ids: PointerUpdate["selectedElementIds"] | null
+    seq: number
+    /** The Room has it, so cursors leave it out. */
+    acknowledged: boolean
+  }>({ ids: null, seq: 0, acknowledged: false })
   const participantsRef = useRef<Participant[]>([])
   const selfConnectionIdRef = useRef<string | null>(null)
   // Refs keep the socket effect keyed on the room only; a rename must not reconnect.
@@ -364,6 +371,7 @@ export function useRoom(options: {
     selfConnectionIdRef.current = null
     setSelfConnectionId(null)
     pointersRef.current.clear()
+    selectionRef.current.ids = null
     heldRef.current = []
     setRoster([])
     followRef.current.reset()
@@ -420,6 +428,7 @@ export function useRoom(options: {
         // A slow dial doesn't count against the open socket.
         ownBeat.stop()
         ownBeat.start()
+        send({ type: "KEEPS_SELECTIONS", payload: {} })
         const name = nameRef.current
         if (name !== null) send({ type: "JOIN", payload: { name } })
       })
@@ -437,6 +446,11 @@ export function useRoom(options: {
           case "SCENE_ACK":
             deliveryRef.current.acknowledged(message.payload.seq)
             settleFlushes()
+            return
+
+          case "SELECTION_ACK":
+            if (message.payload.seq === selectionRef.current.seq)
+              selectionRef.current.acknowledged = true
             return
 
           case "ROOM_JOINED": {
@@ -465,7 +479,12 @@ export function useRoom(options: {
 
           case "MOUSE_LOCATION": {
             const { connectionId, ...pointer } = message.payload
-            pointersRef.current.set(connectionId, pointer)
+            pointersRef.current.set(connectionId, {
+              ...pointer,
+              selectedElementIds:
+                pointer.selectedElementIds ??
+                pointersRef.current.get(connectionId)?.selectedElementIds,
+            })
             queueCollaborators()
             return
           }
@@ -563,14 +582,21 @@ export function useRoom(options: {
       if (socket?.readyState !== WebSocket.OPEN) return
       if (isBackedUp()) return
       if (!allowCursor.current()) return
+      const ids = apiRef.current?.getAppState().selectedElementIds
+      // The canvas keeps the same object until the selection changes.
+      if (ids !== selectionRef.current.ids)
+        selectionRef.current = {
+          ids,
+          seq: selectionRef.current.seq + 1,
+          acknowledged: false,
+        }
+      const { seq, acknowledged } = selectionRef.current
+      const cursor = { pointer: move.pointer, button: move.button }
       send({
         type: "MOUSE_LOCATION",
-        payload: {
-          pointer: move.pointer,
-          button: move.button,
-          selectedElementIds:
-            apiRef.current?.getAppState().selectedElementIds ?? {},
-        },
+        payload: acknowledged
+          ? cursor
+          : { ...cursor, selectedElementIds: ids ?? {}, selectionSeq: seq },
       })
     },
     [send, isBackedUp],

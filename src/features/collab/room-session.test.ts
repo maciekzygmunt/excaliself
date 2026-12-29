@@ -19,6 +19,7 @@ import {
   exceedsRoomLimits,
   joinRoom,
   leaveRoom,
+  MAX_KEPT_SELECTION_LENGTH,
   MAX_ROOM_ELEMENTS,
   MAX_ROOM_PARTICIPANTS,
   MAX_ROOM_SCENE_BYTES,
@@ -271,6 +272,101 @@ test("a cursor is relayed to the rest of the room, stamped with its sender", asy
       },
     },
   })
+})
+
+/** Seats a tab; `keeps: false` stands for one from before KEEPS_SELECTIONS. */
+async function seatTab(registry: RoomRegistry, id: string, keeps = true) {
+  const peer = fakePeer(id)
+  await joinRoom(registry, ROOM, peer, member(id))
+  if (keeps)
+    await receiveFromPeer(
+      registry,
+      ROOM,
+      peer,
+      JSON.stringify({ type: "KEEPS_SELECTIONS", payload: {} }),
+    )
+  return {
+    peer,
+    /** Moves the cursor; returns the selection the others got with it. */
+    async move(selection?: { ids: string[]; seq?: number }) {
+      await receiveFromPeer(
+        registry,
+        ROOM,
+        peer,
+        JSON.stringify({
+          type: "MOUSE_LOCATION",
+          payload: {
+            pointer: { x: 0, y: 0, tool: "pointer" },
+            button: "up",
+            ...(selection && {
+              selectedElementIds: Object.fromEntries(
+                selection.ids.map((id) => [id, true]),
+              ),
+              selectionSeq: selection.seq,
+            }),
+          },
+        }),
+      )
+      const relayed = peer.published.at(-1)?.data
+      if (relayed?.type !== "MOUSE_LOCATION") throw new Error("no cursor")
+      const { selectedElementIds } = relayed.payload
+      return selectedElementIds && Object.keys(selectedElementIds)
+    },
+  }
+}
+
+test("a selection is acknowledged, relayed once, and relayed again when it changes", async () => {
+  const registry = emptyRegistry()
+  const ada = await seatTab(registry, "ada")
+  await seatTab(registry, "grace")
+
+  expect(await ada.move({ ids: ["a"], seq: 1 })).toEqual(["a"])
+  expect(ada.peer.sent.at(-1)).toEqual({
+    type: "SELECTION_ACK",
+    payload: { seq: 1 },
+  })
+  // Sent again before the answer arrived.
+  expect(await ada.move({ ids: ["a"], seq: 1 })).toBeUndefined()
+  expect(await ada.move()).toBeUndefined()
+  expect(await ada.move({ ids: [], seq: 2 })).toEqual([])
+})
+
+test("whoever joins later gets the selection with the next cursor", async () => {
+  const registry = emptyRegistry()
+  const ada = await seatTab(registry, "ada")
+  await ada.move({ ids: ["a"], seq: 1 })
+  expect(await ada.move()).toBeUndefined()
+
+  await seatTab(registry, "grace")
+
+  expect(await ada.move()).toEqual(["a"])
+  expect(await ada.move()).toBeUndefined()
+})
+
+test("with a tab that keeps no selections, every cursor carries one", async () => {
+  const registry = emptyRegistry()
+  const ada = await seatTab(registry, "ada")
+  const old = await seatTab(registry, "old", false)
+  await ada.move({ ids: ["a"], seq: 1 })
+
+  expect(await ada.move()).toEqual(["a"])
+  // An old tab's own cursors always carry theirs, unnumbered.
+  expect(await old.move({ ids: ["b"] })).toEqual(["b"])
+  expect(await old.move({ ids: ["b"] })).toEqual(["b"])
+  expect(framesOf(old.peer, "SELECTION_ACK")).toEqual([])
+
+  await leaveRoom(registry, ROOM, old.peer)
+  expect(await ada.move()).toBeUndefined()
+})
+
+test("a selection too large to keep is relayed each time, never acknowledged", async () => {
+  const registry = emptyRegistry()
+  const ada = await seatTab(registry, "ada")
+  const huge = { ids: ["x".repeat(MAX_KEPT_SELECTION_LENGTH)], seq: 1 }
+
+  expect(await ada.move(huge)).toEqual(huge.ids)
+  expect(await ada.move(huge)).toEqual(huge.ids)
+  expect(framesOf(ada.peer, "SELECTION_ACK")).toEqual([])
 })
 
 const cursorFrame = JSON.stringify({
