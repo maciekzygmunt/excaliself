@@ -3,9 +3,9 @@
 import { once } from "node:events"
 import { Worker } from "node:worker_threads"
 import workerCode from "./preview.worker.ts?worker-source"
-import { drawPreview } from "./preview-render"
+import { renderPreview } from "./preview-render"
 
-export type Reply = { svg: Uint8Array<ArrayBuffer> | null } | { error: string }
+export type Reply = { svg: string | null } | { error: string }
 
 /** Far over the renderer's own limit: only a stuck worker takes this long. */
 const STUCK_MS = 5_000
@@ -29,11 +29,11 @@ function startWorker() {
 }
 
 /**
- * {@link drawPreview} in the worker. When that can't start, crashes or hangs,
+ * {@link renderPreview} in the worker. When that can't start, crashes or hangs,
  * this thread draws for a minute. Takes one scene at a time.
  */
-export async function drawInWorker(data: string) {
-  if (Date.now() < pausedUntil) return drawPreview(data)
+export async function renderInWorker(data: string) {
+  if (Date.now() < pausedUntil) return renderPreview(data)
   let reply: Reply
   try {
     worker ??= startWorker()
@@ -47,7 +47,7 @@ export async function drawInWorker(data: string) {
     pausedUntil = Date.now() + PAUSE_MS
     worker?.terminate()
     worker = undefined
-    return drawPreview(data)
+    return renderPreview(data)
   }
   if ("error" in reply) throw new Error(reply.error)
   return reply.svg

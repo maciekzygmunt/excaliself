@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { randomBytes } from "node:crypto"
 import { Worker } from "node:worker_threads"
 import { gunzipSync } from "node:zlib"
 import { eq } from "drizzle-orm"
@@ -246,7 +247,8 @@ test("the least recently seen previews make room for new ones", async () => {
   const renders = vi
     .spyOn(Worker.prototype, "postMessage")
     .mockImplementation(function (this: Worker) {
-      const svg = new Uint8Array(12 * 1024 * 1024)
+      // Random, so gzip can't shrink it below 12 MB.
+      const svg = randomBytes(12 * 1024 * 1024).toString("base64")
       queueMicrotask(() => this.emit("message", { svg }))
     })
   const view = (id: string) => get(id, { encoding: "gzip" })

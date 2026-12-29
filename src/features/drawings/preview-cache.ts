@@ -1,9 +1,13 @@
 // The previews all viewers share, each drawn once.
 
+import { promisify } from "node:util"
+import { gzip } from "node:zlib"
 import { eq } from "drizzle-orm"
 import type { Db } from "@/db"
 import { drawings } from "@/db/schema"
-import { drawInWorker } from "./preview-worker"
+import { renderInWorker } from "./preview-worker"
+
+const compress = promisify(gzip)
 
 const CACHE_BYTES = 32 * 1024 * 1024
 
@@ -30,7 +34,7 @@ function drop(id: string) {
   cache.delete(id)
 }
 
-async function draw(db: Db, id: string): Promise<Preview | undefined> {
+async function draw(db: Db, id: string) {
   // Read only at its turn, so waiting previews hold no scenes in memory.
   const [drawing] = await db
     .select({ data: drawings.data, updatedAt: drawings.updatedAt })
@@ -39,11 +43,22 @@ async function draw(db: Db, id: string): Promise<Preview | undefined> {
   if (!drawing) return
   const { data, updatedAt } = drawing
   try {
-    return { updatedAt, svg: await drawInWorker(data) }
+    return { updatedAt, svg: await renderInWorker(data) }
   } catch (error) {
     console.error(`[preview] drawing ${id} did not render`, error)
-    return { updatedAt, svg: "failed" }
+    return { updatedAt, failed: true }
   }
+}
+
+async function compressed(
+  drawing: ReturnType<typeof draw>,
+): Promise<Preview | undefined> {
+  const drawn = await drawing
+  if (!drawn) return
+  const { updatedAt, svg, failed } = drawn
+  if (failed) return { updatedAt, svg: "failed" }
+  // Sketchy paths are long and shrink to about a third.
+  return { updatedAt, svg: svg ? new Uint8Array(await compress(svg)) : null }
 }
 
 let lastDrawn: Promise<unknown> = Promise.resolve()
@@ -61,10 +76,13 @@ export function sharedPreview(db: Db, id: string, version: number) {
     return cached.preview
   }
   drop(id)
-  const preview = lastDrawn.then(() => draw(db, id))
+  // One at a time, but the next needn't wait for the gzip.
+  const drawing = lastDrawn.then(() => draw(db, id))
+  lastDrawn = drawing.catch(() => undefined)
+  const preview = compressed(drawing)
   const entry: Entry = { version, preview, bytes: 0 }
   cache.set(id, entry)
-  lastDrawn = preview
+  preview
     .catch(() => undefined)
     .then((drawn) => {
       if (cache.get(id) !== entry) return

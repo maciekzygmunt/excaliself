@@ -2,14 +2,14 @@
 // can import like any other file.
 
 import { parentPort } from "node:worker_threads"
-import { drawPreview } from "./preview-render"
+import { renderPreview } from "./preview-render"
 import type { Reply } from "./preview-worker"
 
 const reply = (message: Reply) => parentPort?.postMessage(message)
 
 parentPort?.on("message", async (data: string) => {
   try {
-    reply({ svg: await drawPreview(data, true) })
+    reply({ svg: await renderPreview(data) })
   } catch (error) {
     reply({ error: String(error) })
   }
