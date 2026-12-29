@@ -177,6 +177,19 @@ test("each of many waiting requests gets its own drawing", async () => {
     expect(answers[i]).toContain(`viewBox="0 0 ${width} 60"`)
 })
 
+test("a failed read is an error once, not for the next request", async () => {
+  await addBoxes("unread", "beside")
+  const select = db.select.bind(db)
+  vi.spyOn(db, "select")
+    .mockImplementationOnce(select)
+    .mockImplementationOnce(() => {
+      throw new Error("connection lost")
+    })
+  await expect(get("unread")).rejects.toThrow("connection lost")
+  expect((await get("beside")).status).toBe(200)
+  expect((await get("unread")).status).toBe(200)
+})
+
 // In the past, so no pause outlasts these tests; each starts after the last's.
 let clock = Date.now() - 600_000
 
