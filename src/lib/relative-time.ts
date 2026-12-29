@@ -1,5 +1,7 @@
 import { m } from "@/paraglide/messages"
-import { getLocale } from "@/paraglide/runtime"
+import { getLocale, type Locale } from "@/paraglide/runtime"
+
+const formatters = new Map<Locale, Intl.RelativeTimeFormat>()
 
 // One coarse "how long ago" vocabulary shared by gallery cards and session
 // rows, so timestamps read identically everywhere.
@@ -7,11 +9,15 @@ export function formatAgo(at: Date | string): string {
   const minutes = Math.floor((Date.now() - new Date(at).getTime()) / 60_000)
   if (minutes < 1) return m.time_just_now()
   const locale = getLocale()
-  // English "narrow" reads "5m ago"; in French it is "-5 min", so the other
-  // languages take "short" ("il y a 5 min").
-  const rtf = new Intl.RelativeTimeFormat(locale, {
-    style: locale === "en" ? "narrow" : "short",
-  })
+  let rtf = formatters.get(locale)
+  if (!rtf) {
+    // English "narrow" reads "5m ago"; in French it is "-5 min", so the other
+    // languages take "short" ("il y a 5 min").
+    rtf = new Intl.RelativeTimeFormat(locale, {
+      style: locale === "en" ? "narrow" : "short",
+    })
+    formatters.set(locale, rtf)
+  }
   if (minutes < 60) return rtf.format(-minutes, "minute")
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return rtf.format(-hours, "hour")
