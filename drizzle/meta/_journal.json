@@ -183,6 +183,13 @@
       "when": 1798323262817,
       "tag": "0025_update_check",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798553184158,
+      "tag": "0026_comment_reads_thread",
+      "breakpoints": true
     }
   ]
 }
