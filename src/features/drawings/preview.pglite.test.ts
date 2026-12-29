@@ -114,29 +114,22 @@ test("nothing to draw, or nothing to see, is not cached", async () => {
   }
 })
 
-test("a scene that is too heavy is given up on, and not tried each visit", async () => {
+test("a scene that takes too long is given up on, and not tried each visit", async () => {
   const huge = { ...box, width: 1e12, height: 1e12, fillStyle: "hachure" }
-  const scenes = {
-    slow: [{ ...huge, backgroundColor: "#ffc9c9" }],
-    many: Array.from({ length: 4001 }, (_, i) => ({ ...box, id: `${i}` })),
-  }
-  await db.insert(drawings).values(
-    Object.entries(scenes).map(([id, elements]) => ({
-      id,
-      name: id,
-      data: JSON.stringify({ elements }),
-      createdBy: demoAdmin.id,
-      updatedAt: editedAt,
-    })),
-  )
+  const heavy = { ...huge, backgroundColor: "#ffc9c9" }
+  await db.insert(drawings).values({
+    id: "heavy",
+    name: "heavy",
+    data: JSON.stringify({ elements: [heavy] }),
+    createdBy: demoAdmin.id,
+    updatedAt: editedAt,
+  })
   vi.spyOn(console, "error").mockImplementation(() => {})
   const warn = vi.spyOn(console, "warn")
-  for (const id of ["slow", "many"]) {
-    const response = await get(id)
-    expect(response.status).toBe(204)
-    expect(response.headers.get("cache-control")).toBe("private, max-age=3600")
-  }
-  // The worker itself stopped them, and goes on.
+  const response = await get("heavy")
+  expect(response.status).toBe(204)
+  expect(response.headers.get("cache-control")).toBe("private, max-age=3600")
+  // The worker itself stopped it, and goes on.
   expect(warn).not.toHaveBeenCalled()
 })
 
@@ -158,6 +151,29 @@ test("viewers share one drawing by the bundled worker, plain or gzipped", async 
   expect(await plain.text()).toBe(svg)
   expect(gzipped.headers.get("content-encoding")).toBe("gzip")
   expect(gunzipSync(await gzipped.arrayBuffer()).toString()).toBe(svg)
+})
+
+test("each of many waiting requests gets its own drawing", async () => {
+  const names = Array.from({ length: 12 }, (_, i) => `own-${i}`)
+  await db.insert(drawings).values(
+    names.map((id, i) => ({
+      id,
+      name: id,
+      data: JSON.stringify({ elements: [{ ...box, width: 100 + i }] }),
+      createdBy: demoAdmin.id,
+      space: "team",
+      updatedAt: editedAt,
+    })),
+  )
+  const asked = names.flatMap((id, i) => [
+    { id, userId: demoAdmin.id, width: 120 + i },
+    { id, userId: "b", width: 120 + i },
+  ])
+  const answers = await Promise.all(
+    asked.map(async ({ id, userId }) => (await get(id, { userId })).text()),
+  )
+  for (const [i, { width }] of asked.entries())
+    expect(answers[i]).toContain(`viewBox="0 0 ${width} 60"`)
 })
 
 // In the past, so no pause outlasts these tests; each starts after the last's.

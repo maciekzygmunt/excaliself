@@ -15,12 +15,8 @@ const PADDING = 10
 // preview takes some 40 ms.
 const RENDER_LIMIT_MS = 500
 
-/** Twice as long: on one core, the worker shares it with the main thread. */
-export const WORKER_RENDER_LIMIT_MS = 2 * RENDER_LIMIT_MS
-
-// More than this takes a fast server most of the limit, and then a slow
-// computer up to a second to paint.
-const MAX_ELEMENTS = 4000
+/** A slow server draws this many within the limit. */
+const ORDINARY_ELEMENTS = 1500
 
 // One of these makes the whole XML document, and so the image, unreadable.
 const INVALID_XML_CHARS =
@@ -34,11 +30,15 @@ const INVALID_XML_CHARS =
  */
 export async function renderPreview(
   data: string,
-  limitMs = RENDER_LIMIT_MS,
+  inWorker = false,
 ): Promise<string | null> {
   const elements = parseSceneElements(data) ?? []
-  if (elements.filter(({ isDeleted }) => !isDeleted).length > MAX_ELEMENTS)
-    throw new Error(`More than ${MAX_ELEMENTS} elements`)
+  // On one core, the worker shares it with the main thread. An ordinary scene
+  // gets the time back. A big one doesn't: it is as slow to paint as to draw.
+  const limitMs =
+    inWorker && elements.length <= ORDINARY_ELEMENTS
+      ? 2 * RENDER_LIMIT_MS
+      : RENDER_LIMIT_MS
   const render = () =>
     renderSvg(previewScene(elements), new Map(), {
       darkMode: false,
@@ -62,7 +62,7 @@ export async function renderPreview(
 }
 
 /** {@link renderPreview} gzipped: sketchy paths shrink to about a third. */
-export async function drawPreview(data: string, limitMs?: number) {
-  const svg = await renderPreview(data, limitMs)
+export async function drawPreview(data: string, inWorker = false) {
+  const svg = await renderPreview(data, inWorker)
   return svg === null ? null : new Uint8Array(await compress(svg))
 }
