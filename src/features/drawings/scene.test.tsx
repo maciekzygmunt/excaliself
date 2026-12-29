@@ -319,17 +319,34 @@ test("a detail request started before the Room closed cannot resume autosave", a
   )
 })
 
-test("a failed reload keeps autosave held", async () => {
-  vi.mocked(getDrawing).mockRejectedValue(new Error("offline"))
-  const { api, hook } = renderReload()
+test.each(["failed", "pending"])(
+  "a %s reload cannot seed the next solo canvas with stale data",
+  async (state) => {
+    const { api, hook, queryClient } = renderReload()
+    const detail = drawingQueryOptions("d1")
+    queryClient.setQueryData(detail.queryKey, DRAWING as never)
+    const reload = vi.mocked(getDrawing).mockReset()
+    if (state === "failed") reload.mockRejectedValueOnce(new Error("offline"))
+    else reload.mockReturnValueOnce(new Promise(() => {}) as never)
+    hook.rerender({ isSharedSpace: false })
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    await act(async () => {})
+    expect(hook.result.current).toBe(true)
+    expect(api.updateScene).not.toHaveBeenCalled()
+    hook.unmount()
 
-  hook.rerender({ isSharedSpace: false })
-  await waitFor(() => expect(getDrawing).toHaveBeenCalled())
-  await act(async () => {})
-
-  expect(hook.result.current).toBe(true)
-  expect(api.updateScene).not.toHaveBeenCalled()
-})
+    // The Room retry succeeded while the owner was away. Reopen through
+    // the route loader's cache-first read.
+    const fresh = {
+      ...DRAWING,
+      data: '{"elements":[{"id":"guest"}]}',
+      storedFileIds: ["img"],
+    }
+    reload.mockResolvedValueOnce(fresh as never)
+    expect(await queryClient.ensureQueryData(detail)).toEqual(fresh)
+    expect(reload).toHaveBeenCalledTimes(2)
+  },
+)
 
 // Else the next save would skip them as stored, and they'd never show refused.
 test("images refused at the image cap are reported and kept out of the cache", async () => {

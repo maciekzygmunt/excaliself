@@ -268,9 +268,12 @@ export function useReloadSceneAfterRoom(
     // An in-flight request may have read the scene before the Room closed.
     // Do not let fetchQuery reuse that response for the handoff.
     const options = drawingQueryOptions(drawingId)
-    void queryClient.cancelQueries({ queryKey: options.queryKey, exact: true })
+    const detail = { queryKey: options.queryKey, exact: true }
+    let pending = true
+    void queryClient.cancelQueries(detail)
     queryClient.fetchQuery({ ...options, staleTime: 0 }).then(
       (drawing) => {
+        pending = false
         // Gone: nothing to load, and nothing may be saved.
         if (cancelled || !drawing) return
         const { initialData, isDataCorrupt } = buildInitialSceneData(drawing)
@@ -286,6 +289,10 @@ export function useReloadSceneAfterRoom(
       },
       () => {
         if (cancelled) return
+        pending = false
+        // A failed refetch retains the old scene. The next open would use
+        // that cached value immediately, even after the Room retry succeeded.
+        queryClient.removeQueries(detail)
         toast.error(m.drawings_reload_failed(), {
           id: `scene-reload:${drawingId}`,
           duration: Number.POSITIVE_INFINITY,
@@ -295,6 +302,8 @@ export function useReloadSceneAfterRoom(
     )
     return () => {
       cancelled = true
+      // Leaving before the refresh finishes must also discard that old scene.
+      if (pending) queryClient.removeQueries(detail)
     }
   }, [reloading, excalidrawAPI, drawingId, queryClient, setDataCorrupt])
 
