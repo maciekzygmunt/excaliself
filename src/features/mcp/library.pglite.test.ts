@@ -2,8 +2,9 @@
 import type { LibraryItem } from "@excalidraw/excalidraw/types"
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server"
 import { eq } from "drizzle-orm"
-import { expect, test, vi } from "vitest"
+import { aroundEach, beforeAll, expect, test, vi } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
+import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
 import { drawings, libraryItems, users } from "@/db/schema"
 import { listUpdates } from "@/features/list-updates/hub"
@@ -12,6 +13,27 @@ import { createMcpServer, type Member } from "./tools"
 
 // No live rooms in this test; don't initialize the app's database singleton.
 vi.mock("@/db", () => ({ db: undefined }))
+
+// Migrate and seed once. The tools use savepoints inside this transaction,
+// so each case starts with the same rows even after an import or a failure.
+let seeded: Db
+let db: Db
+beforeAll(async () => {
+  seeded = await createPreviewDb()
+}, 30_000)
+
+aroundEach(async (runTest) => {
+  const rollback = new Error("Discard test changes")
+  try {
+    await seeded.transaction(async (tx) => {
+      db = tx
+      await runTest()
+      throw rollback
+    })
+  } catch (error) {
+    if (error !== rollback) throw error
+  }
+})
 
 const row = (id: string, elements: Record<string, unknown>[]) => ({
   id,
@@ -50,7 +72,6 @@ const photo = row("photo", [
 ])
 
 test("lists items with their size and places independent copies", async () => {
-  const db = await createPreviewDb()
   await db.insert(libraryItems).values([photo, button])
 
   expect(await listLibraryItems(db, 10, 0)).toEqual([
@@ -95,7 +116,7 @@ const origin = "http://localhost"
 
 /** Runs one tool call on a fresh server, as each /api/mcp request does. */
 function client(
-  db: Awaited<ReturnType<typeof createPreviewDb>>,
+  db: Db,
   member: Omit<Member, "client" | "spaceIds"> = demoAdmin,
 ) {
   const call = async (name: string, args: Record<string, unknown>) => {
@@ -142,10 +163,7 @@ function client(
   return { call, ok }
 }
 
-const storedElements = async (
-  db: Awaited<ReturnType<typeof createPreviewDb>>,
-  id: string,
-) => {
+const storedElements = async (db: Db, id: string) => {
   const [drawing] = await db.select().from(drawings).where(eq(drawings.id, id))
   return JSON.parse(drawing.data ?? "null").elements as Record<
     string,
@@ -154,7 +172,6 @@ const storedElements = async (
 }
 
 test("create_drawing stores library copies at the given position", async () => {
-  const db = await createPreviewDb()
   await db.insert(libraryItems).values(button)
   const { id } = await client(db).ok("create_drawing", {
     name: "Login",
@@ -207,7 +224,6 @@ const libraryFile = (...items: unknown[]) => ({
 })
 
 test("import_library refuses members outside Team without adding items", async () => {
-  const db = await createPreviewDb()
   const member = { id: "client", name: "Client", email: "client@example.com" }
   await db.insert(users).values(member)
   const result = await client(db, member).call("import_library", {
@@ -219,7 +235,6 @@ test("import_library refuses members outside Team without adding items", async (
 }, 30_000)
 
 test("import_library adds items members can list and place, and a retry adds nothing", async () => {
-  const db = await createPreviewDb()
   const notify = vi.spyOn(listUpdates, "notify")
   const { ok } = client(db)
   const file = JSON.stringify(libraryFile(label("h1", "H1"), label("h2", "H2")))
@@ -270,7 +285,6 @@ test("import_library adds items members can list and place, and a retry adds not
 }, 30_000)
 
 test("import_library keeps an existing item whose id the file reuses, and a retry finds the copy", async () => {
-  const db = await createPreviewDb()
   await db.insert(libraryItems).values(button)
   const { ok } = client(db)
   const file = libraryFile({ ...label("x", "New"), id: "button" })
@@ -327,7 +341,6 @@ test("import_library keeps an existing item whose id the file reuses, and a retr
 }, 30_000)
 
 test("import_library adds nothing when any item can't be imported, and names each one", async () => {
-  const db = await createPreviewDb()
   const { call } = client(db)
   const failed = await call("import_library", {
     library: libraryFile(
