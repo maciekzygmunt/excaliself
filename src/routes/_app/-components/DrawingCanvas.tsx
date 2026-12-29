@@ -119,13 +119,8 @@ const PRESENCE_MENU_ROW_CLASS = "@min-[77rem]/canvas:hidden!"
 // can't do.
 const READ_ONLY_CLASS = "[&_button.disable-view-mode]:hidden!"
 
-/**
- * A new image or a lot of new content can take minutes to upload, or be refused
- * as too big, so the edits made before it are saved first.
- */
-const isSmallChange = (first: ScenePayload, next: ScenePayload) =>
-  next.data.length - first.data.length < 100_000 &&
-  next.fileIds.every((fileId) => first.fileIds.includes(fileId))
+const payloadSize = ({ data, files }: ScenePayload) =>
+  files.reduce((size, file) => size + file.dataUrl.length, data.length)
 
 // `useRoom` needs a stable reference.
 const NO_FILE_IDS: readonly string[] = []
@@ -453,9 +448,9 @@ export function DrawingCanvas({
   } = useAutoSave({
     toPayload: (scene: SceneData) => buildScenePayload(scene, knownStoredIds),
     getSignature: getScenePayloadSignature,
+    getSize: payloadSize,
     onSave: saveScene,
     scopeId: `save-drawing:${drawingId}`,
-    canReplace: isSmallChange,
     skipInitialChange: true,
     // `readOnly` also unwires onChange below; pausing here is belt and
     // braces so no code path can flush a save for a trashed drawing.

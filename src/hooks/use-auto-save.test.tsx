@@ -31,7 +31,6 @@ function Harness({
   onError,
   paused = false,
   skipInitialChange = false,
-  canReplace,
 }: {
   /** Anything but "skipped" counts as "saved". */
   onSave: (payload: string) => Promise<unknown>
@@ -47,7 +46,6 @@ function Harness({
   onError?: (error: unknown, repeated: boolean) => void
   paused?: boolean
   skipInitialChange?: boolean
-  canReplace?: (first: string, next: string) => boolean
 }) {
   const { handleChange, flush, isUnsaved, status } = useAutoSave<
     string,
@@ -55,12 +53,12 @@ function Harness({
   >({
     toPayload: (d) => d,
     getSignature: (p) => p,
+    getSize: (p) => p.length,
     onSave: async (payload) =>
       (await onSave(payload)) === "skipped" ? "skipped" : "saved",
     onError,
     paused,
     skipInitialChange,
-    canReplace,
     scopeId: "drawing",
   })
   onChangeRef.current = handleChange
@@ -662,10 +660,6 @@ function renderManualSaves() {
     <Harness
       key={props.key}
       paused={props.paused}
-      canReplace={(first, next) =>
-        next.length - first.length < 10 &&
-        (first.includes("image") || !next.includes("image"))
-      }
       onSave={onSave}
       onChangeRef={onChangeRef}
       flushRef={flushRef}
@@ -795,28 +789,18 @@ test("an undo to the state in flight is unsaved while a newer save waits", async
   expect(hook.payloads()).toEqual(["a", "a"])
 })
 
-// A big upload would otherwise hold up the edits made before it.
-test("edits before a new image are not held up by it", async () => {
+// The big one can take minutes to upload, or be refused by a proxy's size
+// limit. What was drawn before it must not depend on it.
+test.each([
+  ["a big step", [1, 2, 150, 151, 152], [1, 2, 150, 152]],
+  ["many small steps", [1, 40, 80, 120, 160, 200, 240], [1, 80, 160, 240]],
+  ["growth after a deletion", [300, 200, 280, 320], [300, 280, 320]],
+])("edits wait apart from %s", async (_, sizes, sent) => {
   const hook = renderManualSaves()
-  await hook.edit("1")
-  await hook.edit("2")
-  await hook.edit("3")
-  await hook.edit("3 + image")
-  await hook.edit("4 + image")
-  for (const index of [0, 1, 2]) await hook.settle(index)
-  expect(hook.payloads()).toEqual(["1", "3", "4 + image"])
+  for (const size of sizes) await hook.edit("x".repeat(size * 1000))
+  for (const index of sent.keys()) await hook.settle(index)
+  expect(hook.payloads().map(({ length }) => length / 1000)).toEqual(sent)
   expect(hook.isUnsaved()).toBe(false)
-})
-
-// A proxy may refuse the last one as too big, and the rest must be stored then.
-test("many small steps don't add up to one big save", async () => {
-  const hook = renderManualSaves()
-  await hook.edit("sent")
-  for (let size = 1; size <= 25; size++) await hook.edit("x".repeat(size))
-  for (const index of [0, 1, 2, 3]) await hook.settle(index)
-  expect(hook.payloads().map((payload) => payload.length)).toEqual([
-    4, 10, 20, 25,
-  ])
 })
 
 // Each edit would have been a save of its own, and so another try. After an

@@ -11,6 +11,8 @@ import { useDebounceCallback } from "./use-debounce-callback"
 
 const DEBOUNCE_MS = 300
 const SAVED_INDICATOR_MS = 2000
+/** How much one save may add when newer states replace the one in it. */
+const MAX_GROWTH = 100_000
 
 /** "skipped": the server stored nothing, so the payload stays unsaved. */
 export type SaveOutcome = "saved" | "skipped"
@@ -27,12 +29,8 @@ type Options<TData, TPayload> = {
    * across a remount too.
    */
   scopeId: string
-  /**
-   * Whether a newer payload may take the place of a save still waiting to be
-   * sent. If not, both go out in turn. `first`: what that save was queued with,
-   * so many small steps count together. Default: always.
-   */
-  canReplace?: (first: TPayload, next: TPayload) => boolean
+  /** Roughly how many bytes a payload adds to its request, for `MAX_GROWTH`. */
+  getSize: (payload: TPayload) => number
   /** When true, the very first change is treated as initial state and skipped. */
   skipInitialChange?: boolean
   /**
@@ -53,8 +51,8 @@ type SaveVars<TData, TPayload> = {
   started: boolean
   /** How many times it may go out again: one for each state it replaced. */
   retries: number
-  /** The payload it was queued with. */
-  first: TPayload
+  /** The smallest size since the save before it, to count what it adds. */
+  sizeBefore: number
 }
 
 type SaveStatus = {
@@ -105,15 +103,15 @@ export function useAutoSave<TData, TPayload>({
   toPayload,
   getSignature,
   onSave,
+  getSize,
   scopeId,
-  canReplace,
   skipInitialChange = false,
   paused = false,
   onError,
 }: Options<TData, TPayload>) {
   // Hold all consumer callbacks in a single ref so the debounced closure stays
   // stable across renders without going stale on consumer re-renders.
-  const handlers = { toPayload, getSignature, onSave, canReplace, onError }
+  const handlers = { toPayload, getSignature, getSize, onSave, onError }
   const handlersRef = useRef(handlers)
   handlersRef.current = handlers
   const pausedRef = useRef(paused)
@@ -124,6 +122,7 @@ export function useAutoSave<TData, TPayload>({
   const lastSavedSigRef = useRef<string | null>(null)
   /** The newest save, until it settles. */
   const pendingRef = useRef<SaveVars<TData, TPayload> | null>(null)
+  const lastSizeRef = useRef(0)
   const latestDataRef = useRef<TData | null>(null)
   const performSaveRef = useRef<(data: TData) => void>(() => {})
   const retryRef = useRef<(vars: SaveVars<TData, TPayload>) => void>(() => {})
@@ -209,22 +208,28 @@ export function useAutoSave<TData, TPayload>({
 
   /**
    * One save waits, for the one in flight or for the network, and it sends the
-   * newest state. More wait only if `canReplace` refuses. It is queued right
-   * away, not once the other settles, so it also goes out after a failure, a
-   * pause or an unmount, and before any save of a later mount.
+   * newest state. It is queued right away, not once the other settles, so it
+   * also goes out after a failure, a pause or an unmount, and before any save
+   * of a later mount. Another one waits behind it once it adds a lot: that can
+   * take minutes to upload, or be refused as too big, and what came before
+   * must not depend on it.
    */
   const performSave = useCallback(
     (data: TData) => {
-      const { toPayload, getSignature, canReplace } = handlersRef.current
+      const { toPayload, getSignature, getSize } = handlersRef.current
       const payload = toPayload(data)
       const sig = getSignature(payload)
+      const size = getSize(payload)
+      const sizeBefore = Math.min(size, lastSizeRef.current)
+      lastSizeRef.current = size
       const pending = pendingRef.current
       if (
         pending &&
         !pending.started &&
-        (canReplace?.(pending.first, payload) ?? true)
+        size - pending.sizeBefore < MAX_GROWTH
       ) {
         if (sig !== pending.sig) pending.retries++
+        pending.sizeBefore = Math.min(size, pending.sizeBefore)
         Object.assign(pending, { data, payload, sig })
         return
       }
@@ -232,7 +237,7 @@ export function useAutoSave<TData, TPayload>({
       // that one has to be sent.
       if (sig === (pending ? pending.sig : lastSavedSigRef.current)) return
       const retries = pending?.retries ?? 0
-      enqueue({ data, payload, sig, started: false, retries, first: payload })
+      enqueue({ data, payload, sig, started: false, retries, sizeBefore })
     },
     [enqueue],
   )
@@ -284,9 +289,10 @@ export function useAutoSave<TData, TPayload>({
       if (!initializedRef.current) {
         initializedRef.current = true
         if (skipInitialChange) {
-          lastSavedSigRef.current = handlersRef.current.getSignature(
-            handlersRef.current.toPayload(data),
-          )
+          const { toPayload, getSignature, getSize } = handlersRef.current
+          const payload = toPayload(data)
+          lastSavedSigRef.current = getSignature(payload)
+          lastSizeRef.current = getSize(payload)
           return
         }
       }
