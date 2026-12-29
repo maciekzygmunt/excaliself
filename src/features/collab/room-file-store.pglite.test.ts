@@ -1,10 +1,16 @@
 // @vitest-environment node
 import { eq } from "drizzle-orm"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import { createPreviewDb } from "@/db/preview"
 import { drawingFiles, drawings } from "@/db/schema"
 import { saveRoomFile, storedImageBytes, storedImages } from "./room-file-store"
 import { MAX_DRAWING_IMAGE_BYTES } from "./room-files"
+
+// Exercise the real lock and byte accounting with 2 KiB uploads.
+vi.mock("./room-files", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./room-files")>()),
+  MAX_DRAWING_IMAGE_BYTES: 20 * 1024,
+}))
 
 // A guest can fire many uploads at once; together they must still fit the cap.
 test("parallel uploads never take a drawing over its image cap", async () => {
