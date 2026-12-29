@@ -1426,9 +1426,13 @@ test("a room that could not save adopts what was stored meanwhile", async () => 
   const errors = vi.spyOn(console, "error").mockImplementation(() => {})
   try {
     let attempts = 0
-    const registry = recordingRegistry([element("a", 1)], async () => {
+    const gone = element("gone", 2, { isDeleted: true, updated: 0 })
+    const stored = [element("a", 1), element("gone", 1)]
+    const registry = recordingRegistry(stored, async () => {
       if (attempts++ === 0) throw new Error("down")
-      return attempts === 2 ? [element("a", 5), element("solo", 1)] : undefined
+      return attempts === 2
+        ? [element("a", 5), gone, element("solo", 1)]
+        : undefined
     })
     const ada = fakePeer("peer-ada")
     await joinRoom(registry, ROOM, ada, member("Ada"))
@@ -1440,6 +1444,7 @@ test("a room that could not save adopts what was stored meanwhile", async () => 
     await vi.advanceTimersByTimeAsync(ROOM_FLUSH_INTERVAL_MS)
     expect(elementsOf(framesOf(grace, "SCENE_UPDATE")[0])).toEqual([
       element("a", 5),
+      gone,
       element("solo", 1),
     ])
 
@@ -1448,6 +1453,7 @@ test("a room that could not save adopts what was stored meanwhile", async () => 
     expect(registry.writes.at(-1)).toEqual([
       element("a", 5),
       element("b", 1),
+      gone,
       element("solo", 1),
     ])
   } finally {
@@ -2359,7 +2365,7 @@ test("proposals follow the room's growth exception even for a scene over the lim
   ).toBe(true)
 })
 
-// Every tab repeats its whole scene 20 seconds after an edit.
+// A tab opened before an update may still repeat its whole scene every 20 seconds.
 test("a full sync of an unchanged scene is neither relayed nor written", async () => {
   vi.useFakeTimers()
   try {
@@ -2410,6 +2416,23 @@ test("a full sync relays only what the room lacked", async () => {
     ["b", 1],
     ["c", 2],
   ])
+})
+
+// The deleting tab's clock is off. Peers still show the element, and nothing
+// would correct them later.
+test("a deletion stamped long ago reaches peers only if it deletes something", async () => {
+  const { registry, ada } = await roomOf([element("shown", 1)])
+  const deleted = (id: string) =>
+    element(id, 2, { isDeleted: true, updated: 0 })
+
+  await receiveFromPeer(
+    registry,
+    ROOM,
+    ada,
+    sceneUpdate([deleted("shown"), deleted("unknown")]),
+  )
+
+  expect(elementsOf(ada.published.at(-1)?.data)).toEqual([deleted("shown")])
 })
 
 test("sending an element to the back reorders the room's scene", async () => {

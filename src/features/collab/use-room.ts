@@ -38,7 +38,7 @@ import {
 import { type RoomPath, roomSocketUrl } from "./room-url"
 import {
   createSceneBroadcaster,
-  SYNC_FULL_SCENE_INTERVAL_MS,
+  FULL_SYNC_INTERVAL_MS,
   splitSceneFrames,
 } from "./scene-sync"
 import { CURSOR_INTERVAL_MS, createDroppableThrottle } from "./throttle"
@@ -224,6 +224,7 @@ export function useRoom(options: {
         nextSeqRef.current = frame.seq + 1
         if (!sendFrame(frame.json)) continue
         deliveryRef.current.sent(frame.seq, frame.elements)
+        broadcasterRef.current.sent(frame.seq, frame.elements)
         sent = true
       }
       return sent
@@ -251,15 +252,20 @@ export function useRoom(options: {
     })
   }, [settleFlushes])
 
-  /** Re-sends the full scene once after a broadcast; an idle room stays quiet. */
+  /**
+   * Resends, once after a broadcast, what the Room hasn't confirmed: it drops
+   * frames over its budget. An idle room stays quiet.
+   */
   const queueFullSync = useCallback(() => {
     if (fullSyncTimerRef.current !== null) return
     fullSyncTimerRef.current = setTimeout(() => {
       fullSyncTimerRef.current = null
+      // Still uploading: what waits its turn is unconfirmed, but not lost.
+      if (isBackedUp()) return queueFullSync()
       const elements = apiRef.current?.getSceneElementsIncludingDeleted()
-      if (elements) sendScene(broadcasterRef.current.full(elements))
-    }, SYNC_FULL_SCENE_INTERVAL_MS)
-  }, [sendScene])
+      if (elements) sendScene(broadcasterRef.current.unconfirmed(elements))
+    }, FULL_SYNC_INTERVAL_MS)
+  }, [sendScene, isBackedUp])
 
   // Deltas wait for SCENE_INIT, or the catch-up would skip edits made while
   // dialing.
@@ -436,6 +442,7 @@ export function useRoom(options: {
 
           case "SCENE_ACK":
             deliveryRef.current.acknowledged(message.payload.seq)
+            broadcasterRef.current.acknowledged(message.payload.seq)
             settleFlushes()
             return
 

@@ -26,6 +26,7 @@ import {
   SCENE_UNREADABLE_CLOSE_REASON,
 } from "./protocol"
 import {
+  isSameEdit,
   orderByFractionalIndex,
   reconcileElements,
   shouldDiscardRemoteElement,
@@ -621,11 +622,16 @@ export function exceedsRoomLimits(
   )
 }
 
-/** The same edit: a merge would keep either. The index can move on its own. */
-const isSameEdit = (a: SceneElement, b: SceneElement) =>
-  a.version === b.version &&
-  a.versionNonce === b.versionNonce &&
-  a.index === b.index
+/**
+ * Whether peers hear of a change: not of a stale tombstone, unless it deletes
+ * what they still show (a clock can be a day off).
+ */
+const isForPeers = (
+  element: SceneElement,
+  before: SceneElement | undefined,
+  now: number,
+) =>
+  isSyncableElement(element, now) || (before !== undefined && !before.isDeleted)
 
 /**
  * Merges a delta; others get what changed, the sender only its corrections.
@@ -642,6 +648,7 @@ function applySceneUpdate(
 ): boolean | null {
   const scene = room.elementsById
   const changes: SceneElement[] = []
+  const published: SceneElement[] = []
   const corrections: SceneElement[] = []
   const seen = new Set<string>()
   let bytes = room.bytes
@@ -666,6 +673,7 @@ function applySceneUpdate(
       continue
     } else if (before.index !== element.index) reordered = true
     changes.push(element)
+    if (isForPeers(element, before, now)) published.push(element)
     bytes += bytesOf(element) - (before ? bytesOf(before) : 0)
   }
 
@@ -684,7 +692,6 @@ function applySceneUpdate(
     room.elementsById = new Map(ordered.map((el) => [el.id, el]))
   }
 
-  const published = changes.filter((el) => isSyncableElement(el, now))
   if (published.length) publish(room, peer, frameOf(sceneUpdate(published)))
   const seat = room.seats.get(peer.id)
   const seesStale = seat !== undefined && seatCanSee(seat, room.access)
@@ -709,13 +716,15 @@ function adoptStored(room: Room, stored: SceneElement[], now: number) {
     return !mine || shouldDiscardRemoteElement({}, element, mine)
   })
   if (newer.length === 0) return
+  const shown = newer.filter((el) =>
+    isForPeers(el, room.elementsById.get(el.id), now),
+  )
   // In the order the save merged them, so both hold the same layers.
   const merged = reconcileElements(newer, sceneOf(room), {})
   room.elementsById = new Map(merged.map((el) => [el.id, el]))
   for (const { version } of newer)
     room.maxVersion = Math.max(room.maxVersion, version)
   room.bytes = sceneBytes(merged)
-  const shown = newer.filter((el) => isSyncableElement(el, now))
   const frame = frameOf(sceneUpdate(shown))
   for (const { peer } of room.seats.values()) peer.send(frame)
 }

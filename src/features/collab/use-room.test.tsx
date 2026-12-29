@@ -23,8 +23,17 @@ import {
   ROOM_FULL_CLOSE_CODE,
   SCENE_UNREADABLE_CLOSE_CODE,
 } from "./protocol"
-import { reconcileElements } from "./reconcile"
+import { orderByFractionalIndex, reconcileElements } from "./reconcile"
+import {
+  createRoomRegistry,
+  joinRoom,
+  leaveRoom,
+  type RoomPeer,
+  receiveFromPeer,
+  roomElements,
+} from "./room-session"
 import { roomPathForToken } from "./room-url"
+import { FULL_SYNC_INTERVAL_MS } from "./scene-sync"
 import type { ConnectionStatus } from "./use-room"
 import { useRoom } from "./use-room"
 
@@ -246,7 +255,7 @@ function renderRoom(
   const { rerender } = render(<Harness token={TOKEN} />)
   // Wire the fake's updateScene back into the hook, the way Excalidraw does.
   api.onChange = (elements) => onChange?.(elements, null, api.files)
-  const socket = sockets[0]
+  const socket = sockets[sockets.length - 1]
   act(() => socket.open())
   return {
     socket,
@@ -764,6 +773,220 @@ test("leaving waits for the Room's answer, and gives up at once without a Room",
 
   act(() => socket.close(1006))
   await expect(flushScene()).rejects.toThrow()
+})
+
+// --- Repair, against a real Room ------------------------------------------
+
+/** A Room that a test can lose frames on the way to. */
+function lossyRoom(stored: SceneElement[]) {
+  const registry = createRoomRegistry(
+    async () => ({
+      elements: stored,
+      access: null,
+      readable: true,
+      saveState: { envelope: {}, fileIds: null, sweptAt: 0 },
+    }),
+    async () => {},
+  )
+  const seated = new Set<FakeSocket>()
+  let isLost = () => false
+  const settle = () => act(() => vi.advanceTimersByTimeAsync(0))
+  return {
+    lose: (rule: typeof isLost) => {
+      isLost = rule
+    },
+    scene: async () => (await roomElements(registry, "drawing")) ?? [],
+    settle,
+    fullSync: () =>
+      act(() => vi.advanceTimersByTimeAsync(FULL_SYNC_INTERVAL_MS)),
+    async seat(id: string, socket: FakeSocket) {
+      const peer: RoomPeer = {
+        id,
+        bufferedAmount: 0,
+        send: (frame) => socket.receive(JSON.parse(frame)),
+        publish: (_topic, frame) => {
+          for (const other of seated)
+            if (other !== socket) other.receive(JSON.parse(frame))
+        },
+        subscribe: () => void seated.add(socket),
+        close: () => {},
+      }
+      const wire = socket.send.bind(socket)
+      socket.send = (data) => {
+        wire(data)
+        if (data.includes("SCENE_UPDATE") && isLost()) return
+        void receiveFromPeer(registry, "drawing", peer, data)
+      }
+      socket.addEventListener("close", () => {
+        seated.delete(socket)
+        void leaveRoom(registry, "drawing", peer)
+      })
+      void joinRoom(registry, "drawing", peer, {
+        userId: null,
+        sessionId: null,
+        displayName: id,
+        image: null,
+        canEdit: true,
+        spaces: new Map(),
+      })
+      await settle()
+    },
+  }
+}
+
+const idsSent = (socket: FakeSocket) =>
+  socket.scenesSent.map((elements) => elements.map((e) => e.id))
+
+test("a lost edit is sent again, without the rest of the scene", async () => {
+  const stored = [element("a", 1), element("b", 1), element("c", 1)]
+  const room = lossyRoom(stored)
+  const [adas, graces] = [fakeExcalidraw(stored), fakeExcalidraw(stored)]
+  const ada = renderRoom(adas)
+  await room.seat("ada", ada.socket)
+  const grace = renderRoom(graces)
+  await room.seat("grace", grace.socket)
+
+  room.lose(() => true)
+  ada.change([element("a", 2), element("b", 1), element("c", 1)])
+  room.lose(() => false)
+  ada.change([element("a", 2), element("b", 2), element("c", 1)])
+  await room.settle()
+  expect(graces.scene().map((e) => e.version)).toEqual([1, 2, 1])
+
+  await room.fullSync()
+  expect(idsSent(ada.socket)).toEqual([["a"], ["b"], ["a"]])
+  expect(graces.scene()).toEqual(adas.scene())
+  expect(await room.scene()).toEqual(adas.scene())
+  expect(ada.isUnsaved()).toBe(false)
+
+  // Nothing is owed, so a later edit costs only itself.
+  ada.change([element("a", 2), element("b", 2), element("c", 2)])
+  await room.fullSync()
+  expect(idsSent(ada.socket).slice(3)).toEqual([["c"]])
+})
+
+test("a tab that kept its copy while editing gets the Room's once it is done", async () => {
+  const stored = [element("a", 1), element("b", 1)]
+  const room = lossyRoom(stored)
+  const [adas, graces] = [fakeExcalidraw(stored), fakeExcalidraw(stored)]
+  const ada = renderRoom(adas)
+  await room.seat("ada", ada.socket)
+  const grace = renderRoom(graces)
+  await room.seat("grace", grace.socket)
+  const idle = graces.getAppState()
+  const editing = { ...idle, editingTextElement: { id: "a" } }
+  graces.getAppState = () => editing
+
+  ada.change([element("a", 2), element("b", 1)])
+  await room.settle()
+  // Still editing at the first sync, so its answer is turned down too.
+  await room.fullSync()
+  expect(graces.scene().map((e) => e.version)).toEqual([1, 1])
+
+  graces.getAppState = () => idle
+  await room.fullSync()
+  expect(idsSent(grace.socket)).toEqual([["a"], ["a"]])
+  expect(graces.scene()).toEqual(adas.scene())
+})
+
+test("a scene still uploading isn't queued a second time", async () => {
+  const stored = [element("a", 1)]
+  const room = lossyRoom(stored)
+  const { socket, change } = renderRoom(fakeExcalidraw(stored))
+  await room.seat("ada", socket)
+  const uplink = Object.assign(socket, { bufferedAmount: 1_000_000 })
+  room.lose(() => true)
+  change([element("a", 2)])
+  await room.fullSync()
+  expect(socket.scenesSent).toHaveLength(1)
+
+  uplink.bufferedAmount = 0
+  await room.fullSync()
+  expect(socket.scenesSent).toHaveLength(2)
+})
+
+test("everyone converges after frames, a connection and the Room's memory are lost", async () => {
+  // Seeded, so a failure repeats.
+  let seed = 7
+  const random = (below: number) => {
+    seed = (seed * 48271) % 2147483647
+    return seed % below
+  }
+  const stored = Array.from({ length: 12 }, (_, i) =>
+    element(`e${i}`, 1, { index: `a${i % 10}`, versionNonce: random(1e6) }),
+  )
+  let room = lossyRoom(stored)
+  const tabs: {
+    id: string
+    api: ReturnType<typeof fakeExcalidraw>
+    change: (elements: SceneElement[]) => void
+    socket: FakeSocket
+  }[] = []
+  for (const id of ["ada", "grace", "wren"]) {
+    const api = fakeExcalidraw(stored)
+    const tab = renderRoom(api)
+    await room.seat(id, tab.socket)
+    tabs.push({ id, api, change: tab.change, socket: tab.socket })
+  }
+  const edit = ({ id, api, change }: (typeof tabs)[number]) => {
+    const target = random(api.scene().length)
+    const scene = api.scene().map((el, i) =>
+      i === target
+        ? {
+            ...el,
+            x: random(1e6),
+            version: el.version + 1,
+            versionNonce: random(1e6),
+            isDeleted: random(6) === 0,
+            index: `a${random(10)}`,
+          }
+        : el,
+    )
+    if (random(4) === 0)
+      scene.push(element(`${id}-${random(1e6)}`, 1, { index: "a5" }))
+    change(scene)
+  }
+  const edits = async () => {
+    for (let i = 0; i < 60; i++) {
+      if (random(10) === 0) await room.fullSync()
+      edit(tabs[random(tabs.length)])
+      if (random(3) === 0) await room.settle()
+    }
+    await room.settle()
+  }
+  const rejoin = async (tab: (typeof tabs)[number]) => {
+    const before = sockets.length
+    act(() => tab.socket.close(1006))
+    edit(tab)
+    waitOutBackoff()
+    tab.socket = sockets[before]
+    act(() => tab.socket.open())
+    await room.seat(`${tab.id}-again`, tab.socket)
+  }
+  const scenes = async () => [
+    await room.scene(),
+    ...tabs.map(({ api }) => orderByFractionalIndex([...api.scene()])),
+  ]
+
+  room.lose(() => random(3) === 0)
+  await edits()
+  await rejoin(tabs[1])
+  await edits()
+  // The server crashed: the Room is back with an old scene.
+  room = lossyRoom(stored)
+  room.lose(() => random(3) === 0)
+  for (const tab of tabs) await rejoin(tab)
+  await edits()
+  const [apart, ...rest] = await scenes()
+  expect(rest.some((s) => JSON.stringify(s) !== JSON.stringify(apart))).toBe(
+    true,
+  )
+
+  room.lose(() => false)
+  for (const tab of tabs) edit(tab)
+  await room.fullSync()
+  const [rooms, ...others] = await scenes()
+  for (const scene of others) expect(scene).toEqual(rooms)
 })
 
 test("unmounting ends the retries", () => {
