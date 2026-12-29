@@ -9,6 +9,7 @@ import { createPreviewDb } from "@/db/preview"
 import { drawings, libraryItems, users } from "@/db/schema"
 import { listUpdates } from "@/features/list-updates/hub"
 import { listLibraryItems, planLibraryPlacements } from "./library"
+import * as sceneLibrary from "./scene/library"
 import { createMcpServer, type Member } from "./tools"
 
 // No live rooms in this test; don't initialize the app's database singleton.
@@ -74,7 +75,9 @@ const photo = row("photo", [
 test("lists items with their size and places independent copies", async () => {
   await db.insert(libraryItems).values([photo, button])
 
-  expect(await listLibraryItems(db, 10, 0)).toEqual([
+  const { items, nextOffset } = await listLibraryItems(db, 10, 0)
+  expect(nextOffset).toBeNull()
+  expect(items).toEqual([
     {
       id: "button",
       name: null,
@@ -162,6 +165,31 @@ function client(
   }
   return { call, ok }
 }
+
+test("list_library_items measures only the items on the requested page", async () => {
+  const malformed = row("broken", [{ id: "box", type: "rectangle" }])
+  await db.insert(libraryItems).values([malformed, button])
+  const { ok } = client(db)
+  const size = vi.spyOn(sceneLibrary, "libraryItemSize")
+
+  const first = await ok("list_library_items", { limit: 1 })
+  expect(first).toMatchObject({
+    items: [{ id: "button", size: { width: 120, height: 40 } }],
+    nextOffset: 1,
+  })
+  expect(size).toHaveBeenCalledTimes(1)
+
+  const last = await ok("list_library_items", {
+    limit: 1,
+    offset: first.nextOffset,
+  })
+  expect(last).toMatchObject({
+    items: [{ id: "broken", size: null }],
+    nextOffset: null,
+  })
+  expect(size).toHaveBeenCalledTimes(2)
+  size.mockRestore()
+}, 30_000)
 
 const storedElements = async (db: Db, id: string) => {
   const [drawing] = await db.select().from(drawings).where(eq(drawings.id, id))

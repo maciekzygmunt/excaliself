@@ -37,9 +37,14 @@ export async function listLibraryItems(db: Db, limit: number, offset: number) {
     .select({ id: libraryItems.id, item: libraryItems.item })
     .from(libraryItems)
     .orderBy(desc(libraryItems.seq))
-    .limit(limit)
+    .limit(limit + 1)
     .offset(offset)
-  return rows.map(({ id, item }) => describeItem(id, item))
+  const more = rows.length > limit
+  if (more) rows.pop()
+  return {
+    items: rows.map(({ id, item }) => describeItem(id, item)),
+    nextOffset: more ? offset + limit : null,
+  }
 }
 
 type Placement = { id: string; x: number; y: number }

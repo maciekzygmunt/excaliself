@@ -718,10 +718,7 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     toolDefinitions.list_library_items,
     async ({ limit, offset }) => {
       await requireLibrary()
-      const items = await listLibraryItems(db, limit + 1, offset)
-      const more = items.length > limit
-      if (more) items.pop()
-      return json({ items, nextOffset: more ? offset + limit : null })
+      return json(await listLibraryItems(db, limit, offset))
     },
   )
 
