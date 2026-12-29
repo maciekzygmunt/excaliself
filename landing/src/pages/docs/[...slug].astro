@@ -21,7 +21,7 @@ const toc = headings.filter((h) => h.depth === 2)
 const editUrl = `https://github.com/maciekzygmunt/excaliself/edit/main/landing/${doc.filePath}`
 ---
 
-<Layout title={`${doc.data.title}: Excaliself docs`} description={doc.data.description}>
+<Layout title={`${doc.data.title}: Excaliself docs`} description={doc.data.description} preloadHandFont={false}>
   <main id="main" class="page lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-x-12 xl:grid-cols-[14rem_minmax(0,1fr)_12rem]">
     <aside class="sticky top-16 hidden max-h-[calc(100svh-4rem)] self-start overflow-x-hidden overflow-y-auto px-2 py-10 lg:block">
       <DocsNav current={doc.id} label="Docs" />
