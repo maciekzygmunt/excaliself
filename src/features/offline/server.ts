@@ -6,7 +6,7 @@ import { db } from "@/db"
 import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
 import { MAX_NAME_LENGTH } from "@/features/drawings/list-columns"
 import { listUpdates } from "@/features/list-updates/hub"
-import { LISTS_CHANGED } from "@/features/list-updates/protocol"
+import { drawingsChanged } from "@/features/list-updates/protocol"
 import { authMiddleware } from "@/middleware/auth"
 import { writeDeviceDrawing } from "./device-write"
 
@@ -30,6 +30,6 @@ export const syncDeviceDrawing = createServerFn({ method: "POST" })
     if (owner !== userId) return { status: "wrong-account" as const }
     const result = await writeDeviceDrawing(db, userId, input, MAX_IMAGE_BYTES)
     // Only Private drawings are kept on a device.
-    listUpdates.notify(LISTS_CHANGED, { to: [userId] })
+    listUpdates.notify(drawingsChanged([input.id]), { to: [userId] })
     return result
   })

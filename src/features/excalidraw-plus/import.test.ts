@@ -54,6 +54,7 @@ test("imports into one folder per collection and skips what is already here", as
 
   expect(await run("s1", docs)).toEqual({
     status: "imported",
+    id: expect.any(String),
     space: "team",
     skippedImages: 0,
   })

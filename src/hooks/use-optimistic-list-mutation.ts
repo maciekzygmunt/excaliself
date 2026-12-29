@@ -35,6 +35,8 @@ type Options<TItem, TVariables, TData> = {
   ) => TItem[]
   // Runs after the cache is rolled back on error — surface a toast here
   onRollback?: (variables: TVariables) => void
+  /** Takes over the refetch, on every change that settles, not only the last. */
+  onSettle?: (variables: TVariables, failed: boolean) => void
 }
 
 /**
@@ -49,6 +51,7 @@ export function useOptimisticListMutation<TItem, TVariables, TData = unknown>({
   optimisticUpdate,
   rollback,
   onRollback,
+  onSettle,
 }: Options<TItem, TVariables, TData>) {
   const queryClient = useQueryClient()
 
@@ -72,7 +75,8 @@ export function useOptimisticListMutation<TItem, TVariables, TData = unknown>({
       )
       onRollback?.(vars)
     },
-    onSettled: () => {
+    onSettled: (_data, error, vars) => {
+      if (onSettle) return onSettle(vars, error !== null)
       // Until the others are through, the server's list would undo them here.
       if (queryClient.isMutating({ mutationKey: queryKey }) === 1)
         queryClient.invalidateQueries({ queryKey })

@@ -75,9 +75,9 @@ export function useRestoreTrashedDrawing() {
     onSuccess: (result) => {
       if (result.originalFolderGone) toast(m.trash_restored_to_root())
     },
-    onSettled: () => {
+    onSettled: (_result, _err, { data: id }) => {
       refreshTrash(queryClient)
-      void refetchDrawings(queryClient)
+      void refetchDrawings(queryClient, [id])
     },
   })
 

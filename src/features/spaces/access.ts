@@ -175,6 +175,21 @@ export async function isTeamMember(
   return rows.length > 0
 }
 
+const isMemberOf = (space: typeof drawings.space | Space) =>
+  sql`(${users.role} = 'admin' or exists (select 1 from ${spaceMembers} where ${spaceMembers.spaceId} = ${space} and ${spaceMembers.userId} = ${users.id}))`
+
+/** Every member of a shared space. */
+export async function membersOf(
+  db: Pick<Db, "select">,
+  space: Space,
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(isMemberOf(space))
+  return rows.map((row) => row.id)
+}
+
 /** Every member who can see a drawing: `visibleTo`, from the drawing's side. */
 export async function viewersOf(
   db: Pick<Db, "select">,
@@ -185,7 +200,7 @@ export async function viewersOf(
     .from(drawings)
     .innerJoin(
       users,
-      sql`case when ${drawings.space} = ${PRIVATE_SPACE} then ${users.id} = ${drawings.createdBy} else ${users.role} = 'admin' or exists (select 1 from ${spaceMembers} where ${spaceMembers.spaceId} = ${drawings.space} and ${spaceMembers.userId} = ${users.id}) end`,
+      sql`case when ${drawings.space} = ${PRIVATE_SPACE} then ${users.id} = ${drawings.createdBy} else ${isMemberOf(drawings.space)} end`,
     )
     .where(eq(drawings.id, drawingId))
   return rows.map((row) => row.id)

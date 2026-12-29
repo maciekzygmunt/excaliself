@@ -3,7 +3,6 @@ import { toast } from "sonner"
 import { markListChange } from "@/components/list-motion"
 import { drawingShareQueryOptions } from "@/features/shares/queries"
 import { cachedSpaceName } from "@/features/spaces/space-name"
-import { useOptimisticListMutation } from "@/hooks/use-optimistic-list-mutation"
 import { m } from "@/paraglide/messages"
 import {
   moveDrawingsToFolder,
@@ -12,10 +11,11 @@ import {
   setDrawingsStarred,
   trashDrawings,
 } from "./bulk-server"
-import { insertByRecency } from "./mutations"
+import { insertByRecency, useOptimisticDrawings } from "./mutations"
 import {
   type Drawing,
   drawingsQueryOptions,
+  refetchDrawingRows,
   refetchTrashChanges,
 } from "./queries"
 
@@ -27,11 +27,8 @@ const patchIds = (list: Drawing[], ids: string[], patch: Partial<Drawing>) => {
 
 /** Star or unstar many drawings, optimistically. */
 export function useBulkStar() {
-  return useOptimisticListMutation<
-    Drawing,
-    Parameters<typeof setDrawingsStarred>[0]
-  >({
-    queryKey: drawingsQueryOptions().queryKey,
+  return useOptimisticDrawings<Parameters<typeof setDrawingsStarred>[0]>({
+    idsOf: ({ data }) => data.ids,
     mutationFn: setDrawingsStarred,
     optimisticUpdate: (list, { data }) => {
       markListChange(data.ids)
@@ -57,11 +54,8 @@ export function useBulkStar() {
 
 /** Move many drawings into one folder (null: the top of their space). */
 export function useBulkMoveToFolder() {
-  return useOptimisticListMutation<
-    Drawing,
-    Parameters<typeof moveDrawingsToFolder>[0]
-  >({
-    queryKey: drawingsQueryOptions().queryKey,
+  return useOptimisticDrawings<Parameters<typeof moveDrawingsToFolder>[0]>({
+    idsOf: ({ data }) => data.ids,
     mutationFn: moveDrawingsToFolder,
     optimisticUpdate: (list, { data }) =>
       patchIds(list, data.ids, { folderId: data.folderId }),
@@ -75,13 +69,12 @@ export function useBulkMoveToFolder() {
  */
 export function useBulkTrash() {
   const queryClient = useQueryClient()
-  const queryKey = drawingsQueryOptions().queryKey
   // Key literal, as in useTrashDrawing: keeps the trash feature out.
   const invalidateTrash = () =>
     queryClient.invalidateQueries({ queryKey: ["trash"] })
 
-  const restoreMutation = useOptimisticListMutation<Drawing, Drawing[]>({
-    queryKey,
+  const restoreMutation = useOptimisticDrawings<Drawing[]>({
+    idsOf: (drawings) => drawings.map((d) => d.id),
     mutationFn: (drawings) =>
       restoreDrawings({ data: drawings.map((d) => d.id) }),
     optimisticUpdate: (list, drawings) => {
@@ -96,11 +89,10 @@ export function useBulkTrash() {
     },
   })
 
-  const trashMutation = useOptimisticListMutation<
-    Drawing,
+  const trashMutation = useOptimisticDrawings<
     Parameters<typeof trashDrawings>[0]
   >({
-    queryKey,
+    idsOf: ({ data: ids }) => ids,
     mutationFn: trashDrawings,
     optimisticUpdate: (list, { data: ids }) => {
       markListChange(ids)
@@ -142,12 +134,11 @@ export function useBulkTrash() {
 /** One space's drawings → another shared space's root, after the confirm. */
 export function useBulkMoveToSpace() {
   const queryClient = useQueryClient()
-  const queryKey = drawingsQueryOptions().queryKey
   return useMutation({
     mutationFn: moveDrawingsToSpace,
     onSuccess: (_result, { data: { ids, space } }) => {
       queryClient.setQueryData<Drawing[]>(
-        queryKey,
+        drawingsQueryOptions().queryKey,
         (list) => list && patchIds(list, ids, { space, folderId: null }),
       )
       // Members links are gone.
@@ -155,7 +146,7 @@ export function useBulkMoveToSpace() {
         void queryClient.invalidateQueries({
           queryKey: drawingShareQueryOptions(id).queryKey,
         })
-      void queryClient.invalidateQueries({ queryKey })
+      void refetchDrawingRows(queryClient, ids)
       toast(
         m.spaces_moved_many({
           count: ids.length,

@@ -26,6 +26,7 @@ const { toastMock, serverMocks } = vi.hoisted(() => {
   )
   const serverMocks = {
     getDrawings: vi.fn(),
+    getDrawingRows: vi.fn(),
     getDrawing: vi.fn(),
     createDrawing: vi.fn(),
     updateDrawing: vi.fn(),
@@ -127,26 +128,27 @@ test("a drawing on its way to the trash does not return when another gets there"
         }),
   )
   // The server still has the second one.
-  serverMocks.getDrawings.mockResolvedValue([d2])
+  serverMocks.getDrawingRows.mockResolvedValue([d2])
   const { queryClient, trash } = setup()
   const stop = new QueryObserver(queryClient, {
     ...drawingsQueryOptions(),
     refetchInterval: false,
   }).subscribe(() => {})
   await flush()
-  serverMocks.getDrawings.mockClear()
 
   act(() => {
     trash(d1)
     trash(d2)
   })
   await flush()
-  expect(serverMocks.getDrawings).not.toHaveBeenCalled()
+  expect(serverMocks.getDrawingRows).not.toHaveBeenCalled()
 
-  serverMocks.getDrawings.mockResolvedValue([])
+  serverMocks.getDrawingRows.mockResolvedValue([])
   settleSecond()
   await flush()
-  expect(serverMocks.getDrawings).toHaveBeenCalled()
+  expect(serverMocks.getDrawingRows).toHaveBeenCalledWith({
+    data: ["d1", "d2"],
+  })
   expect(queryClient.getQueryData<Drawing[]>(["drawings", "list"])).toEqual([])
   stop()
 })

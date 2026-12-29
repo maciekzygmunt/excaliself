@@ -54,12 +54,13 @@ import { folderPaths } from "@/features/folders/subtree"
 import { listUpdates } from "@/features/list-updates/hub"
 import {
   notifyComments,
+  notifyDrawings,
   notifyItems,
   notifySpaces,
 } from "@/features/list-updates/notify"
 import {
   editsChanged,
-  LISTS_CHANGED,
+  FOLDERS_CHANGED,
   TRASH_CHANGED,
 } from "@/features/list-updates/protocol"
 import {
@@ -609,7 +610,7 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         space,
         elements,
       })
-      notifySpaces(member.id, [created.space], LISTS_CHANGED)
+      await notifyDrawings(db, [created.id])
       // The write has committed. A failed display-path lookup must never
       // invite the client to retry the creation.
       let folder: string | undefined
@@ -675,7 +676,7 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         lastModified: Date.now(),
         content,
       })
-      notifySpaces(member.id, [created.space], LISTS_CHANGED)
+      await notifyDrawings(db, [created.id])
       const folder = input.folderId
         ? folderPaths(await listFolders(db, member)).get(input.folderId)
         : undefined
@@ -910,7 +911,7 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         parentId: parentId ?? null,
         space: parentId ? PRIVATE_SPACE : await toSpace(space),
       })
-      notifySpaces(member.id, [folder.space], LISTS_CHANGED)
+      notifySpaces(member.id, [folder.space], FOLDERS_CHANGED)
       const paths = folder.parentId
         ? folderPaths(await listFolders(db, member))
         : undefined
@@ -1078,9 +1079,10 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         )
       throw error
     }
-    notifySpaces(member.id, [to.id], LISTS_CHANGED)
+    await notifyDrawings(db, moved, from.id)
     // A folder takes the trashed items inside it along.
-    if (item.type === "folder") notifySpaces(member.id, [to.id], TRASH_CHANGED)
+    if (item.type === "folder")
+      notifySpaces(member.id, [to.id], FOLDERS_CHANGED, TRASH_CHANGED)
     const folder = folderId
       ? folderPaths(await listFolders(db, member)).get(folderId)
       : undefined
@@ -1122,10 +1124,10 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         return previewSpaceMove({ ...item, ...drawing }, destination, folderId)
       }
       try {
-        const space = await updateDrawingFields(db, member, id, {
+        await updateDrawingFields(db, member, id, {
           folderId: folderId ?? null,
         })
-        notifySpaces(member.id, [space], LISTS_CHANGED)
+        await notifyDrawings(db, [id])
       } catch (error) {
         // The engine can't tell a hidden drawing from a Space mismatch.
         if (error instanceof Error && error.message === "Drawing not found") {
@@ -1182,14 +1184,8 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     async ({ id }) => {
       await trashDrawingUnit(db, member, id)
       await endTrashedRooms([id], trasher)
-      await notifyItems(
-        db,
-        drawings,
-        member.id,
-        [id],
-        LISTS_CHANGED,
-        TRASH_CHANGED,
-      )
+      await notifyDrawings(db, [id])
+      await notifyItems(db, drawings, member.id, [id], TRASH_CHANGED)
       return json(trashed(id))
     },
   )
@@ -1200,12 +1196,13 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     async ({ id }) => {
       const swept = await trashFolderUnit(db, member, id)
       await endTrashedRooms(swept, trasher)
+      await notifyDrawings(db, swept)
       await notifyItems(
         db,
         folders,
         member.id,
         [id],
-        LISTS_CHANGED,
+        FOLDERS_CHANGED,
         TRASH_CHANGED,
       )
       return json({ ...trashed(id), drawings: swept.length })
@@ -1217,14 +1214,8 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     toolDefinitions.restore_drawing,
     async ({ id }) => {
       const { originalFolderGone } = await restoreDrawingUnit(db, member, id)
-      await notifyItems(
-        db,
-        drawings,
-        member.id,
-        [id],
-        LISTS_CHANGED,
-        TRASH_CHANGED,
-      )
+      await notifyDrawings(db, [id])
+      await notifyItems(db, drawings, member.id, [id], TRASH_CHANGED)
       return json({ id, originalFolderGone, url: drawingUrl(id) })
     },
   )
@@ -1233,13 +1224,18 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
     "restore_folder",
     toolDefinitions.restore_folder,
     async ({ id }) => {
-      const { originalParentGone } = await restoreFolderUnit(db, member, id)
+      const { originalParentGone, drawingIds } = await restoreFolderUnit(
+        db,
+        member,
+        id,
+      )
+      await notifyDrawings(db, drawingIds)
       await notifyItems(
         db,
         folders,
         member.id,
         [id],
-        LISTS_CHANGED,
+        FOLDERS_CHANGED,
         TRASH_CHANGED,
       )
       return json({ id, originalParentGone })

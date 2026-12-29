@@ -12,6 +12,10 @@ import { endRooms, rooms } from "@/features/collab/room-registry"
 import { evictUser, rejoinUser } from "@/features/collab/room-session"
 import { listUpdates } from "@/features/list-updates/hub"
 import {
+  creditedDrawingIds,
+  notifyDrawings,
+} from "@/features/list-updates/notify"
+import {
   LISTS_CHANGED,
   SPACES_CHANGED,
   TRASH_CHANGED,
@@ -155,6 +159,7 @@ export const deleteUser = createServerFn({ method: "POST" })
   .validator(z.string())
   .handler(async ({ data: userId, context }) => {
     const shared = await sharedDrawingIds(db, userId)
+    const credited = await creditedDrawingIds(db, userId)
     await deleteUserAccount(db, context.session.user.id, userId)
     // Hang up on their shared drawings' Rooms (the flush finds no row and
     // writes nothing), and on their seats in every other Room.
@@ -162,6 +167,7 @@ export const deleteUser = createServerFn({ method: "POST" })
     await Promise.all([endRooms(shared), evictUser(rooms, userId)])
     // The last other member leaving can hide Team.
     listUpdates.notify(SPACES_CHANGED)
+    await notifyDrawings(db, credited)
   })
 
 // Feeds the tier-3 confirm's count-aware copy ("…and permanently delete

@@ -1,31 +1,28 @@
 // Freshness for data teammates change. The lists socket pushes most changes
-// (see features/list-updates); a poll covers the rest, such as scene edits,
-// and everything while the socket is down. Refetches when the tab regains
-// focus. TanStack pauses the poll in hidden tabs.
+// (see features/list-updates); a poll covers the rest, and everything while
+// the socket is down. Refetches when the tab regains focus. TanStack pauses
+// the poll in hidden tabs.
 
 import type { QueryClient } from "@tanstack/react-query"
 
+/** The poll while the socket is down. */
 export const POLL_INTERVAL_MS = 25_000
 /** The poll of pushed data, only a safety net while the socket is up. */
 export const PUSHED_POLL_INTERVAL_MS = 5 * 60_000
-
-/** Query options for a polled query, spread into queryOptions(). */
-export const polled = {
-  refetchInterval: POLL_INTERVAL_MS,
-  refetchOnWindowFocus: true,
-  // Otherwise every navigation refetches on mount.
-  staleTime: POLL_INTERVAL_MS,
-} as const
 
 // Assumed up until a dial fails, so a page load doesn't start on the fast poll.
 let pushDown = false
 const pushedInterval = () =>
   pushDown ? POLL_INTERVAL_MS : PUSHED_POLL_INTERVAL_MS
 
-/** Like `polled`, for data the lists socket pushes every change of. */
+/**
+ * Query options for data the lists socket pushes every change of, spread into
+ * queryOptions().
+ */
 export const pushed = {
   refetchInterval: pushedInterval,
   refetchOnWindowFocus: true,
+  // Otherwise every navigation refetches on mount.
   staleTime: pushedInterval,
 } as const
 

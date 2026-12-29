@@ -2,6 +2,7 @@
 // Reconnects forever. While it is down, pushed queries poll faster instead.
 
 import {
+  focusManager,
   type MutationFilters,
   type QueryClient,
   type QueryKey,
@@ -11,6 +12,7 @@ import { useEffect } from "react"
 import type { CurrentUser } from "@/features/account/queries"
 import {
   drawingsQueryOptions,
+  refetchDrawingRows,
   refetchDrawings,
   refetchTrashChanges,
 } from "@/features/drawings/queries"
@@ -21,7 +23,6 @@ import { setPushDown } from "@/lib/polling"
 import { createReconnectBackoff } from "@/lib/socket/backoff"
 import { createHeartbeat } from "@/lib/socket/heartbeat"
 import {
-  DRAWINGS_CHANGED,
   LISTS_CHANGED,
   LIVE_CHANGED,
   listUpdatesUrl,
@@ -125,20 +126,37 @@ export function useListUpdates() {
       void refetchTrashChanges(queryClient)
       refetchSpacesIfTeamChanged()
     }
-    // One callback in the queue. A full refresh wins in either arrival order.
-    let foldersPending = false
+    // One callback in the queue, for all that arrived while it waited.
+    const nothing = () => ({
+      drawings: false,
+      folders: false,
+      ids: [] as string[],
+    })
+    let changed = nothing()
     const refetchLists = async () => {
-      const includeFolders = foldersPending
-      foldersPending = false
+      const { drawings, folders, ids } = changed
+      changed = nothing()
       await Promise.all([
-        refetchDrawings(queryClient),
-        includeFolders &&
+        drawings
+          ? refetchDrawings(queryClient)
+          : ids.length > 0 && refetchDrawings(queryClient, ids),
+        folders &&
           queryClient.invalidateQueries({
             queryKey: foldersQueryOptions().queryKey,
           }),
       ])
       refetchSpacesIfTeamChanged()
     }
+
+    // Saves never stop while people draw. A hidden tab, whose poll is paused
+    // too, takes them in when it shows again.
+    let edited = new Set<string>()
+    const refetchEdited = () => {
+      if (edited.size === 0 || !focusManager.isFocused()) return
+      void refetchDrawingRows(queryClient, [...edited])
+      edited = new Set()
+    }
+    const stopFocus = focusManager.subscribe(() => lists.add(refetchEdited))
 
     let newestLibrary = 0
     const refetchLibrary = async () => {
@@ -157,10 +175,15 @@ export function useListUpdates() {
     }
 
     const receive = (frame: string) => {
-      const [kind, detail] = frame.split(":")
+      const [kind, detail, ids] = frame.split(":")
       if (kind === LISTS_CHANGED) {
-        foldersPending ||= frame !== DRAWINGS_CHANGED
+        if (detail !== "drawings") changed.folders = true
+        if (ids) changed.ids.push(...ids.split(","))
+        else if (detail !== "folders") changed.drawings = true
         lists.add(refetchLists)
+      } else if (kind === "edited") {
+        for (const id of ids.split(",")) edited.add(id)
+        lists.add(refetchEdited)
       } else if (kind === TRASH_CHANGED) lists.add(refetchTrash)
       else if (kind === SPACES_CHANGED) lists.add(refetchSpaces)
       else if (kind === LIVE_CHANGED) refetchLive()
@@ -225,6 +248,7 @@ export function useListUpdates() {
     connect()
     return () => {
       if (retryTimer !== null) clearTimeout(retryTimer)
+      stopFocus()
       lists.stop()
       library.stop()
       comments.stop()

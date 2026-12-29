@@ -2,11 +2,12 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server"
 import { and, eq } from "drizzle-orm"
 import { beforeAll, expect, onTestFinished, test, vi } from "vitest"
+import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
 import { drawings, folders, spaceMembers, spaces, users } from "@/db/schema"
 import { listUpdates } from "@/features/list-updates/hub"
-import { LISTS_CHANGED } from "@/features/list-updates/protocol"
+import { drawingsChanged } from "@/features/list-updates/protocol"
 import { createMcpServer } from "./tools"
 
 vi.mock("@/db", () => ({ db: undefined }))
@@ -96,24 +97,22 @@ const newDrawing = async (space: string, folderId?: string) =>
     })
   ).id as string
 
-test("move_drawing notifies the right tabs without looking up the space again", async () => {
+test("move_drawing names the drawing only to the tabs of those who see it", async () => {
   const mine = await newDrawing("private")
   const shared = await newDrawing("team")
-  const lookup = vi.spyOn(db, "selectDistinct")
   const notify = vi.spyOn(listUpdates, "notify")
-  onTestFinished(() => {
-    lookup.mockRestore()
-    notify.mockRestore()
-  })
+  onTestFinished(() => notify.mockRestore())
 
   await tool("move_drawing", { id: mine })
   await tool("move_drawing", { id: shared })
   await refused("move_drawing", { id: "missing" })
   expect(notify.mock.calls).toEqual([
-    [LISTS_CHANGED, { to: [member.id] }],
-    [LISTS_CHANGED, {}],
+    [drawingsChanged([mine]), { to: [member.id] }],
+    [
+      drawingsChanged([shared]),
+      { to: expect.arrayContaining([member.id, demoAdmin.id]) },
+    ],
   ])
-  expect(lookup).not.toHaveBeenCalled()
 }, 30_000)
 
 test("move_drawing moves between folders without toSpace; with its own Space as toSpace it moves nothing", async () => {

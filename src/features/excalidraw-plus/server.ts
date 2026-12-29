@@ -10,8 +10,8 @@ import { z } from "zod"
 import { db } from "@/db"
 import { drawings } from "@/db/schema"
 import { env } from "@/env"
-import { notifySpaces } from "@/features/list-updates/notify"
-import { LISTS_CHANGED } from "@/features/list-updates/protocol"
+import { notifyDrawings, notifySpaces } from "@/features/list-updates/notify"
+import { FOLDERS_CHANGED } from "@/features/list-updates/protocol"
 import { visibleTo } from "@/features/spaces/access"
 import { mapPool } from "@/lib/map-pool"
 import { authMiddleware } from "@/middleware/auth"
@@ -128,8 +128,11 @@ export const importExcalidrawPlusScene = createServerFn({ method: "POST" })
         scene: data.scene,
         content,
       })
-      if (result.status === "imported")
-        notifySpaces(userId, [result.space], LISTS_CHANGED)
+      if (result.status === "imported") {
+        await notifyDrawings(db, [result.id])
+        // The first scene of a collection makes its folder.
+        notifySpaces(userId, [result.space], FOLDERS_CHANGED)
+      }
       return result
     }),
   )

@@ -12,7 +12,9 @@ import { m } from "@/paraglide/messages"
 import {
   type Drawing,
   drawingsQueryOptions,
+  refetchDrawingRows,
   refetchTrashChanges,
+  settleDrawingRows,
 } from "./queries"
 import {
   createDrawing,
@@ -30,13 +32,38 @@ export function insertByRecency(list: Drawing[], drawing: Drawing): Drawing[] {
   )
 }
 
+type OptimisticOptions<TVariables> = Omit<
+  Parameters<typeof useOptimisticListMutation<Drawing, TVariables>>[0],
+  "queryKey" | "onSettle"
+> & {
+  /** The drawings it changes. Only their rows are fetched again. */
+  idsOf: (variables: TVariables) => string[]
+}
+
+/** An optimistic change to some drawings in the list. */
+export function useOptimisticDrawings<TVariables>({
+  idsOf,
+  ...options
+}: OptimisticOptions<TVariables>) {
+  const queryClient = useQueryClient()
+  return useOptimisticListMutation<Drawing, TVariables>({
+    ...options,
+    queryKey: drawingsQueryOptions().queryKey,
+    onSettle: (variables, failed) =>
+      settleDrawingRows(queryClient, idsOf(variables), failed),
+  })
+}
+
 type UpdateVars = Parameters<typeof updateDrawing>[0]
 
 export function useCreateDrawing() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: createDrawing,
-    onSettled: () => queryClient.invalidateQueries(drawingsQueryOptions()),
+    onSettled: (id) =>
+      id === undefined
+        ? queryClient.invalidateQueries(drawingsQueryOptions())
+        : refetchDrawingRows(queryClient, [id]),
   })
 }
 
@@ -63,13 +90,16 @@ export function useDuplicateDrawing() {
         },
       }),
     onError: () => toast.error(m.drawings_duplicate_failed()),
-    onSettled: () => queryClient.invalidateQueries(drawingsQueryOptions()),
+    onSettled: (copy) =>
+      copy === undefined
+        ? queryClient.invalidateQueries(drawingsQueryOptions())
+        : refetchDrawingRows(queryClient, [copy.id]),
   })
 }
 
 export function useRenameDrawing() {
-  return useOptimisticListMutation<Drawing, UpdateVars>({
-    queryKey: drawingsQueryOptions().queryKey,
+  return useOptimisticDrawings<UpdateVars>({
+    idsOf: ({ data }) => [data.id],
     mutationFn: updateDrawing,
     optimisticUpdate: (drawings, { data }) =>
       patchById(drawings, data.id, { name: data.updateData.name }),
@@ -78,8 +108,8 @@ export function useRenameDrawing() {
 }
 
 export function useMoveDrawingToFolder() {
-  return useOptimisticListMutation<Drawing, UpdateVars>({
-    queryKey: drawingsQueryOptions().queryKey,
+  return useOptimisticDrawings<UpdateVars>({
+    idsOf: ({ data }) => [data.id],
     mutationFn: updateDrawing,
     optimisticUpdate: (drawings, { data }) =>
       patchById(drawings, data.id, {
@@ -90,11 +120,8 @@ export function useMoveDrawingToFolder() {
 }
 
 export function useToggleStarDrawing() {
-  return useOptimisticListMutation<
-    Drawing,
-    Parameters<typeof setDrawingStarred>[0]
-  >({
-    queryKey: drawingsQueryOptions().queryKey,
+  return useOptimisticDrawings<Parameters<typeof setDrawingStarred>[0]>({
+    idsOf: ({ data }) => [data.id],
     mutationFn: setDrawingStarred,
     optimisticUpdate: (drawings, { data }) => {
       markListChange([data.id])
@@ -127,8 +154,8 @@ export function useTrashDrawing() {
     void refetchTrashChanges(queryClient)
   }, [queryClient])
 
-  const { mutateAsync: restore } = useOptimisticListMutation<Drawing, Drawing>({
-    queryKey: drawingsQueryOptions().queryKey,
+  const { mutateAsync: restore } = useOptimisticDrawings<Drawing>({
+    idsOf: ({ id }) => [id],
     mutationFn: ({ id }) => restoreDrawing({ data: id }),
     optimisticUpdate: (drawings, drawing) => {
       markListChange([drawing.id])
@@ -141,11 +168,10 @@ export function useTrashDrawing() {
     },
   })
 
-  const { mutateAsync: trash } = useOptimisticListMutation<
-    Drawing,
+  const { mutateAsync: trash } = useOptimisticDrawings<
     Parameters<typeof trashDrawing>[0]
   >({
-    queryKey: drawingsQueryOptions().queryKey,
+    idsOf: ({ data: id }) => [id],
     mutationFn: trashDrawing,
     optimisticUpdate: (drawings, { data: id }) => {
       markListChange([id])

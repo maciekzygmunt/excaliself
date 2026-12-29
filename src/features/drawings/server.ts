@@ -10,10 +10,11 @@ import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
 import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
 import { roomElements } from "@/features/collab/room-session"
 import { listUpdates } from "@/features/list-updates/hub"
-import { notifyItems, notifySpaces } from "@/features/list-updates/notify"
+import { notifyDrawings, notifyItems } from "@/features/list-updates/notify"
 import {
-  DRAWINGS_CHANGED,
-  LISTS_CHANGED,
+  drawingsChanged,
+  drawingsEdited,
+  MAX_NAMED_DRAWINGS,
   TRASH_CHANGED,
 } from "@/features/list-updates/protocol"
 import { visibleTo } from "@/features/spaces/access"
@@ -32,6 +33,14 @@ import { updateDrawingFields } from "./update"
 export const getDrawings = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(({ context }) => listDrawings(db, context.session.user.id))
+
+/** Those of these drawings that belong in the caller's list. */
+export const getDrawingRows = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator(z.array(z.string()).max(MAX_NAMED_DRAWINGS))
+  .handler(({ data: ids, context }) =>
+    listDrawings(db, context.session.user.id, ids),
+  )
 
 /** One drawing with its scene. The canvas fetches the images' bytes itself. */
 export const getDrawing = createServerFn({ method: "GET" })
@@ -68,13 +77,13 @@ export const createDrawing = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const userId = context.session.user.id
-    const { id, space } = await insertDrawing(db, userId, {
+    const { id } = await insertDrawing(db, userId, {
       name: data.name ?? "Untitled",
       folderId: data.folderId ?? null,
       space: data.space,
       elements: [],
     })
-    notifySpaces(userId, [space], LISTS_CHANGED)
+    await notifyDrawings(db, [id])
     return id
   })
 
@@ -91,7 +100,7 @@ export const duplicateDrawing = createServerFn({ method: "POST" })
       // A live Room holds newer edits than the stored scene
       await roomElements(rooms, id),
     )
-    notifySpaces(userId, [space], LISTS_CHANGED)
+    await notifyDrawings(db, [copy.id])
     return copy
   })
 
@@ -111,7 +120,7 @@ export const importDrawingFile = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const userId = context.session.user.id
     const imported = await importDrawing(db, userId, data)
-    notifySpaces(userId, [imported.space], LISTS_CHANGED)
+    await notifyDrawings(db, [imported.id])
     return imported
   })
 
@@ -127,9 +136,8 @@ export const updateDrawing = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data: { id, updateData }, context }) => {
-    const userId = context.session.user.id
-    const space = await updateDrawingFields(db, userId, id, updateData)
-    notifySpaces(userId, [space], DRAWINGS_CHANGED)
+    await updateDrawingFields(db, context.session.user.id, id, updateData)
+    await notifyDrawings(db, [id])
   })
 
 export const setDrawingStarred = createServerFn({ method: "POST" })
@@ -143,7 +151,7 @@ export const setDrawingStarred = createServerFn({ method: "POST" })
   .handler(async ({ data: { id, starred }, context }) => {
     const userId = context.session.user.id
     await starDrawings(db, userId, [id], starred)
-    listUpdates.notify(DRAWINGS_CHANGED, { to: [userId] })
+    listUpdates.notify(drawingsChanged([id]), { to: [userId] })
   })
 
 export const saveDrawingScene = createServerFn({ method: "POST" })
@@ -156,9 +164,14 @@ export const saveDrawingScene = createServerFn({ method: "POST" })
       keepFileIds: z.array(z.string()).optional(),
     }),
   )
-  .handler(async ({ data, context }) =>
-    writeDrawingScene(db, context.session.user.id, data, MAX_IMAGE_BYTES),
-  )
+  .handler(async ({ data, context }) => {
+    const userId = context.session.user.id
+    const result = await writeDrawingScene(db, userId, data, MAX_IMAGE_BYTES)
+    // Only a Private drawing is saved here.
+    if (result.status === "saved")
+      listUpdates.notify(drawingsEdited([data.id]), { to: [userId] })
+    return result
+  })
 
 export const trashDrawing = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -172,7 +185,8 @@ export const trashDrawing = createServerFn({ method: "POST" })
       userId,
       name: userDisplayName(context.session.user),
     })
-    await notifyItems(db, drawings, userId, [id], LISTS_CHANGED, TRASH_CHANGED)
+    await notifyDrawings(db, [id])
+    await notifyItems(db, drawings, userId, [id], TRASH_CHANGED)
   })
 
 /** Restores a trashed drawing; see restoreDrawingUnit for the landing rules. */
@@ -182,6 +196,7 @@ export const restoreDrawing = createServerFn({ method: "POST" })
   .handler(async ({ data: id, context }) => {
     const userId = context.session.user.id
     const restored = await restoreDrawingUnit(db, userId, id)
-    await notifyItems(db, drawings, userId, [id], LISTS_CHANGED, TRASH_CHANGED)
+    await notifyDrawings(db, [id])
+    await notifyItems(db, drawings, userId, [id], TRASH_CHANGED)
     return restored
   })
