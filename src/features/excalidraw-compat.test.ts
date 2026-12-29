@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { expect, test } from "vitest"
-import { renderPreview } from "./drawings/preview-render"
+import type { SceneElement } from "./collab/protocol"
+import { digestScene, withHeld, withoutHeld } from "./collab/scene-digest"
+import { renderPreview } from "./drawings/preview"
 import { toExcalidrawFile } from "./mcp/export/scene-file"
 import { renderSvg } from "./mcp/export/svg"
 import { options, PNG, scene as svgScene } from "./mcp/export/svg-fixture"
@@ -232,4 +234,21 @@ test("arrow labels go where Excalidraw's export puts them, not where they were s
     expect(myX, JSON.stringify(arrow)).toBeCloseTo(x, 0)
     expect(myY, JSON.stringify(arrow)).toBeCloseTo(y, 0)
   }
+})
+
+test("a scene put back together from the opened one restores as the Room's own", () => {
+  const elements: SceneElement[] = svgScene as never
+  const room = elements.map((element, i) => ({
+    ...element,
+    index: `a${String(i).padStart(3, "0")}V`,
+    updated: 1,
+  }))
+  const opened = restoreElements(room as never, null)
+  const partial = withoutHeld(room, digestScene(opened).buckets)
+  expect(partial?.elements).toEqual([])
+
+  const scene = partial && withHeld(partial, opened)
+  expect(restoreElements(scene as never, null)).toEqual(
+    restoreElements(room as never, null),
+  )
 })

@@ -1,29 +1,12 @@
-// The previews all viewers share, each drawn once.
-
-import { promisify } from "node:util"
-import { gzip } from "node:zlib"
-import { eq } from "drizzle-orm"
-import type { Db } from "@/db"
-import { drawings } from "@/db/schema"
-import { renderInWorker } from "./preview-worker"
-
-const compress = promisify(gzip)
+// The previews all viewers share, each drawn once. Callers check who may see
+// them, on every request.
 
 const CACHE_BYTES = 32 * 1024 * 1024
 
-type Preview = {
-  /** The edit time of the scene that was drawn. */
-  updatedAt: Date
-  /** Gzipped, or null when there is nothing to draw. */
-  svg: Uint8Array<ArrayBuffer> | null | "failed"
-}
+/** Gzipped, or null when there is nothing to draw. */
+type Svg = Uint8Array<ArrayBuffer> | null
 
-type Entry = {
-  version: number
-  /** Undefined when the drawing is gone by its turn. */
-  preview: Promise<Preview | undefined>
-  bytes: number
-}
+type Entry = { version: number; svg: Promise<Svg>; bytes: number }
 
 /** By drawing id, least recently used first. An edit replaces the entry. */
 const cache = new Map<string, Entry>()
@@ -34,67 +17,39 @@ function drop(id: string) {
   cache.delete(id)
 }
 
-async function draw(db: Db, id: string) {
-  // Read only at its turn, so waiting previews hold no scenes in memory.
-  const [drawing] = await db
-    .select({ data: drawings.data, updatedAt: drawings.updatedAt })
-    .from(drawings)
-    .where(eq(drawings.id, id))
-  if (!drawing) return
-  const { data, updatedAt } = drawing
-  try {
-    return { updatedAt, svg: await renderInWorker(data) }
-  } catch (error) {
-    console.error(`[preview] drawing ${id} did not render`, error)
-    return { updatedAt, failed: true }
-  }
-}
-
-async function compressed(
-  drawing: ReturnType<typeof draw>,
-): Promise<Preview | undefined> {
-  const drawn = await drawing
-  if (!drawn) return
-  const { updatedAt, svg, failed } = drawn
-  if (failed) return { updatedAt, svg: "failed" }
-  // Sketchy paths are long and shrink to about a third.
-  return { updatedAt, svg: svg ? new Uint8Array(await compress(svg)) : null }
-}
-
-let lastDrawn: Promise<unknown> = Promise.resolve()
-
-/**
- * The drawing's preview at its edit time `version`, or a newer one. The caller
- * checks who may see it.
- */
-export function sharedPreview(db: Db, id: string, version: number) {
-  const cached = cache.get(id)
-  if (cached?.version === version) {
-    // The most recently used goes last.
-    cache.delete(id)
-    cache.set(id, cached)
-    return cached.preview
-  }
-  drop(id)
-  // One at a time, but the next needn't wait for the gzip.
-  const drawing = lastDrawn.then(() => draw(db, id))
-  lastDrawn = drawing.catch(() => undefined)
-  const preview = compressed(drawing)
-  const entry: Entry = { version, preview, bytes: 0 }
+/** The preview of the scene saved at `updatedAt`, drawn or being drawn. */
+export function cachedPreview(id: string, updatedAt: Date) {
+  const entry = cache.get(id)
+  if (entry?.version !== updatedAt.getTime()) return
+  // The most recently used goes last.
+  cache.delete(id)
   cache.set(id, entry)
-  preview
-    .catch(() => undefined)
-    .then((drawn) => {
+  return entry.svg
+}
+
+/** Draws that preview for everyone who asks from now on, unless it is there. */
+export function sharePreview(
+  id: string,
+  updatedAt: Date,
+  draw: () => Promise<Svg>,
+) {
+  const cached = cachedPreview(id, updatedAt)
+  if (cached) return cached
+  drop(id)
+  const entry: Entry = { version: updatedAt.getTime(), svg: draw(), bytes: 0 }
+  cache.set(id, entry)
+  entry.svg
+    .catch(() => null)
+    .then((svg) => {
       if (cache.get(id) !== entry) return
-      // Only images stay. Anything else is asked for again.
-      if (!drawn?.svg || drawn.svg === "failed") return drop(id)
-      entry.version = drawn.updatedAt.getTime()
-      entry.bytes = drawn.svg.byteLength
+      // Only images stay. Anything else is tried again.
+      if (!svg) return drop(id)
+      entry.bytes = svg.byteLength
       cachedBytes += entry.bytes
       for (const oldest of cache.keys()) {
         if (cachedBytes <= CACHE_BYTES) break
         drop(oldest)
       }
     })
-  return preview
+  return entry.svg
 }

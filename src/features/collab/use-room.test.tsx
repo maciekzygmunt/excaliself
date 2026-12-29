@@ -25,6 +25,7 @@ import {
   SCENE_UNREADABLE_CLOSE_CODE,
 } from "./protocol"
 import { reconcileElements } from "./reconcile"
+import { createRoomRegistry, joinRoom } from "./room-session"
 import { roomPathForToken } from "./room-url"
 import { CURSOR_INTERVAL_MS } from "./throttle"
 import type { ConnectionStatus } from "./use-room"
@@ -256,12 +257,14 @@ function renderRoom(
       onLinkDead,
       onSceneUnreadable,
       storedFileIds,
+      openedWith,
     })
     onChange = room.onChange as never
     status = room.connectionStatus
     flushUploads = room.flushUploads
     return null
   }
+  const openedWith = api.getSceneElementsIncludingDeleted() as never
   const { rerender } = render(<Harness token={TOKEN} />)
   // Wire the fake's updateScene back into the hook, the way Excalidraw does.
   api.onChange = (elements) => onChange?.(elements, null, api.files)
@@ -491,6 +494,171 @@ test("a restarted server is re-told everything, not just the newest edits", () =
   expect(next.scenesSent.map((els) => els.map((e) => e.id))).toEqual([
     ["drawn-before-crash"],
   ])
+})
+
+/** What a real Room with this scene answers to the socket's dial. */
+async function answerFromRoom(
+  socket: FakeSocket,
+  elements: SceneElement[],
+  tamper: (message: ServerMessage) => void = () => {},
+) {
+  const registry = createRoomRegistry(
+    async () => ({
+      elements,
+      access: null,
+      readable: true,
+      saveState: { envelope: {}, fileIds: null, sweptAt: 0 },
+    }),
+    async () => undefined,
+  )
+  const frames: ServerMessage[] = []
+  await joinRoom(
+    registry,
+    "drawing",
+    {
+      id: "me",
+      bufferedAmount: 0,
+      send: (frame) => void frames.push(JSON.parse(frame)),
+      publish: () => {},
+      subscribe: () => {},
+      close: () => {},
+    },
+    {
+      userId: null,
+      sessionId: null,
+      displayName: null,
+      image: null,
+      canEdit: true,
+      spaces: new Map(),
+    },
+    undefined,
+    new URL(socket.url).searchParams.get("have"),
+  )
+  act(() => {
+    for (const frame of frames) {
+      tamper(frame)
+      socket.receive(frame)
+    }
+  })
+  const init = frames.find((frame) => frame.type === "SCENE_INIT")
+  return init?.type === "SCENE_INIT" ? init.payload.elements : []
+}
+
+const twelve = () =>
+  Array.from({ length: 12 }, (_, i) =>
+    element(`el-${i}`, 1, { index: `a${i.toString(36)}` }),
+  )
+
+test("a first join of the scene the page loaded sends none of it again", async () => {
+  const api = fakeExcalidraw(twelve())
+  api.loaded = false
+  const { socket, isUnsaved } = renderRoom(api)
+  expect(await answerFromRoom(socket, twelve())).toEqual([])
+  act(() => api.onLoaded())
+
+  expect(api.scene()).toEqual(twelve())
+  expect(socket.scenesSent).toEqual([])
+  expect(isUnsaved()).toBe(false)
+})
+
+test("a rejoin gets what changed while it was away, and gives what it changed", async () => {
+  const api = fakeExcalidraw(twelve())
+  const { socket, change, latest, isUnsaved } = renderRoom(api)
+  await answerFromRoom(socket, twelve())
+  act(() => socket.close(1006))
+  change(api.scene().map((el, i) => (i === 3 ? { ...el, version: 2 } : el)))
+  waitOutBackoff()
+  const next = latest()
+  act(() => next.open())
+  // While the dial is in the air, in place, as the canvas does it.
+  const scene = [...api.scene()]
+  scene[5].version = 2
+  change(scene)
+
+  const room = twelve()
+  room[7] = { ...room[7], version: 2, isDeleted: true, updated: Date.now() }
+  room.splice(1, 1, element("theirs", 1, { index: "a1" }))
+  const sent = await answerFromRoom(next, room)
+
+  expect(sent.length).toBeLessThan(room.length)
+  expect(
+    api.scene().flatMap((el) => (el.isDeleted ? [] : [[el.id, el.version]])),
+  ).toEqual([
+    ["el-0", 1],
+    // Never in this Room, so it is sent there.
+    ["el-1", 1],
+    ["theirs", 1],
+    ["el-2", 1],
+    ["el-3", 2],
+    ["el-4", 1],
+    ["el-5", 2],
+    ["el-6", 1],
+    ["el-8", 1],
+    ["el-9", 1],
+    ["el-10", 1],
+    ["el-11", 1],
+  ])
+  expect(next.scenesSent.map((els) => els.map((e) => e.id))).toEqual([
+    ["el-1", "el-3", "el-5"],
+  ])
+  expect(isUnsaved()).toBe(true)
+  act(() => next.acknowledge())
+  expect(isUnsaved()).toBe(false)
+})
+
+const digests = (socket: FakeSocket) =>
+  new URL(socket.url).searchParams.has("have")
+
+test("a rebuilt scene that isn't the Room's is dropped for a whole one", async () => {
+  // This tab's copy of el-3 is older, but its bucket is said to match.
+  const api = fakeExcalidraw(twelve())
+  const { socket, latest } = renderRoom(api)
+  const room = twelve()
+  room[3] = { ...room[3], version: 2, x: 99 }
+  await answerFromRoom(socket, room, (message) => {
+    if (message.type !== "SCENE_INIT") return
+    message.payload.elements = []
+    message.payload.same = Array.from({ length: 64 }, (_, bucket) => bucket)
+  })
+  expect(api.updateScene).not.toHaveBeenCalledWith(
+    expect.objectContaining({ elements: expect.anything() }),
+  )
+
+  act(() => {
+    vi.advanceTimersByTime(0)
+  })
+  const next = latest()
+  expect(next).not.toBe(socket)
+  expect(digests(next)).toBe(false)
+  act(() => next.open())
+  expect(await answerFromRoom(next, room)).toHaveLength(12)
+  expect(api.scene()[3]).toMatchObject({ version: 2, x: 99 })
+
+  // It stays on whole scenes.
+  act(() => next.close(1006))
+  waitOutBackoff()
+  expect(digests(latest())).toBe(false)
+})
+
+test("a dial refused over its longer URL is followed by one without", async () => {
+  const api = fakeExcalidraw(twelve())
+  const { socket, latest } = renderRoom(api)
+  expect(digests(socket)).toBe(true)
+  act(() => socket.close(1006))
+  waitOutBackoff()
+  expect(digests(latest())).toBe(false)
+  await answerFromRoom(latest(), twelve())
+
+  // Once a join with a digest has worked, an outage keeps it for a while.
+  act(() => latest().close(1006))
+  waitOutBackoff()
+  await answerFromRoom(latest(), twelve())
+  const dials = Array.from({ length: 9 }, () => {
+    act(() => latest().close(1006))
+    waitOutBackoff()
+    return digests(latest())
+  })
+  expect(dials).toEqual([...Array.from({ length: 8 }, () => true), false])
 })
 
 test("a member let back in as a guest has lost their session", () => {

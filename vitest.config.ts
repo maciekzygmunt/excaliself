@@ -1,7 +1,6 @@
 import { fileURLToPath, URL } from "node:url"
 import { paraglideVitePlugin } from "@inlang/paraglide-js"
 import { defineConfig } from "vitest/config"
-import { workerSource } from "./scripts/worker-source.ts"
 
 // Standalone config: the app's vite.config.ts loads the full TanStack
 // Start/Nitro plugin stack, which unit tests don't need.
@@ -11,7 +10,6 @@ export default defineConfig({
       project: "./project.inlang",
       outdir: "./src/paraglide",
     }),
-    workerSource(),
   ],
   resolve: {
     alias: {

@@ -11,7 +11,6 @@ import viteReact from "@vitejs/plugin-react"
 import { nitro } from "nitro/vite"
 import type { Plugin } from "vite"
 import { defineConfig } from "vite"
-import { workerSource } from "./scripts/worker-source.ts"
 import { MAX_FRAME_BYTES } from "./src/features/collab/frame-cap.ts"
 
 /**
@@ -244,7 +243,6 @@ const config = defineConfig({
       },
     }),
     viteReact(),
-    workerSource(),
     excalidrawFonts(),
     offlineWorker(),
   ],

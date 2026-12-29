@@ -1,15 +1,16 @@
 // @vitest-environment node
 import { randomBytes } from "node:crypto"
-import { Worker } from "node:worker_threads"
 import { gunzipSync } from "node:zlib"
 import { eq } from "drizzle-orm"
-import { afterEach, beforeAll, expect, test, vi } from "vitest"
+import { beforeAll, beforeEach, expect, test, vi } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
 import { drawings, spaceMembers, spaces, users } from "@/db/schema"
-import { previewResponse } from "./preview"
-import { renderPreview } from "./preview-render"
+import { renderSvg } from "@/features/mcp/export/svg"
+import { previewResponse, renderPreview } from "./preview"
+
+vi.mock("@/features/mcp/export/svg", { spy: true })
 
 const editedAt = new Date("2026-03-01T10:00:00.123Z")
 const box = { id: "r", type: "rectangle", x: 0, y: 0, width: 80, height: 40 }
@@ -35,9 +36,9 @@ beforeAll(async () => {
     ])
 }, 30_000)
 
-afterEach(() => {
-  vi.useRealTimers()
+beforeEach(() => {
   vi.restoreAllMocks()
+  vi.mocked(renderSvg).mockReset()
 })
 
 /** Adds drawings of a box each, its id the drawing's. */
@@ -126,28 +127,40 @@ test("a scene that takes too long is given up on, and not tried each visit", asy
     updatedAt: editedAt,
   })
   vi.spyOn(console, "error").mockImplementation(() => {})
-  const warn = vi.spyOn(console, "warn")
   const response = await get("heavy")
   expect(response.status).toBe(204)
   expect(response.headers.get("cache-control")).toBe("private, max-age=3600")
-  // The worker itself stopped it, and goes on.
-  expect(warn).not.toHaveBeenCalled()
 })
 
-test("viewers share one drawing by the bundled worker, plain or gzipped", async () => {
+test("a scene of millions of tiny objects is not even parsed", async () => {
+  const junk = `[${"[{}],".repeat(4_000_000)}0]`
+  await db.insert(drawings).values({
+    id: "bomb",
+    name: "bomb",
+    data: `{"elements":[${JSON.stringify(box).slice(0, -1)},"customData":${junk}}]}`,
+    createdBy: demoAdmin.id,
+    updatedAt: editedAt,
+  })
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  const parse = vi.spyOn(JSON, "parse")
+  const response = await get("bomb")
+  expect(response.status).toBe(204)
+  expect(response.headers.get("cache-control")).toBe("private, max-age=3600")
+  expect(parse.mock.calls.some(([data]) => data.includes(junk))).toBe(false)
+})
+
+test("viewers share one drawing, plain or gzipped", async () => {
   await addBoxes("shared")
-  const drawn = vi.spyOn(Worker.prototype, "postMessage")
-  const warn = vi.spyOn(console, "warn")
   const [plain, gzipped] = await Promise.all([
     get("shared"),
     get("shared", { userId: "b", encoding: "gzip, br" }),
   ])
   expect((await get("shared")).status).toBe(200)
-  expect(drawn).toHaveBeenCalledTimes(1)
-  // It would have drawn on this thread instead.
-  expect(warn).not.toHaveBeenCalled()
+  expect(renderSvg).toHaveBeenCalledTimes(1)
 
-  const svg = await renderPreview(drawn.mock.calls[0][0])
+  const svg = await renderPreview(
+    JSON.stringify({ elements: [{ ...box, id: "shared" }] }),
+  )
   expect(plain.headers.get("content-encoding")).toBeNull()
   expect(await plain.text()).toBe(svg)
   expect(gzipped.headers.get("content-encoding")).toBe("gzip")
@@ -177,100 +190,65 @@ test("each of many waiting requests gets its own drawing", async () => {
     expect(answers[i]).toContain(`viewBox="0 0 ${width} 60"`)
 })
 
-test("a failed read is an error once, not for the next request", async () => {
+test("a stuck or failed read holds up only its own request", async () => {
   await addBoxes("unread", "beside")
   const select = db.select.bind(db)
-  vi.spyOn(db, "select")
+  const reads = vi
+    .spyOn(db, "select")
     .mockImplementationOnce(select)
     .mockImplementationOnce(() => {
       throw new Error("connection lost")
     })
   await expect(get("unread")).rejects.toThrow("connection lost")
+
+  const never = { from: () => ({ where: () => new Promise(() => {}) }) }
+  reads
+    .mockImplementationOnce(select)
+    .mockImplementationOnce(() => never as never)
+  let answered = false
+  get("unread").then(() => {
+    answered = true
+  })
+  await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(4))
   expect((await get("beside")).status).toBe(200)
-  expect((await get("unread")).status).toBe(200)
+  expect((await get("unread", { userId: "b" })).status).toBe(200)
+  expect(answered).toBe(false)
 })
 
-// In the past, so no pause outlasts these tests; each starts after the last's.
-let clock = Date.now() - 600_000
-
-test.each<[string, (this: Worker) => void]>([
-  [
-    "can't start",
-    () => {
-      throw new Error("no threads")
-    },
-  ],
-  [
-    "crashes",
-    function () {
-      queueMicrotask(() => this.emit("error", new Error("out of memory")))
-    },
-  ],
-  ["hangs", () => {}],
-])("previews are still drawn when the worker %s", async (fault, fail) => {
-  await addBoxes(`${fault} 1`, `${fault} 2`, `${fault} 3`)
-  vi.useFakeTimers({ toFake: ["Date"], now: clock })
-  const { timeout } = AbortSignal
-  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
-    timeout.call(AbortSignal, fault === "hangs" ? 20 : ms),
-  )
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
-  const sent = vi
-    .spyOn(Worker.prototype, "postMessage")
-    .mockImplementationOnce(fail)
-
-  expect((await get(`${fault} 1`)).status).toBe(200)
-  expect((await get(`${fault} 2`)).status).toBe(200)
-  expect(sent).toHaveBeenCalledTimes(1)
-  expect(warn).toHaveBeenCalledTimes(1)
-
-  vi.mocked(AbortSignal.timeout).mockRestore()
-  clock += 60_001
-  vi.setSystemTime(clock)
-  expect((await get(`${fault} 3`)).status).toBe(200)
-  expect(sent).toHaveBeenCalledTimes(2)
-  expect(warn).toHaveBeenCalledTimes(1)
-})
-
-test("an edit made after a waiting member lost access is not shown to them", async () => {
-  await addBoxes("first", "edited")
-  let finish = () => {}
-  const renders = vi
-    .spyOn(Worker.prototype, "postMessage")
-    .mockImplementationOnce(function (this: Worker) {
-      finish = () => this.emit("message", { svg: null })
-    })
-  const first = get("first")
-  await vi.waitFor(() => expect(renders).toHaveBeenCalled())
-  const waiting = [get("edited", { userId: "b" }), get("edited")]
-  // Its answer comes after the others' access checks: they wait in the queue.
-  await get("first", { etag: `W/"${editedAt.getTime()}"` })
-  await db
-    .update(drawings)
-    .set({ space: "private", updatedAt: new Date(editedAt.getTime() + 1000) })
-    .where(eq(drawings.id, "edited"))
-  finish()
-  await first
-  const statuses = (await Promise.all(waiting)).map(({ status }) => status)
-  expect(statuses).toEqual([404, 200])
+test("an edit made as a member lost access is not shown to them", async () => {
+  await addBoxes("edited")
+  const now = new Date(editedAt.getTime() + 1000)
+  // The database answers in order: the edit lands after both access checks.
+  const [member, owner] = await Promise.all([
+    get("edited", { userId: "b" }),
+    get("edited"),
+    db
+      .update(drawings)
+      .set({ space: "private", updatedAt: now })
+      .where(eq(drawings.id, "edited")),
+  ])
+  expect(member.status).toBe(404)
+  expect(owner.status).toBe(200)
+  expect(owner.headers.get("etag")).toBe(`W/"${now.getTime()}"`)
+  expect(owner.headers.get("cache-control")).toBe("private, no-cache")
 })
 
 test("the least recently seen previews make room for new ones", async () => {
   await addBoxes("old", "seen", "new")
-  const renders = vi
-    .spyOn(Worker.prototype, "postMessage")
-    .mockImplementation(function (this: Worker) {
-      // Random, so gzip can't shrink it below 12 MB.
-      const svg = randomBytes(12 * 1024 * 1024).toString("base64")
-      queueMicrotask(() => this.emit("message", { svg }))
-    })
+  vi.mocked(renderSvg).mockImplementation(async () => ({
+    // Random, so gzip can't shrink it below 12 MB.
+    svg: randomBytes(12 * 1024 * 1024).toString("base64"),
+    width: 1,
+    height: 1,
+    fontFiles: [],
+  }))
   const view = (id: string) => get(id, { encoding: "gzip" })
   for (const id of ["old", "seen", "seen", "new"]) await view(id)
-  expect(renders).toHaveBeenCalledTimes(3)
+  expect(renderSvg).toHaveBeenCalledTimes(3)
   await view("seen")
-  expect(renders).toHaveBeenCalledTimes(3)
+  expect(renderSvg).toHaveBeenCalledTimes(3)
   await view("old")
-  expect(renders).toHaveBeenCalledTimes(4)
+  expect(renderSvg).toHaveBeenCalledTimes(4)
 })
 
 test("a shared drawing's preview follows access, also for a known ETag", async () => {
