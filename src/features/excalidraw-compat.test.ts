@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, test } from "vitest"
-import { renderPreview } from "./drawings/preview"
+import { renderPreview } from "./drawings/preview-render"
 import { toExcalidrawFile } from "./mcp/export/scene-file"
 import { renderSvg } from "./mcp/export/svg"
 import { options, PNG, scene as svgScene } from "./mcp/export/svg-fixture"

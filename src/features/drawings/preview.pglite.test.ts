@@ -1,11 +1,14 @@
 // @vitest-environment node
+import { Worker } from "node:worker_threads"
+import { gunzipSync } from "node:zlib"
 import { eq } from "drizzle-orm"
-import { beforeAll, expect, test } from "vitest"
+import { afterEach, beforeAll, expect, test, vi } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
 import { drawings, spaceMembers, spaces, users } from "@/db/schema"
-import { previewResponse, renderPreview } from "./preview"
+import { previewResponse } from "./preview"
+import { renderPreview } from "./preview-render"
 
 const editedAt = new Date("2026-03-01T10:00:00.123Z")
 const box = { id: "r", type: "rectangle", x: 0, y: 0, width: 80, height: 40 }
@@ -14,6 +17,7 @@ let db: Db
 beforeAll(async () => {
   db = await createPreviewDb()
   await db.insert(users).values({ id: "b", email: "b@example.com", name: "B" })
+  await db.insert(spaceMembers).values({ spaceId: "team", userId: "b" })
   const scene = (id: string, data: string) => ({
     id,
     name: id,
@@ -30,16 +34,42 @@ beforeAll(async () => {
     ])
 }, 30_000)
 
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+/** Adds drawings of a box each, its id the drawing's. */
+const addBoxes = (...ids: string[]) =>
+  db.insert(drawings).values(
+    ids.map((id) => ({
+      id,
+      name: id,
+      data: JSON.stringify({ elements: [{ ...box, id }] }),
+      createdBy: demoAdmin.id,
+      space: "team",
+      updatedAt: editedAt,
+    })),
+  )
+
 const get = (
   id: string,
-  { userId = demoAdmin.id, v = String(editedAt.getTime()), etag = "" } = {},
+  {
+    userId = demoAdmin.id,
+    v = String(editedAt.getTime()),
+    etag = "",
+    encoding = "",
+  } = {},
 ) =>
   previewResponse(
     db,
     userId,
     id,
     new Request(`http://localhost/api/drawings/${id}/preview?v=${v}`, {
-      headers: etag ? { "if-none-match": etag } : {},
+      headers: {
+        ...(etag && { "if-none-match": etag }),
+        ...(encoding && { "accept-encoding": encoding }),
+      },
     }),
   )
 
@@ -84,7 +114,7 @@ test("nothing to draw, or nothing to see, is not cached", async () => {
   }
 })
 
-test("a scene that takes too long is given up on, and not tried each visit", async () => {
+test("a scene that takes too long is given up on, and tried again later", async () => {
   const huge = { ...box, width: 1e12, height: 1e12, fillStyle: "hachure" }
   const heavy = { ...huge, backgroundColor: "#ffc9c9" }
   await db.insert(drawings).values({
@@ -94,9 +124,76 @@ test("a scene that takes too long is given up on, and not tried each visit", asy
     createdBy: demoAdmin.id,
     updatedAt: editedAt,
   })
-  const response = await get("heavy")
+  await addBoxes("after-heavy")
+  const soon = () => AbortSignal.abort("too long")
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(soon)
+  const log = vi.spyOn(console, "error").mockImplementation(() => {})
+  const [response, next] = await Promise.all([get("heavy"), get("after-heavy")])
   expect(response.status).toBe(204)
-  expect(response.headers.get("cache-control")).toBe("private, max-age=3600")
+  expect(response.headers.get("cache-control")).toBe("private, max-age=300")
+  // The stuck worker is replaced for the ones that waited.
+  expect(next.status).toBe(200)
+
+  expect((await get("heavy")).status).toBe(204)
+  expect(log).toHaveBeenCalledTimes(1)
+
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 301_000 })
+  timeout.mockImplementationOnce(soon)
+  expect((await get("heavy")).status).toBe(204)
+  expect(log).toHaveBeenCalledTimes(2)
+})
+
+test("viewers share one render, plain or gzipped", async () => {
+  await addBoxes("shared")
+  const renders = vi.spyOn(Worker.prototype, "postMessage")
+  const [plain, gzipped] = await Promise.all([
+    get("shared"),
+    get("shared", { userId: "b", encoding: "gzip, br" }),
+  ])
+  expect((await get("shared")).status).toBe(200)
+  expect(renders).toHaveBeenCalledTimes(1)
+  expect(plain.headers.get("content-encoding")).toBeNull()
+  expect(gzipped.headers.get("content-encoding")).toBe("gzip")
+  expect(gunzipSync(await gzipped.arrayBuffer()).toString()).toBe(
+    await plain.text(),
+  )
+})
+
+test("a member with many previews can't hold up another", async () => {
+  await addBoxes("a1", "a2", "a3", "b1")
+  let finish = () => {}
+  const renders = vi
+    .spyOn(Worker.prototype, "postMessage")
+    .mockImplementationOnce(function (this: Worker) {
+      finish = () => this.emit("message", { svg: null })
+    })
+  const viewed = [get("a1")]
+  await vi.waitFor(() => expect(renders).toHaveBeenCalled())
+  viewed.push(get("a2"), get("a3"), get("b1", { userId: "b" }))
+  // Its answer comes after the others' access checks: they wait in the queue.
+  await get("a1", { etag: `W/"${editedAt.getTime()}"` })
+  finish()
+  await Promise.all(viewed)
+  expect(
+    renders.mock.calls.map(([data]) => JSON.parse(data).elements[0].id),
+  ).toEqual(["a1", "b1", "a2", "a3"])
+})
+
+test("the least recently seen previews make room for new ones", async () => {
+  await addBoxes("old", "seen", "new")
+  const renders = vi
+    .spyOn(Worker.prototype, "postMessage")
+    .mockImplementation(function (this: Worker) {
+      const svg = new Uint8Array(12 * 1024 * 1024)
+      queueMicrotask(() => this.emit("message", { svg }))
+    })
+  const view = (id: string) => get(id, { encoding: "gzip" })
+  for (const id of ["old", "seen", "seen", "new"]) await view(id)
+  expect(renders).toHaveBeenCalledTimes(3)
+  await view("seen")
+  expect(renders).toHaveBeenCalledTimes(3)
+  await view("old")
+  expect(renders).toHaveBeenCalledTimes(4)
 })
 
 test("a shared drawing's preview follows access, also for a known ETag", async () => {
