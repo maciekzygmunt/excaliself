@@ -265,32 +265,34 @@ export function useReloadSceneAfterRoom(
   useEffect(() => {
     if (!reloading || !excalidrawAPI) return
     let cancelled = false
-    queryClient
-      .fetchQuery({ ...drawingQueryOptions(drawingId), staleTime: 0 })
-      .then(
-        (drawing) => {
-          // Gone: nothing to load, and nothing may be saved.
-          if (cancelled || !drawing) return
-          const { initialData, isDataCorrupt } = buildInitialSceneData(drawing)
-          setDataCorrupt(isDataCorrupt)
-          // The corrupt-scene pause guards that case; don't blank the canvas.
-          if (!isDataCorrupt) {
-            excalidrawAPI.updateScene({
-              elements: initialData.elements,
-              captureUpdate: CaptureUpdateAction.NEVER,
-            })
-          }
-          setReloading(false)
-        },
-        () => {
-          if (cancelled) return
-          toast.error(m.drawings_reload_failed(), {
-            id: `scene-reload:${drawingId}`,
-            duration: Number.POSITIVE_INFINITY,
-            description: m.drawings_reload_failed_hint(),
+    // An in-flight request may have read the scene before the Room closed.
+    // Do not let fetchQuery reuse that response for the handoff.
+    const options = drawingQueryOptions(drawingId)
+    void queryClient.cancelQueries({ queryKey: options.queryKey, exact: true })
+    queryClient.fetchQuery({ ...options, staleTime: 0 }).then(
+      (drawing) => {
+        // Gone: nothing to load, and nothing may be saved.
+        if (cancelled || !drawing) return
+        const { initialData, isDataCorrupt } = buildInitialSceneData(drawing)
+        setDataCorrupt(isDataCorrupt)
+        // The corrupt-scene pause guards that case; don't blank the canvas.
+        if (!isDataCorrupt) {
+          excalidrawAPI.updateScene({
+            elements: initialData.elements,
+            captureUpdate: CaptureUpdateAction.NEVER,
           })
-        },
-      )
+        }
+        setReloading(false)
+      },
+      () => {
+        if (cancelled) return
+        toast.error(m.drawings_reload_failed(), {
+          id: `scene-reload:${drawingId}`,
+          duration: Number.POSITIVE_INFINITY,
+          description: m.drawings_reload_failed_hint(),
+        })
+      },
+    )
     return () => {
       cancelled = true
     }

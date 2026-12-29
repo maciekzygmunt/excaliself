@@ -22,6 +22,7 @@ import {
 import { loadRoomScene, saveRoomScene } from "@/features/collab/scene-store"
 import { writeDeviceDrawing } from "@/features/offline/device-write"
 import { createShareLink, stopSharingDrawing } from "@/features/shares/store"
+import { readDrawingScene } from "./scene-read"
 import { sceneRevision } from "./scene-revision"
 import { writeDrawingScene } from "./scene-write"
 
@@ -245,6 +246,8 @@ test("unsharing protects a guest image through the final Room write and a failed
   const input = { id, data: '{"elements":[]}', files: [] }
   const draft = { ...input, name: id, baseRevision: await sceneRevision("{}") }
   const attempts: string[] = []
+  let resumed: string | undefined
+  let fail = true
   const registry = createRoomRegistry(
     (id) => loadRoomScene(db, id),
     async (id, elements, state) => {
@@ -252,8 +255,8 @@ test("unsharing protects a guest image through the final Room write and a failed
         attempts.push(
           (await writeDrawingScene(db, owner, input, 1024, registry)).status,
         )
-        throw new Error("first flush failed")
       }
+      if (fail) throw new Error("flush failed")
       return saveRoomScene(db, id, elements, state)
     },
   )
@@ -305,12 +308,22 @@ test("unsharing protects a guest image through the final Room write and a failed
     await expect(
       writeDrawingScene(db, "other", input, 1024, registry),
     ).rejects.toThrow("Drawing not found")
+    expect(await readDrawingScene(db, registry, "other", id)).toBeNull()
+    await expect(readDrawingScene(db, registry, owner, id)).rejects.toThrow(
+      "Drawing is still saving",
+    )
+    fail = false
+    // Reload through the same path as the canvas while its DB scene is stale.
+    expect((await drawing(id)).data).toBe("{}")
+    resumed = (await readDrawingScene(db, registry, owner, id))?.data
+    expect(registry.rooms.has(id)).toBe(false)
   } finally {
     error.mockRestore()
     await terminateRoom(registry, id)
   }
   expect(registry.rooms.has(id)).toBe(false)
-  const data = (await drawing(id)).data
+  if (!resumed) throw new Error("Owner reload failed")
+  const data = resumed
   expect(JSON.parse(data).elements).toMatchObject([{ fileId: "guest-image" }])
   expect(
     await writeDrawingScene(db, owner, { ...input, data }, 1024, registry),

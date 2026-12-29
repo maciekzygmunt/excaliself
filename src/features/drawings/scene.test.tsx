@@ -262,7 +262,7 @@ function renderReload() {
       ),
     },
   )
-  return { api, hook }
+  return { api, hook, queryClient }
 }
 
 test("leaving a room holds autosave until the stored scene is on the canvas", async () => {
@@ -289,6 +289,34 @@ test("leaving a room holds autosave until the stored scene is on the canvas", as
     elements: [{ id: "guest" }],
     captureUpdate: "NEVER",
   })
+})
+
+test("a detail request started before the Room closed cannot resume autosave", async () => {
+  const { api, hook, queryClient } = renderReload()
+  let finishOld = () => {}
+  vi.mocked(getDrawing)
+    .mockReset()
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishOld = () => resolve(DRAWING)
+      }) as never,
+    )
+    .mockResolvedValueOnce({
+      ...DRAWING,
+      data: '{"elements":[{"id":"guest"}]}',
+    } as never)
+  const pending = queryClient.prefetchQuery(drawingQueryOptions("d1"))
+  hook.rerender({ isSharedSpace: false })
+  expect(hook.result.current).toBe(true)
+  await act(async () => {
+    finishOld()
+    await pending
+  })
+  await waitFor(() => expect(hook.result.current).toBe(false))
+  expect(api.updateScene).toHaveBeenCalledTimes(1)
+  expect(api.updateScene).toHaveBeenCalledWith(
+    expect.objectContaining({ elements: [{ id: "guest" }] }),
+  )
 })
 
 test("a failed reload keeps autosave held", async () => {

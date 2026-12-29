@@ -306,6 +306,14 @@ function flushRoom(registry: RoomRegistry, room: Room): Promise<void> {
   return room.flushing
 }
 
+/** Retry a final write before a Private canvas reloads. A failed reload
+ * keeps autosave paused instead of starting from the previous scene. */
+export async function finishRoomWrite(registry: RoomRegistry, room: Room) {
+  await flushRoom(registry, room)
+  if (room.dirty || room.queuedWrites)
+    throw new Error("Drawing is still saving")
+}
+
 /**
  * Shutdown: refuse joins, then end every Room. Edits after the final write
  * are refused, so they stay on the client and are re-sent after the restart.

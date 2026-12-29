@@ -1,10 +1,9 @@
 "use server"
 
 import { createServerFn } from "@tanstack/react-start"
-import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { drawingFiles, drawings, PRIVATE_SPACE } from "@/db/schema"
+import { drawings, PRIVATE_SPACE } from "@/db/schema"
 import { userDisplayName } from "@/features/account/display-name"
 import { MAX_IMAGE_BYTES } from "@/features/collab/image-cap"
 import { endTrashedRooms, rooms } from "@/features/collab/room-registry"
@@ -16,7 +15,6 @@ import {
   LISTS_CHANGED,
   TRASH_CHANGED,
 } from "@/features/list-updates/protocol"
-import { visibleTo } from "@/features/spaces/access"
 import { restoreDrawingUnit } from "@/features/trash/restore"
 import { trashDrawingUnit } from "@/features/trash/trash"
 import { authMiddleware } from "@/middleware/auth"
@@ -24,8 +22,9 @@ import { starDrawings } from "./bulk"
 import { insertDrawing } from "./create"
 import { copyDrawing } from "./duplicate"
 import { listDrawings } from "./list"
-import { drawingDetailColumns, MAX_NAME_LENGTH } from "./list-columns"
+import { MAX_NAME_LENGTH } from "./list-columns"
 import { importDrawing, sceneContentSchema } from "./scene-import"
+import { readDrawingScene } from "./scene-read"
 import { writeDrawingScene } from "./scene-write"
 import { updateDrawingFields } from "./update"
 
@@ -39,21 +38,7 @@ export const getDrawing = createServerFn({ method: "GET" })
   .validator((id: string) => id)
   .handler(async ({ data: id, context }) => {
     const userId = context.session.user.id
-    // Trashed drawings load too (deletedAt set) so /draw/$id can render the
-    // read-only trashed view (spec §5.11) instead of a dead end. Writes stay
-    // blocked server-side in saveDrawingScene regardless.
-    const [drawing] = await db
-      .select({
-        ...drawingDetailColumns,
-        // In one statement, so the ids belong to the scene they come with.
-        storedFileIds: sql<string[]>`array(
-          select ${drawingFiles.fileId} from ${drawingFiles}
-          where ${drawingFiles.drawingId} = ${id}
-        )`,
-      })
-      .from(drawings)
-      .where(and(eq(drawings.id, id), visibleTo(drawings, userId)))
-    return drawing ?? null
+    return readDrawingScene(db, rooms, userId, id)
   })
 
 export const createDrawing = createServerFn({ method: "POST" })
