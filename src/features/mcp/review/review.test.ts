@@ -13,7 +13,6 @@ beforeAll(() =>
 )
 
 const base = {
-  files: new Map(),
   refOf: (id: string) => id,
   backgroundColor: "#ffffff",
 }
@@ -42,6 +41,41 @@ test("an empty deletion crop shows the background where the shape used to be", a
   })
   expect(result.png).toBeTruthy()
   expect(result.image).toMatchObject({ width: 560, height: 1280 })
+})
+
+test("an edit requests only live images in its padded crop", async () => {
+  const shape = { ...bar, angle: 0 }
+  const image = (id: string, x: number) => ({
+    id,
+    fileId: id,
+    type: "image",
+    x,
+    y: 0,
+    width: 10,
+    height: 10,
+  })
+  const nearby = image("nearby", 450)
+  // 400 wide + 120 of context + 50 of rendering margin.
+  const margin = image("margin", 550)
+  const distant = image("distant", 4000)
+  const removed = { ...image("removed", 420), isDeleted: true }
+  const requests: unknown[][] = []
+  const input = {
+    ...base,
+    elements: [shape, nearby, margin, distant, removed],
+    focus: new Set([shape.id]),
+    loadFiles: async (images: readonly Record<string, unknown>[]) => {
+      requests.push(images.map((element) => element.fileId))
+      return new Map()
+    },
+  }
+  const crop = await reviewScene({ ...input, view: "changes" })
+  expect(requests).toEqual([["nearby", "margin"]])
+  expect(crop.notes).toEqual([expect.stringContaining("nearby (image)")])
+  await reviewScene({ ...input, view: "all" })
+  expect(requests[1]).toEqual(["nearby", "margin", "distant"])
+  await reviewScene({ ...input, elements: [shape, distant] })
+  expect(requests).toHaveLength(2)
 })
 
 test("a long word reports overflow but cannot paint beyond its screen", async () => {

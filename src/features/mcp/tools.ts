@@ -573,7 +573,6 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
       const { elements, slots } = await planNewDrawing(input)
       const review = await reviewScene({
         elements,
-        files: new Map(),
         backgroundColor: "#ffffff",
         refOf: (id) => slots.get(id) ?? id,
       })
@@ -631,7 +630,6 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
       try {
         review = await reviewScene({
           elements,
-          files: new Map(),
           backgroundColor: "#ffffff",
           refOf: (id) => {
             const slot = slots.get(id)
@@ -811,17 +809,19 @@ To move a drawing or folder to another shared Space, call move_drawing or move_f
         pictures,
         library,
       } = await planDrawingEdit(input)
-      const files = await loadImageFiles(db, input.id, after)
-      for (const file of pictures.files)
-        files.set(file.fileId, {
-          id: file.fileId,
-          mimeType: file.mimeType,
-          dataURL: file.dataUrl,
-          created: Date.now(),
-        })
       const review = await reviewScene({
         elements: after,
-        files,
+        loadFiles: async (images) => {
+          const files = await loadImageFiles(db, input.id, images)
+          for (const file of pictures.files)
+            files.set(file.fileId, {
+              id: file.fileId,
+              mimeType: file.mimeType,
+              dataURL: file.dataUrl,
+              created: Date.now(),
+            })
+          return files
+        },
         backgroundColor: sceneBackgroundColor(scene),
         focus: new Set(elements.map((element) => element.id)),
         before: new Map(current.map((element) => [element.id, element])),

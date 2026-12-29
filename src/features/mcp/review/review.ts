@@ -35,7 +35,8 @@ type Raw = Record<string, unknown>
 export type ReviewInput = {
   /** The whole scene as it would be. */
   elements: readonly Raw[]
-  files: Map<string, ExportFile>
+  /** Only the images in the preview crop, including its rendering margin. */
+  loadFiles?: (images: readonly Raw[]) => Promise<Map<string, ExportFile>>
   backgroundColor: string
   /** An edit's new and changed element ids: issues and "changes" view. */
   focus?: ReadonlySet<string>
@@ -477,7 +478,17 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
     if (!relevant && !(shown && meets(box, shown))) return []
     return [{ element, html: embed.html, box, links: embed.links, relevant }]
   })
-  const files = new Map(input.files)
+  // Keep the whole scene for diagnosis, but read image bytes only for the
+  // elements the renderer will see. Stored images can total 20 MB.
+  const near = shown && grow(shown, 50)
+  const cropped = near
+    ? live.filter((element) => meets(boxOf(element), near))
+    : live
+  const images = cropped.filter((element) => element.type === "image")
+  const files =
+    input.loadFiles && images.length
+      ? await input.loadFiles(images)
+      : new Map<string, ExportFile>()
   const wireframes = new Map<Raw, Raw[]>()
   const wireframeIds = new Set<string>()
   const screens: ScreenReport[] = []
@@ -556,11 +567,8 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
     )
 
   // Replace HTML in place to keep its stacking order among website embeds.
-  const near = shown && grow(shown, 50)
-  const scene = live.flatMap((element) =>
-    near && !meets(boxOf(element), near)
-      ? []
-      : (wireframes.get(element) ?? [element]),
+  const scene = cropped.flatMap(
+    (element) => wireframes.get(element) ?? [element],
   )
   const image =
     shown &&
