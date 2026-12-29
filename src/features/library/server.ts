@@ -27,12 +27,13 @@ const libraryItem = z.custom<LibraryItem>(
   (value) => libraryItemShape.safeParse(value).success,
 )
 
-const libraryResponse = async () => {
-  const { json, version } = await readLibrary(db)
-  return new Response(json, {
+const libraryResponse = async (member?: { userId: string }) => {
+  const library = await readLibrary(db, member ?? "after-save")
+  if (!library) return notInTeam()
+  return new Response(library.json, {
     headers: {
       "content-type": "application/json",
-      [LIBRARY_VERSION_HEADER]: String(version),
+      [LIBRARY_VERSION_HEADER]: String(library.version),
     },
   })
 }
@@ -52,11 +53,9 @@ const notInTeam = () => new Response(null, { status: 403 })
  */
 export const getLibrary = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => {
-    const spaces = await memberSpaces(db, context.session.user.id)
-    if (!spaces.has(TEAM_SPACE)) return notInTeam()
-    return libraryResponse()
-  })
+  .handler(async ({ context }) =>
+    libraryResponse({ userId: context.session.user.id }),
+  )
 
 /**
  * Adds and removes items, so members editing at once never overwrite each

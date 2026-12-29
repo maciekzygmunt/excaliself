@@ -62,8 +62,9 @@ beforeEach(() => {
   signInOptions = noOptions
 })
 
-async function renderLogin() {
-  const { Route } = await import("./login")
+const { Route } = await import("./login")
+
+function renderLogin() {
   const LoginPage = (
     Route as unknown as { options: { component: React.ComponentType } }
   ).options.component
@@ -81,8 +82,8 @@ async function signIn() {
   await screen.findByRole("button", { name: "Sign in" })
 }
 
-test("login is email + password + Sign in — nothing else", async () => {
-  await renderLogin()
+test("login is email + password + Sign in — nothing else", () => {
+  renderLogin()
   expect(screen.getByLabelText(/email/i)).toBeDefined()
   expect(screen.getByLabelText(/^password$/i)).toBeDefined()
   expect(screen.getByRole("button", { name: "Sign in" })).toBeDefined()
@@ -92,8 +93,8 @@ test("login is email + password + Sign in — nothing else", async () => {
   expect(screen.queryByRole("link")).toBeNull()
 })
 
-test("revealing and hiding the password keeps its value without submitting", async () => {
-  await renderLogin()
+test("revealing and hiding the password keeps its value without submitting", () => {
+  renderLogin()
   const password = screen.getByLabelText<HTMLInputElement>("Password")
   fireEvent.change(password, { target: { value: "private" } })
   expect(password.type).toBe("password")
@@ -105,8 +106,8 @@ test("revealing and hiding the password keeps its value without submitting", asy
   expect(signInEmail).not.toHaveBeenCalled()
 })
 
-test("microcopy explains invite-only registration and admin-managed resets", async () => {
-  await renderLogin()
+test("microcopy explains invite-only registration and admin-managed resets", () => {
+  renderLogin()
   expect(
     screen.getByText("Registration is invite-only on this instance"),
   ).toBeDefined()
@@ -117,7 +118,7 @@ test("microcopy explains invite-only registration and admin-managed resets", asy
 
 test("signing in without a redirect param lands on /draw", async () => {
   signInEmail.mockResolvedValueOnce({ error: null })
-  await renderLogin()
+  renderLogin()
   await signIn()
   expect(window.location.href).toBe("/draw")
 })
@@ -125,7 +126,7 @@ test("signing in without a redirect param lands on /draw", async () => {
 test("signing in with a ?redirect param lands on that path", async () => {
   search = { redirect: "/draw/abc123?tab=export" }
   signInEmail.mockResolvedValueOnce({ error: null })
-  await renderLogin()
+  renderLogin()
   await signIn()
   expect(window.location.href).toBe("/draw/abc123?tab=export")
 })
@@ -133,14 +134,14 @@ test("signing in with a ?redirect param lands on that path", async () => {
 test("a cross-origin ?redirect is ignored in favor of /draw", async () => {
   search = { redirect: "https://evil.example/phish" }
   signInEmail.mockResolvedValueOnce({ error: null })
-  await renderLogin()
+  renderLogin()
   await signIn()
   expect(window.location.href).toBe("/draw")
 })
 
-test("a PR preview offers one-click sign-in links", async () => {
+test("a PR preview offers one-click sign-in links", () => {
   signInOptions = { ...noOptions, previewMode: true }
-  await renderLogin()
+  renderLogin()
   expect(
     screen
       .getByRole("link", { name: "Sign in as a new test account" })
@@ -153,10 +154,10 @@ test("a PR preview offers one-click sign-in links", async () => {
   ).toBe("/preview/login")
 })
 
-test("the preview links keep the ?redirect param", async () => {
+test("the preview links keep the ?redirect param", () => {
   signInOptions = { ...noOptions, previewMode: true }
   search = { redirect: "/draw/abc123" }
-  await renderLogin()
+  renderLogin()
   expect(
     screen
       .getByRole("link", { name: "Sign in as a new test account" })
@@ -164,7 +165,7 @@ test("the preview links keep the ?redirect param", async () => {
   ).toBe("/preview/login?account=new&redirect=%2Fdraw%2Fabc123")
 })
 
-test("configured SSO providers start sign-in and keep the ?redirect param", async () => {
+test("configured SSO providers start sign-in and keep the ?redirect param", () => {
   signInOptions = {
     ...noOptions,
     ssoProviders: [
@@ -174,7 +175,7 @@ test("configured SSO providers start sign-in and keep the ?redirect param", asyn
   }
   search = { redirect: "/draw/abc123" }
   signInSocial.mockResolvedValueOnce({ error: null })
-  await renderLogin()
+  renderLogin()
   expect(screen.getByRole("button", { name: "Continue with Google" }))
   fireEvent.click(
     screen.getByRole("button", { name: "Continue with Authentik" }),
@@ -186,13 +187,13 @@ test("configured SSO providers start sign-in and keep the ?redirect param", asyn
   })
 })
 
-test("allowed SSO domains replace the invite-only note", async () => {
+test("allowed SSO domains replace the invite-only note", () => {
   signInOptions = {
     ...noOptions,
     ssoProviders: [{ id: "google", name: "Google" }],
     ssoAllowedDomains: ["acme.com"],
   }
-  await renderLogin()
+  renderLogin()
   expect(
     screen.getByText(
       "New here? Continue with your acme.com account, or ask for an invite.",
@@ -209,7 +210,7 @@ test("a refused password says so by the form until the next try", async () => {
     },
   }
   signInEmail.mockResolvedValueOnce(refused)
-  const { container } = await renderLogin()
+  const { container } = renderLogin()
   await signIn()
   const first = await screen.findByRole("alert")
   expect(first.textContent).toBe("Incorrect email or password")
@@ -236,7 +237,7 @@ test("an SSO sign-in that can't start replaces the last SSO error", async () => 
   }
   search = { error: "state_mismatch" }
   signInSocial.mockResolvedValueOnce({ error: { code: "PROVIDER_NOT_FOUND" } })
-  await renderLogin()
+  renderLogin()
   expect(screen.getByRole("alert").textContent).toContain("no longer valid")
   fireEvent.click(
     screen.getByRole("button", { name: "Continue with Authentik" }),
@@ -255,7 +256,7 @@ test("a server that can't be reached says so, and both ways in stay usable", asy
   const unreachable = /^Can't reach the server/
   signInEmail.mockRejectedValueOnce(new TypeError("Failed to fetch"))
   signInSocial.mockRejectedValueOnce(new TypeError("Failed to fetch"))
-  const { container } = await renderLogin()
+  const { container } = renderLogin()
   await signIn()
   const form = container.querySelector("form") as HTMLFormElement
   expect(await within(form).findByText(unreachable)).toBeDefined()
@@ -271,43 +272,43 @@ test("a server that can't be reached says so, and both ways in stay usable", asy
   ).toBe(false)
 })
 
-test("a refused SSO sign-in explains itself", async () => {
+test("a refused SSO sign-in explains itself", () => {
   search = { error: "signup_not_allowed" }
-  await renderLogin()
+  renderLogin()
   expect(screen.getByRole("alert").textContent).toBe(
     "There is no account for this email. Ask your admin for an invite.",
   )
 })
 
-test("a used or expired SSO return link explains itself", async () => {
+test("a used or expired SSO return link explains itself", () => {
   search = { error: "state_mismatch" }
-  await renderLogin()
+  renderLogin()
   expect(screen.getByRole("alert").textContent).toBe(
     "This sign-in link is no longer valid. Try again.",
   )
 })
 
-test("with SSO, everyone sees that a password may no longer work", async () => {
+test("with SSO, everyone sees that a password may no longer work", () => {
   const hint = /Your password may no longer work/
-  await renderLogin()
+  renderLogin()
   expect(screen.queryByText(hint)).toBeNull()
   cleanup()
   signInOptions = {
     ...noOptions,
     ssoProviders: [{ id: "oidc", name: "Authentik" }],
   }
-  await renderLogin()
+  renderLogin()
   expect(screen.getByText(hint)).toBeDefined()
 })
 
-test("SSO_ONLY leaves only the provider buttons", async () => {
+test("SSO_ONLY leaves only the provider buttons", () => {
   signInOptions = {
     ...noOptions,
     ssoProviders: [{ id: "oidc", name: "Authentik" }],
     ssoOnly: true,
   }
   search = { error: "account_not_linked" }
-  await renderLogin()
+  renderLogin()
   expect(
     screen.getAllByRole("button").map((button) => button.textContent),
   ).toEqual(["Continue with Authentik"])

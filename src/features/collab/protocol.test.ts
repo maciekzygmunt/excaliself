@@ -75,9 +75,9 @@ test("selectedElementIds is rebuilt, so a peer can't smuggle arbitrary values th
 })
 
 test("garbage and unknown types are ignored rather than thrown", () => {
+  expect(parseClientMessage('{"type":"UNKNOWN","payload":{}}')).toBeNull()
   expect(parseClientMessage("not json")).toBeNull()
   expect(parseClientMessage("[]")).toBeNull()
-  expect(parseClientMessage('{"type":"SCENE_UPDATE","payload":{}}')).toBeNull()
 })
 
 test("USER_FOLLOW names a target, and null says 'nobody'", () => {

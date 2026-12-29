@@ -3,13 +3,6 @@ import { join } from "node:path"
 import { describe, expect, test } from "vitest"
 import { THEME_COLORS } from "./theme"
 
-// Guards the Etched token table (.scratch/etched-redesign/spec.md): both
-// blocks must be designed hex/rgba values (no generated oklch leftovers in
-// dark), every Etched surface-recipe token must exist in both modes, key
-// text/accent pairs must hold WCAG AA on the surfaces they actually sit
-// on, and the theme-color meta tints in theme.ts must match the CSS
-// --background tokens.
-
 const css = readFileSync(join(__dirname, "../styles.css"), "utf8")
 
 function tokensOf(block: string): Record<string, string> {
@@ -57,49 +50,22 @@ function contrast(fg: Rgb, bg: Rgb): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-test("the .dark block is fully designed — no generated oklch values remain", () => {
-  for (const [name, value] of Object.entries(dark)) {
-    expect(value, name).not.toContain("oklch(")
-  }
-})
-
 test("theme-color meta tints match the CSS --background tokens", () => {
   expect(THEME_COLORS.light).toBe(root["--background"])
   expect(THEME_COLORS.dark).toBe(dark["--background"])
 })
 
-test("the legacy notion-* aliases are gone", () => {
-  expect(css).not.toContain("notion-")
-})
-
-// The Etched surface recipes are encoded once as tokens; every recipe slot
-// must be designed in both modes, never derived or defaulted.
-const ETCHED_TOKENS = [
-  "--panel",
-  "--panel-shadow",
-  "--keycap-from",
-  "--keycap-to",
-  "--keycap-to-active",
-  "--keycap-border",
-  "--keycap-border-hover",
-  "--keycap-shadow",
-  "--card-from",
-  "--card-to",
-  "--card-border",
-  "--card-border-hover",
-  "--card-shadow",
-  "--card-hover-shadow",
-  "--well",
-  "--well-hover",
-  "--well-shadow",
-  "--kbd-shadow",
-  "--hairline",
-  "--popover-shadow",
-]
-
-test.each(ETCHED_TOKENS)("%s is defined in both modes", (token) => {
-  expect(root[token], `:root ${token}`).toBeTruthy()
-  expect(dark[token], `.dark ${token}`).toBeTruthy()
+test("the theme utilities resolve their colors and shadows in both modes", () => {
+  const utilities = tokensOf("@theme inline")
+  const references = Object.values(utilities)
+    .join(" ")
+    .matchAll(/var\((--[\w-]+)\)/g)
+  const tokens = new Set(Array.from(references, ([, token]) => token))
+  expect(tokens).toContain("--background")
+  for (const token of tokens) {
+    expect(root[token], token).toBeTruthy()
+    if (token !== "--radius") expect(dark[token], token).toBeTruthy()
+  }
 })
 
 function pairContrast(

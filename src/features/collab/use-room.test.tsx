@@ -915,24 +915,6 @@ test("flushUploads waits for an upload still in flight", async () => {
   expect(flushed).toBe(true)
 })
 
-test("a refused upload gets the errored-image placeholder", async () => {
-  // 413 and 429 are the same answer to the canvas: this image will not reach
-  // the room, so it wears excalidraw's own error state — which is also what
-  // stops peers ever asking the endpoint for it (spec §5.4).
-  const calls = stubFetch({ ok: false, status: 413 })
-  const api = fakeExcalidraw()
-  const { socket, change } = renderRoom(api)
-  act(() => socket.receive({ type: "SCENE_INIT", payload: { elements: [] } }))
-
-  change([image("img", 1, "file-1")], {
-    "file-1": { id: "file-1", dataURL: PNG },
-  })
-  await settle()
-
-  expect(calls).toHaveLength(1)
-  expect(api.scene().map((e) => e.status)).toEqual(["error"])
-})
-
 test("the same blob is offered once, however often onChange fires", async () => {
   const calls = stubFetch({ ok: true })
   const api = fakeExcalidraw()

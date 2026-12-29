@@ -171,9 +171,10 @@ test("Enter ends the edit there and then", () => {
   )
 
   const input = screen.getByLabelText<HTMLInputElement>("Your name")
+  input.focus()
   typeInto(input, "Wren")
   fireEvent.keyDown(input, { key: "Enter" })
-  fireEvent.blur(input)
+  expect(document.activeElement).not.toBe(input)
   expect(onNameChange).toHaveBeenCalledWith("Wren")
 })
 

@@ -132,11 +132,13 @@ async function changeMembers(
   return [...saved, ...removed].map((row) => row.userId)
 }
 
-async function announceMembers(changed: string[]) {
+async function announceMembers(changed: string[], scope: "space" | "member") {
   // Each of them rejoins their open drawings, so no seat keeps a stale copy
   // of their spaces or permission.
   await Promise.all(changed.map((userId) => rejoinUser(rooms, userId)))
-  listUpdates.notify(SPACES_CHANGED)
+  // A space save can change the name or icon even when no members changed.
+  if (scope === "space") listUpdates.notify(SPACES_CHANGED)
+  else listUpdates.notify(SPACES_CHANGED, { to: changed })
   // They gained or lost the space's items.
   if (changed.length > 0)
     for (const update of [LISTS_CHANGED, TRASH_CHANGED] as const)
@@ -177,7 +179,7 @@ export const saveSpace = createServerFn({ method: "POST" })
       }
       return changeMembers(tx, id, data)
     })
-    await announceMembers(changed)
+    await announceMembers(changed, "space")
   })
 
 /** Gives one member a permission in a space, or takes them out (`null`). */
@@ -197,7 +199,7 @@ export const setSpaceMember = createServerFn({ method: "POST" })
         remove: permission ? [] : [userId],
       }),
     )
-    await announceMembers(changed)
+    if (changed.length > 0) await announceMembers(changed, "member")
   })
 
 /** Only an empty space, and never Team, so no drawing is ever orphaned. */

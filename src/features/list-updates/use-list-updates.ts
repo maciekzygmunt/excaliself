@@ -96,6 +96,16 @@ export function useListUpdates() {
       await queryClient.cancelQueries({ queryKey })
       refetch(queryKey)
     }
+    const refetchEdits = async (queryKey: QueryKey) => {
+      // Invalidation joins a first read and leaves loader prefetches running.
+      // Let it replace warm reads itself so Apply still awaits the new one.
+      await queryClient.cancelQueries({
+        queryKey,
+        predicate: (query) =>
+          !query.isActive() || query.state.data === undefined,
+      })
+      refetch(queryKey)
+    }
     const refetchLive = () => refetch(LIVE_KEY)
     // Badges show only in the member's spaces.
     const refetchSpaces = () => {
@@ -164,7 +174,7 @@ export function useListUpdates() {
       } else if (kind === TRASH_CHANGED) lists.add(refetchTrash)
       else if (kind === SPACES_CHANGED) lists.add(refetchSpaces)
       else if (kind === LIVE_CHANGED) refetchLive()
-      else if (kind === "edits") refetch([...EDITS_KEY, detail])
+      else if (kind === "edits") void refetchEdits([...EDITS_KEY, detail])
       else if (kind === "comments")
         comments.add(() =>
           restart(detail ? [...COMMENTS_KEY, detail] : COMMENTS_KEY),
@@ -178,7 +188,7 @@ export function useListUpdates() {
         receive(kind)
       // SPACES_CHANGED already refreshed badges unless a mutation queued it.
       if (queryClient.isMutating() > 0) refetchLive()
-      refetch(EDITS_KEY)
+      void refetchEdits(EDITS_KEY)
       library.add(() => restart(LIBRARY_KEY))
       comments.add(() => restart(COMMENTS_KEY))
     }

@@ -163,15 +163,19 @@ export async function requireSpaceEditor(
  * Team members are the instance's own people. Only they get the team library
  * and "members" share links; a member who is only in other spaces gets neither.
  */
-export async function isTeamMember(
-  db: Pick<Db, "select">,
-  userId: string,
-): Promise<boolean> {
-  const rows = await db
+export function teamMembership(db: Pick<Db, "select">, userId: string) {
+  return db
     .select({ id: spaces.id })
     .from(spaces)
     .leftJoin(spaceMembers, memberRowOf(userId))
     .where(and(eq(spaces.id, TEAM_SPACE), memberOf(userId)))
+}
+
+export async function isTeamMember(
+  db: Pick<Db, "select">,
+  userId: string,
+): Promise<boolean> {
+  const rows = await teamMembership(db, userId)
   return rows.length > 0
 }
 

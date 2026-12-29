@@ -40,7 +40,10 @@ import {
   type Revision,
   withEdit,
 } from "@/features/drawing-edits/apply"
-import { drawingEditQueryOptions } from "@/features/drawing-edits/queries"
+import {
+  drawingEditQueryOptions,
+  refreshAfterDecision,
+} from "@/features/drawing-edits/queries"
 import { decideDrawingEdit } from "@/features/drawing-edits/server"
 import type { Decision } from "@/features/drawing-edits/store"
 import { previewEmbedProps } from "@/features/embeds/EmbedFrame"
@@ -134,10 +137,7 @@ export function DrawingEditCard({ drawingId, excalidrawAPI, theme }: Props) {
     // The id rides along: the claim refetches the query to null mid-apply.
     mutationFn: (data: { id: string; decision: Decision }) =>
       decideDrawingEdit({ data }),
-    onSettled: () =>
-      queryClient.invalidateQueries({
-        queryKey: drawingEditQueryOptions(drawingId).queryKey,
-      }),
+    onSettled: () => refreshAfterDecision(queryClient, drawingId),
   })
 
   if (!edit || !excalidrawAPI) return null
