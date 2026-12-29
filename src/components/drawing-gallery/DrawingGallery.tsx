@@ -26,9 +26,12 @@ import { ListMotion } from "@/components/list-motion"
 import { LiveAvatarStack } from "@/components/live-badge"
 import { RenameDialog } from "@/components/rename-dialog"
 import {
-  SpaceLabel,
-  useCanEditSpace,
-  useMoveLabel,
+  canEditIn,
+  moveLabelFor,
+  SpaceLabelContent,
+  type SpaceLabelProps,
+  spaceLabelFor,
+  useSharedSpaces,
 } from "@/components/space-label"
 import {
   DropdownMenu,
@@ -146,6 +149,7 @@ export function DrawingGallery({
   const selection = useGallerySelection(order)
   const selecting = selection.selected.size > 0
   const live = useLiveDrawings()
+  const spaces = useSharedSpaces(!isPending && sorted.length > 0)
 
   const foldersById = useMemo(
     () => new Map((folders ?? []).map((folder) => [folder.id, folder])),
@@ -163,6 +167,21 @@ export function DrawingGallery({
 
   if (sorted.length === 0) return <ListMotion ids={order}>{empty}</ListMotion>
 
+  // Resolve each space once per render. Spread the values so memoized cards
+  // receive only strings and booleans, even after a permission change.
+  const bySpace = new Map<string, CardSpaceProps>()
+  function cardSpace(space: Drawing["space"]): CardSpaceProps {
+    const cached = bySpace.get(space)
+    if (cached) return cached
+    const props = {
+      canEdit: canEditIn(spaces, space),
+      moveLabel: onMoveToSpace ? moveLabelFor(spaces, space) : null,
+      ...(spaceLabels && spaceLabelFor(spaces, space)),
+    }
+    bySpace.set(space, props)
+    return props
+  }
+
   return (
     <ListMotion ids={order}>
       {/* Mount fade so the swap from skeletons isn't a single-frame pop.
@@ -175,7 +194,7 @@ export function DrawingGallery({
             folder={
               drawing.folderId ? foldersById.get(drawing.folderId) : undefined
             }
-            spaceLabel={spaceLabels}
+            {...cardSpace(drawing.space)}
             live={live.get(drawing.id) ?? null}
             onTrash={onTrash}
             onMoveToSpace={onMoveToSpace}
@@ -227,6 +246,11 @@ export function LoadingGrid({
   )
 }
 
+type CardSpaceProps = Partial<SpaceLabelProps> & {
+  canEdit: boolean
+  moveLabel: string | null
+}
+
 // Anchors can't nest, and the attribution chip is itself a link to the
 // folder page (spec §5.3) — so the card is a div with a stretched link to
 // the drawing, and the chip sits above it on its own z-layer.
@@ -236,17 +260,19 @@ export function LoadingGrid({
 const DrawingCard = memo(function DrawingCard({
   drawing,
   folder,
-  spaceLabel,
+  label,
+  iconKey,
+  canEdit,
+  moveLabel,
   live,
   onTrash,
   onMoveToSpace,
   checked,
   selecting,
   onToggle,
-}: {
+}: CardSpaceProps & {
   drawing: Drawing
   folder?: Folder
-  spaceLabel: boolean
   live: LiveDrawing | null
   onTrash: (drawing: Drawing) => void
   onMoveToSpace?: ((item: MoveSource, name: string) => void) | null
@@ -255,8 +281,6 @@ const DrawingCard = memo(function DrawingCard({
   /** Missing: the card can't be selected. */
   onToggle?: (id: string, extend: boolean) => void
 }) {
-  const moveLabel = useMoveLabel(drawing.space)
-
   return (
     <div
       data-motion-id={drawing.id}
@@ -297,9 +321,10 @@ const DrawingCard = memo(function DrawingCard({
           className="absolute bottom-2 left-2 animate-in fade-in-0 zoom-in-95 duration-200"
         />
         {/* On the preview, not the footer: the footer has no room left */}
-        {spaceLabel && (
-          <SpaceLabel
-            space={drawing.space}
+        {label !== undefined && iconKey && (
+          <SpaceLabelContent
+            label={label}
+            iconKey={iconKey}
             className="absolute top-2 right-2 h-5 rounded-[5px] bg-keycap-from px-1.5 text-[11px] font-medium text-muted-foreground shadow-keycap"
           />
         )}
@@ -333,6 +358,7 @@ const DrawingCard = memo(function DrawingCard({
         </div>
         <CardActions
           drawing={drawing}
+          canEdit={canEdit}
           onTrash={() => onTrash(drawing)}
           moveToSpace={
             onMoveToSpace && moveLabel
@@ -410,10 +436,12 @@ function CreatorAvatar({ creator }: { creator: Drawing["creator"] }) {
 // labels match the sidebar row menu.
 function CardActions({
   drawing,
+  canEdit,
   onTrash,
   moveToSpace,
 }: {
   drawing: Drawing
+  canEdit: boolean
   onTrash: () => void
   /** Hidden when the drawing has no other shared space to go to. */
   moveToSpace?: { label: string; onSelect: () => void }
@@ -423,7 +451,6 @@ function CardActions({
   const duplicateMutation = useDuplicateDrawing()
   const [renameOpen, setRenameOpen] = useState(false)
   const renameMounted = useOpenedOnce(renameOpen)
-  const canEdit = useCanEditSpace()(drawing.space)
 
   return (
     <>

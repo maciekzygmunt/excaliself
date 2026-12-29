@@ -7,7 +7,15 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest"
+import {
+  afterEach,
+  assert,
+  beforeAll,
+  beforeEach,
+  expect,
+  test,
+  vi,
+} from "vitest"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import type { Drawing } from "@/features/drawings/queries"
@@ -40,10 +48,7 @@ vi.mock("@/lib/relative-time", { spy: true })
 // The rename dialog also renames folders; cards never do.
 vi.mock("@/features/folders/server", () => ({ updateFolder: vi.fn() }))
 
-/**
- * Every card runs the live poll's `useQuery`, so it needs a client — and
- * `rerender` has to keep the same one, or the second render loses it.
- */
+// Keep the same query client across gallery renders.
 const render = (
   ui: React.ReactElement,
   // A member in Team only by default, so the move reads "Move to Team".
@@ -71,6 +76,7 @@ const render = (
   const result = renderBare(wrap(ui))
   return {
     ...result,
+    client,
     rerender: (node: React.ReactElement) => result.rerender(wrap(node)),
   }
 }
@@ -574,6 +580,63 @@ test("a card in a space the member can only view offers no change", () => {
   expect(
     screen.getAllByRole("menuitem").map((item) => item.textContent),
   ).toEqual(["Star", "Export .excalidraw"])
+})
+
+test("cards share one account observer, including when showing space labels", () => {
+  const drawings = ["a", "b", "c"].map((id) => makeDrawing({ id }))
+  const { client, rerender } = render(
+    <DrawingGallery {...defaultProps} drawings={drawings} isPending />,
+  )
+  const account = client.getQueryCache().find(currentUserQueryOptions())
+  expect(account?.getObserversCount()).toBe(0)
+  rerender(<DrawingGallery {...defaultProps} drawings={drawings} />)
+  expect(account?.getObserversCount()).toBe(1)
+  rerender(<DrawingGallery {...defaultProps} drawings={drawings} spaceLabels />)
+  expect(screen.getAllByTitle("Private")).toHaveLength(drawings.length)
+  expect(account?.getObserversCount()).toBe(1)
+  rerender(<DrawingGallery {...defaultProps} drawings={[]} />)
+  expect(account?.getObserversCount()).toBe(0)
+})
+
+test("an open card menu follows changes to space permissions", async () => {
+  const team: SharedSpace = {
+    id: "team",
+    name: null,
+    icon: null,
+    permission: "edit",
+  }
+  const design: SharedSpace = {
+    id: "design",
+    name: "Design",
+    icon: null,
+    permission: "edit",
+  }
+  const { client } = render(
+    <DrawingGallery
+      {...defaultProps}
+      drawings={[makeDrawing({ id: "d", space: "team" })]}
+      onMoveToSpace={vi.fn()}
+      spaceLabels
+    />,
+    [team, design],
+  )
+  openActions("Drawing d")
+  expect(screen.getByRole("menuitem", { name: "Move to Design" })).toBeTruthy()
+  const key = currentUserQueryOptions().queryKey
+  const user = client.getQueryData(key)
+  assert.isDefined(user)
+  client.setQueryData(key, {
+    ...user,
+    sharedSpaces: [{ ...team, permission: "view", name: "Studio" }, design],
+  })
+  await screen.findByTitle("Studio")
+  expect(
+    screen.getAllByRole("menuitem").map((item) => item.textContent),
+  ).toEqual(["Star", "Export .excalidraw"])
+
+  client.setQueryData(key, user)
+  await screen.findByRole("menuitem", { name: "Move to Design" })
+  expect(screen.getByRole("menuitem", { name: "Rename" })).toBeTruthy()
 })
 
 test("every card gets its own actions trigger", () => {
