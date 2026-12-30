@@ -153,6 +153,7 @@ export const defineRoomSocket = (
           peer,
           identity,
           env.LIVE_DRAWING_SEATS,
+          new URL(peer.request.url).searchParams.get("have"),
         )
         return { joining }
       }

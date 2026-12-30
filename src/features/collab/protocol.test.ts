@@ -321,6 +321,22 @@ test("an element missing what the merge rule reads rejects the whole delta", () 
   ).toBeNull()
 })
 
+test("a partial scene is never read as a whole one", () => {
+  const init = (payload: object) =>
+    parseServerMessage(
+      JSON.stringify({
+        type: "SCENE_INIT",
+        payload: { elements: [], ...payload },
+      }),
+    )?.payload
+  expect(init({ same: [0, 7], digest: "d" })).toEqual({
+    elements: [],
+    same: [0, 7],
+    digest: "d",
+  })
+  expect(init({ same: "all" })).toEqual({ elements: [], same: [], digest: "" })
+})
+
 test("the heartbeat round-trips as the smallest frame the protocol has", () => {
   expect(parseClientMessage('{"type":"PING","payload":{}}')).toEqual({
     type: "PING",
