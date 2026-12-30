@@ -520,6 +520,14 @@ test("the palette shows a single Empty trash context row above the globals", () 
   ])
 })
 
+test("when trash is empty the palette shows no context section", () => {
+  renderTrashPage(EMPTY_TRASH)
+  openPalette()
+
+  expect(screen.queryByRole("option", { name: "Empty trash" })).toBeNull()
+  expect(screen.getAllByRole("option")).toHaveLength(7)
+})
+
 test("the palette row closes into the count-aware dialog — nothing fires from the palette", async () => {
   vi.mocked(emptyTrash).mockResolvedValue(undefined)
   renderTrashPage()
