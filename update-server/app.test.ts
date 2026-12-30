@@ -74,3 +74,15 @@ test("made-up versions share one row past the daily limit", () => {
   expect(versions[0]).toEqual({ version: "other", checks: 100 })
   expect(versions[1]).toEqual({ version: "0.0.5", checks: 2 })
 })
+
+test("the website gets yesterday's count, once it reaches 100", async () => {
+  const instances = async () =>
+    (await fetch(`${origin}/v1/instances`)).json() as Promise<unknown>
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+  for (let i = 0; i < 200; i++) checks.record(today, "0.24.0", false)
+  for (let i = 0; i < 99; i++) checks.record(yesterday, "0.24.0", false)
+  expect(await instances()).toEqual({ instances: 0 })
+
+  checks.record(yesterday, "0.24.0", false)
+  expect(await instances()).toEqual({ instances: 100 })
+})
