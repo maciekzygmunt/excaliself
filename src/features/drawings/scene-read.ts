@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm"
 import type { Db } from "@/db"
-import { drawingFiles, drawings, PRIVATE_SPACE } from "@/db/schema"
+import { drawingFiles, drawings, PRIVATE_SPACE, shares } from "@/db/schema"
 import {
   finishRoomWrite,
   type RoomRegistry,
@@ -26,6 +26,10 @@ export async function readDrawingScene(
         storedFileIds: sql<string[]>`array(
           select ${drawingFiles.fileId} from ${drawingFiles}
           where ${drawingFiles.drawingId} = ${id}
+        )`,
+        hasEditLink: sql<boolean>`exists(
+          select from ${shares}
+          where ${shares.drawingId} = ${id} and ${shares.permission} = 'edit'
         )`,
       })
       .from(drawings)

@@ -330,3 +330,20 @@ test("unsharing protects a guest image through the final Room write and a failed
   ).toMatchObject({ status: "saved", missingFileIds: [] })
   expect(await stored(id)).toEqual(["guest-image"])
 })
+
+test("a read says whether a link lets guests edit", async () => {
+  const registry = createRoomRegistry(vi.fn(), vi.fn())
+  const read = async (id: string) =>
+    (await readDrawingScene(db, registry, owner, id))?.hasEditLink
+  const [unshared, viewed, edited] = [
+    await createDrawing(),
+    await createDrawing(),
+    await createDrawing(),
+  ]
+  await createShareLink(db, owner, viewed, "anyone", "view")
+  await createShareLink(db, owner, edited, "anyone", "edit")
+
+  expect(await read(unshared)).toBe(false)
+  expect(await read(viewed)).toBe(false)
+  expect(await read(edited)).toBe(true)
+})

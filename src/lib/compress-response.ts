@@ -3,7 +3,7 @@ import { brotliCompress, constants, gzip } from "node:zlib"
 
 /**
  * Set by a server fn whose answer may be compressed. Only for a long answer
- * that repeats nothing from the request, and where everyone whose text is in
+ * that repeats nothing from the request, and where everyone who can write in
  * it may read all of it: the size of a compressed answer tells a little about
  * its text (the BREACH attack). Pages and the drawings list mix private and
  * shared text, so they are never compressed.

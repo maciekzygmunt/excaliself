@@ -49,8 +49,11 @@ export const getDrawing = createServerFn({ method: "GET" })
   .validator((id: string) => id)
   .handler(async ({ data: id, context }) => {
     const userId = context.session.user.id
-    const drawing = await readDrawingScene(db, rooms, userId, id)
-    if (drawing && drawing.data.length > LONG_ANSWER)
+    const read = await readDrawingScene(db, rooms, userId, id)
+    if (!read) return null
+    const { hasEditLink, ...drawing } = read
+    // An edit link's guest writes next to old deletions that only members read.
+    if (!hasEditLink && drawing.data.length > LONG_ANSWER)
       setResponseHeader(COMPRESS_HEADER, "1")
     return drawing
   })
