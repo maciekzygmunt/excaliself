@@ -139,6 +139,9 @@ export function createDelivery(now: () => number = () => Date.now()) {
 
     isUnsaved: () => unsaved.size > 0,
 
+    /** Whether the Room has yet to confirm the latest edit of this element. */
+    isOwed: ({ id }: SceneElement) => unsaved.has(id),
+
     /**
      * Unsaved, and the Room's answer is late or won't come. `waiting`: edits
      * are about to go out, so it is too early to expect one.

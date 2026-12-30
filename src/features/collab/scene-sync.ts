@@ -129,10 +129,16 @@ export function createSceneBroadcaster(now: () => number = () => Date.now()) {
       return select(elements, false)
     },
 
-    /** Everything syncable, to repair a peer that missed a frame. */
-    full(elements: readonly SceneElement[]): SceneElement[] {
+    /**
+     * Everything syncable, sent before or not, to repair a Room that missed a
+     * frame. `isNeeded` narrows it to what a check found.
+     */
+    full(
+      elements: readonly SceneElement[],
+      isNeeded: (element: SceneElement) => boolean = () => true,
+    ): SceneElement[] {
       lastSceneVersion = Math.max(lastSceneVersion, getSceneVersion(elements))
-      return select(elements, true)
+      return select(elements.filter(isNeeded), true)
     },
 
     /**
