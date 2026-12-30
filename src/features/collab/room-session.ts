@@ -31,10 +31,12 @@ import {
   SCENE_UNREADABLE_CLOSE_REASON,
 } from "./protocol"
 import {
+  isSameEdit,
   orderByFractionalIndex,
   reconcileElements,
   shouldDiscardRemoteElement,
 } from "./reconcile"
+import { compareScene } from "./scene-check"
 import { withoutHeld } from "./scene-digest"
 import type { SaveState, StoredScene } from "./scene-store"
 import { isSyncableElement } from "./scene-sync"
@@ -100,6 +102,8 @@ export type Seat = {
   spaces: MemberSpaces
   /** Last frame time, for the ghost sweep. */
   lastSeenAt: number
+  /** Last answered SCENE_CHECK; 0 for none. */
+  checkedAt: number
   /** Said KEEPS_SELECTIONS. */
   keepsSelections: boolean
   /** Its last selection that wasn't too large to keep. */
@@ -509,6 +513,7 @@ export async function joinRoom(
     canEdit: identity.canEdit,
     spaces: identity.spaces,
     lastSeenAt: registry.now(),
+    checkedAt: 0,
     keepsSelections: false,
     selection: null,
     selectionDue: false,
@@ -649,12 +654,6 @@ export function exceedsRoomLimits(
     (after.length > before.length || bytes > sceneBytes(before))
   )
 }
-
-/** The same edit: a merge would keep either. The index can move on its own. */
-const isSameEdit = (a: SceneElement, b: SceneElement) =>
-  a.version === b.version &&
-  a.versionNonce === b.versionNonce &&
-  a.index === b.index
 
 /**
  * Merges a delta; others get what changed, the sender only its corrections.
@@ -800,6 +799,9 @@ function relayCursor(
   )
 }
 
+/** A tab checks every 20 seconds at most; each one costs a pass over the scene. */
+export const MIN_CHECK_GAP_MS = 5_000
+
 /** `evicted`: the seat is gone, so the transport must close to make it rejoin. */
 export type FrameOutcome = "ok" | "evicted"
 
@@ -875,6 +877,22 @@ export async function receiveFromPeer(
       seat.keepsSelections = true
       for (const other of room.seats.values()) other.selectionDue = true
       return "ok"
+
+    case "SCENE_CHECK": {
+      await room.loaded
+      if (!room.seats.has(peer.id)) return "evicted"
+      const now = registry.now()
+      if (now - seat.checkedAt < MIN_CHECK_GAP_MS) return "ok"
+      seat.checkedAt = now
+      peer.send(
+        frameOf({
+          type: "SCENE_CHECKED",
+          payload: compareScene(message.payload.hashes, sceneOf(room), now),
+        }),
+      )
+      closeIfBehind(room, peer)
+      return "ok"
+    }
 
     case "MOUSE_LOCATION":
       relayCursor(

@@ -38,6 +38,7 @@ import {
   SCENE_UNREADABLE_CLOSE_CODE,
 } from "./protocol"
 import { type RoomPath, roomSocketUrl } from "./room-url"
+import { differsIn, hashScene, type SceneDifference } from "./scene-check"
 import { digestScene, withHeld } from "./scene-digest"
 import {
   createSceneBroadcaster,
@@ -50,6 +51,12 @@ import { useRoomFiles } from "./use-room-files"
 
 /** Drop (not queue) cursor/viewport frames past this; they supersede themselves. */
 const BACKPRESSURE_BYTES = 8 * 1024
+
+/** How long the Room has to answer a check. */
+export const CHECK_TIMEOUT_MS = 10_000
+
+/** How often a tab looks again after it had to repair something. */
+const MAX_RECHECKS = 2
 
 /** How often `unsaved` is worked out. */
 const UNSAVED_CHECK_MS = 1_000
@@ -154,6 +161,10 @@ export function useRoom(options: {
   /** Waiting in `flushScene`. */
   const flushedRef = useRef<(() => void)[]>([])
   const fullSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const checkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const recheckRef = useRef(0)
+  /** The latest `takeEdits`, which queues the check that needs it. */
+  const takeEditsRef = useRef((_: readonly OrderedExcalidrawElement[]) => {})
   const pointersRef = useRef(new Map<string, PointerUpdate>())
   /** The selection last sent on this connection. Null `ids`: none yet. */
   const selectionRef = useRef<{
@@ -287,15 +298,40 @@ export function useRoom(options: {
     })
   }, [settleFlushes, mergeIncoming])
 
-  /** Re-sends the full scene once after a broadcast; an idle room stays quiet. */
-  const queueFullSync = useCallback(() => {
+  /** Re-sends the full scene, unless the Room answers the check in time. */
+  const awaitCheck = useCallback(() => {
+    if (checkTimerRef.current !== null) clearTimeout(checkTimerRef.current)
+    checkTimerRef.current = setTimeout(() => {
+      checkTimerRef.current = null
+      // The check still waits its turn on a slow uplink.
+      if (isBackedUp()) return awaitCheck()
+      mergeIncoming()
+      const elements = apiRef.current?.getSceneElementsIncludingDeleted()
+      if (!elements) return
+      // As in `answerCheck`.
+      takeEditsRef.current(elements)
+      sendScene(broadcasterRef.current.full(elements))
+    }, CHECK_TIMEOUT_MS)
+  }, [sendScene, isBackedUp, mergeIncoming])
+
+  const queueCheck = useCallback(() => {
     if (fullSyncTimerRef.current !== null) return
     fullSyncTimerRef.current = setTimeout(() => {
       fullSyncTimerRef.current = null
+      // Edits that wait would look like a difference.
+      mergeIncoming()
       const elements = apiRef.current?.getSceneElementsIncludingDeleted()
-      if (elements) sendScene(broadcasterRef.current.full(elements))
+      if (!elements) return
+      const hashes = hashScene(elements, Date.now())
+      if (send({ type: "SCENE_CHECK", payload: { hashes } })) awaitCheck()
     }, SYNC_FULL_SCENE_INTERVAL_MS)
-  }, [sendScene])
+  }, [send, awaitCheck, mergeIncoming])
+
+  /** Checks the scene after a change here; an idle room stays quiet. */
+  const queueFullSync = useCallback(() => {
+    recheckRef.current = MAX_RECHECKS
+    queueCheck()
+  }, [queueCheck])
 
   // Deltas wait for SCENE_INIT, or the catch-up would skip edits made while
   // dialing.
@@ -304,10 +340,14 @@ export function useRoom(options: {
       if (canvasReadyRef.current) deliveryRef.current.changed(elements)
       if (!sceneInitializedRef.current) return
       const delta = broadcasterRef.current.delta(elements)
-      if (delta && sendScene(delta)) queueFullSync()
+      if (!delta) return
+      sendScene(delta)
+      // Also if nothing went out: the check must not rely on what did.
+      queueFullSync()
     },
     [sendScene, queueFullSync],
   )
+  takeEditsRef.current = takeEdits
 
   const onChange = useCallback(
     (
@@ -355,6 +395,27 @@ export function useRoom(options: {
     applyRemoteScene(remote, restored, false)
     settleFlushes()
   }
+
+  /** Sends what differs. The Room has seen all this tab sent before the check. */
+  const answerCheck = useCallback(
+    (difference: SceneDifference) => {
+      if (checkTimerRef.current !== null) clearTimeout(checkTimerRef.current)
+      checkTimerRef.current = null
+      mergeIncoming()
+      const elements = apiRef.current?.getSceneElementsIncludingDeleted()
+      if (!elements) return
+      // An edit `onChange` has yet to report would go out here unnoticed.
+      takeEdits(elements)
+      const differs = differsIn(difference)
+      const needed = broadcasterRef.current.full(
+        elements,
+        (element) => deliveryRef.current.isOwed(element) || differs(element),
+      )
+      // What went out may be lost too, or refused, so not forever.
+      if (sendScene(needed) && recheckRef.current-- > 0) queueCheck()
+    },
+    [sendScene, takeEdits, queueCheck, mergeIncoming],
+  )
 
   const applyToCanvas = useCallback(
     (message: CanvasMessage) => {
@@ -426,6 +487,10 @@ export function useRoom(options: {
     if (fullSyncTimerRef.current !== null) {
       clearTimeout(fullSyncTimerRef.current)
       fullSyncTimerRef.current = null
+    }
+    if (checkTimerRef.current !== null) {
+      clearTimeout(checkTimerRef.current)
+      checkTimerRef.current = null
     }
     broadcasterRef.current = createSceneBroadcaster()
     deliveryRef.current.disconnected()
@@ -540,6 +605,10 @@ export function useRoom(options: {
             settleFlushes()
             return
 
+          case "SCENE_CHECKED":
+            answerCheck(message.payload)
+            return
+
           case "SELECTION_ACK":
             if (message.payload.seq === selectionRef.current.seq)
               selectionRef.current.acknowledged = true
@@ -645,6 +714,7 @@ export function useRoom(options: {
     setRoster,
     queueCollaborators,
     applyToCanvas,
+    answerCheck,
     forgetConnection,
     settleFlushes,
   ])
