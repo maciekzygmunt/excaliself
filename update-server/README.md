@@ -15,8 +15,8 @@ The counts are an estimate, because anyone can send a request. At most 20 checks
 day count from one IP address (one /64 for IPv6). The addresses are kept in
 memory for that day only.
 
-The website shows yesterday's count from `GET /v1/instances`. It is rounded down
-to 50, and is 0 below 100, which hides it.
+The website shows yesterday's count from `GET /v1/instances`. It is 0
+below 100, which hides it.
 
 ## See the counts
 

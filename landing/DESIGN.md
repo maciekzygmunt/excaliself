@@ -62,7 +62,7 @@ Everything runs on GSAP's ticker; native scroll (no Lenis, so anchors and find-i
 ```
 HERO (poster + diagram, sticky 165svh on desktop)
 | H1 mega, cols 1-8                     | lede + CTAs, cols 9-12 |
-|                                       | "100+ self-hosted instances", handwritten |
+|                                       | "116+ self-hosted instances", handwritten |
 | [drawings]  ──→  ┊ [Excaliself] ──→ (Postgres) ┊   full width  |
 
 TOUR (annotated screenshot)

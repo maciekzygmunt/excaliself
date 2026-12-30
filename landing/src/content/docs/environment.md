@@ -91,7 +91,7 @@ The request carries two things: the version you run, and whether it is this
 instance's first check. There is no instance ID, and nothing about your members,
 your drawings, or the URL you run at. The update server counts these requests, which
 is how we know roughly how many instances run. [Our website](https://excaliself.com/)
-shows yesterday's count, rounded down. To limit fake requests, it keeps IP
+shows yesterday's count. To limit fake requests, it keeps IP
 addresses in memory for the day, and never saves them.
 
 It is on by default. Nothing is sent before the first account exists, or in
