@@ -29,7 +29,7 @@ export const BIG_BATCH_BYTES = 128 * 1024
 const BURST_BYTES = INBOUND_BYTE_BURST / 2
 const BYTES_PER_MS = (INBOUND_BYTES_PER_SECOND * 0.9) / 1000
 
-/** One per connection. Sizes are string lengths, close enough to bytes here. */
+/** One per connection. Sizes are in bytes, as the Room counts them. */
 export function createSendPace(now: () => number = () => performance.now()) {
   /** Frame number → size, oldest first. */
   const unanswered = new Map<number, number>()

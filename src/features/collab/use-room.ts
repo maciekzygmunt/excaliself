@@ -22,6 +22,7 @@ import { createReconnectBackoff } from "@/lib/socket/backoff"
 import { createHeartbeat, type Heartbeat } from "@/lib/socket/heartbeat"
 import { toCollaborators } from "./collaborators"
 import { createDelivery } from "./delivery"
+import { utf8ByteLength } from "./frame-cap"
 import type {
   ClientMessage,
   Participant,
@@ -257,7 +258,8 @@ export function useRoom(options: {
         nextSeqRef.current = frame.seq + 1
         if (!sendFrame(frame.json)) continue
         deliveryRef.current.sent(frame.seq, frame.elements)
-        if (areEdits) paceRef.current.sent(frame.seq, frame.json.length)
+        if (areEdits)
+          paceRef.current.sent(frame.seq, utf8ByteLength(frame.json))
         sent = true
       }
       return sent

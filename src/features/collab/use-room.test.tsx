@@ -953,8 +953,8 @@ const SPACE_MS = 200
 /** Element versions per frame. */
 const versionsSent = (socket: FakeSocket) =>
   socket.scenesSent.map((sent) => sent.map((e) => `${e.id}${e.version}`))
-/** Enough for one unanswered frame to hold back the next edits. */
-const customData = { text: "x".repeat(MAX_UNANSWERED_BYTES) }
+/** Enough for one unanswered frame to hold back the next edits: 3 bytes each. */
+const customData = { text: "語".repeat(Math.ceil(MAX_UNANSWERED_BYTES / 3)) }
 
 /** A joined tab that has just sent "a2", too big for more to follow it. */
 function behindRoom() {
