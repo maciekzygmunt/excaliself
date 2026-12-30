@@ -6,6 +6,7 @@ import Sketch from "../components/Sketch.astro"
 import StarCount from "../components/StarCount.astro"
 import Terminal from "../components/Terminal.astro"
 import HeroDiagram from "../components/HeroDiagram.astro"
+import InstanceCount from "../components/InstanceCount.astro"
 import Tour from "../components/Tour.astro"
 import { Image } from "astro:assets"
 import { author } from "../lib/blog"
@@ -234,6 +235,7 @@ const stepArrow = (i: number) => arrow([[20, 2], [22, 26], [20, 50]], { seed: 33
               <a href="#try" class="link font-medium text-ink">Try locally</a> first. You need Docker, and the preview data
               is gone when the container stops.
             </p>
+            <InstanceCount />
           </div>
         </div>
         <div class="hero-diagram mt-10 md:mt-12">
