@@ -47,6 +47,12 @@ export function openChecks(path: string) {
            FROM checks GROUP BY day ORDER BY day DESC LIMIT ?`,
         )
         .all(limit) as DayStats[],
+    /** Checks on one day, 0 if there were none. */
+    active: (day: string) =>
+      Number(
+        db.prepare("SELECT sum(checks) AS n FROM checks WHERE day = ?").get(day)
+          ?.n,
+      ),
     versions: (day: string) =>
       db
         .prepare(

@@ -1,0 +1,22 @@
+---
+// "100+ self-hosted instances", linked to how they are counted. Ships the build-time count; the browser swaps
+// in the live one. Stays hidden until there is a count to show.
+import { fetchInstances, formatInstances } from "../lib/instances"
+
+const count = await fetchInstances()
+---
+
+<p data-instances hidden={!count} class="hand text-xl text-pen">
+  <a href="/docs/environment/#update-check" class="link"><span data-instances-count>{count && formatInstances(count)}</span> self-hosted instances</a>
+</p>
+
+<script>
+  import { fetchInstances, formatInstances } from "../lib/instances"
+
+  fetchInstances().then((count) => {
+    const el = document.querySelector<HTMLElement>("[data-instances]")
+    if (count === null || !el) return
+    el.querySelector("[data-instances-count]")!.textContent = formatInstances(count)
+    el.hidden = count === 0
+  })
+</script>

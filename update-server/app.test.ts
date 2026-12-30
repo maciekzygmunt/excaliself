@@ -1,7 +1,7 @@
 // @vitest-environment node
 import type { AddressInfo } from "node:net"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { createApp } from "./app"
+import { createApp, publicCount } from "./app"
 import { openChecks } from "./checks"
 import { createDailyLimit } from "./limit"
 
@@ -73,4 +73,18 @@ test("made-up versions share one row past the daily limit", () => {
   expect(versions).toHaveLength(201)
   expect(versions[0]).toEqual({ version: "other", checks: 100 })
   expect(versions[1]).toEqual({ version: "0.0.5", checks: 2 })
+})
+
+test("the website gets yesterday's count, rounded down", async () => {
+  const instances = async () =>
+    (await fetch(`${origin}/v1/instances`)).json() as Promise<unknown>
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+  for (let i = 0; i < 200; i++) checks.record(today, "0.24.0", false)
+  expect(await instances()).toEqual({ instances: 0 })
+
+  for (let i = 0; i < 116; i++) checks.record(yesterday, "0.24.0", false)
+  expect(await instances()).toEqual({ instances: 100 })
+  expect([99, 100, 149, 150, 1234].map(publicCount)).toEqual([
+    0, 100, 100, 150, 1200,
+  ])
 })
