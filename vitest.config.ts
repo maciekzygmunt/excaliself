@@ -26,7 +26,11 @@ export default defineConfig({
         test: {
           name: "node",
           environment: "node",
-          include: ["src/**/*.test.ts", "update-server/*.test.ts"],
+          include: [
+            "src/**/*.test.ts",
+            "update-server/*.test.ts",
+            "scripts/*.test.ts",
+          ],
         },
       },
       {

@@ -2,12 +2,12 @@
  * Collab websocket smoke test against a running instance. Run after any
  * nitro/TanStack Start bump, in dev and the container. See docs/collab-websocket-smoke-test.md.
  *
- *   pnpm smoke:ws                       # mints a token from DATABASE_URL
- *   pnpm smoke:ws --token <share-token> # uses a link from the Share dialog
+ *   pnpm smoke:ws                       # adds, then deletes, its own drawing in DATABASE_URL
+ *   pnpm smoke:ws --token <share-token> # writes to that link's drawing: use a disposable one
  *   pnpm smoke:ws --url http://localhost:3000 --token <share-token>
  */
 
-import { randomBytes, randomUUID } from "node:crypto"
+import { randomBytes } from "node:crypto"
 import { config as loadEnv } from "dotenv"
 import { Client } from "pg"
 import {
@@ -19,6 +19,7 @@ import {
   ROOM_FULL_CLOSE_CODE,
 } from "../src/features/collab/protocol"
 import { MAX_ROOM_PARTICIPANTS } from "../src/features/collab/room-session"
+import { createDisposableShare, deleteDisposableShare } from "./ws-smoke-share"
 
 loadEnv()
 
@@ -176,6 +177,19 @@ const scribble = (version: number, versionNonce = 1): WireElement => ({
 const findElement = (frame: Frame, id: string) =>
   elementsOf(frame).find((element) => element.id === id)
 
+async function withDatabase<T>(
+  connectionString: string,
+  run: (client: Client) => Promise<T>,
+): Promise<T> {
+  const client = new Client({ connectionString })
+  await client.connect()
+  try {
+    return await run(client)
+  } finally {
+    await client.end()
+  }
+}
+
 // --- the checks --------------------------------------------------------
 
 /** A check this environment can't run; reported, not failed. */
@@ -188,9 +202,7 @@ async function storedScene(
   const connectionString = process.env.DATABASE_URL
   if (!connectionString)
     throw new Skipped("needs DATABASE_URL to read the stored drawing")
-  const client = new Client({ connectionString })
-  await client.connect()
-  try {
+  return withDatabase(connectionString, async (client) => {
     const { rows } = await client.query<{ data: string | null }>(
       `select d.data from drawings d
          join shares s on s."drawingId" = d.id
@@ -203,9 +215,7 @@ async function storedScene(
       appState?: unknown
     }
     return { elements: parsed.elements ?? [], appState: parsed.appState }
-  } finally {
-    await client.end()
-  }
+  })
 }
 
 const checks: {
@@ -513,38 +523,37 @@ const checks: {
 
 // --- token provisioning ------------------------------------------------
 
-async function mintToken(): Promise<{
+/** A drawing of the run's own. Anything that stops it stops the run. */
+async function provisionToken(): Promise<{
   token: string
   cleanup: () => Promise<void>
 }> {
   const connectionString = process.env.DATABASE_URL
   if (!connectionString)
     throw new Error(
-      "pass --token <share-token>, or set DATABASE_URL so one can be minted",
+      "set DATABASE_URL so a disposable drawing can be created, or pass --token <share-token> for a drawing you can afford to change",
     )
 
-  const client = new Client({ connectionString })
-  await client.connect()
-  const { rows } = await client.query<{ id: string }>(
-    `select id from drawings where "deletedAt" is null order by "updatedAt" desc limit 1`,
+  const { drawingId, token } = await withDatabase(
+    connectionString,
+    createDisposableShare,
   )
-  if (rows.length === 0)
-    throw new Error("no live drawing to share — create one in the app first")
+  console.log(`  created disposable drawing ${drawingId}`)
 
-  const token = randomBytes(32).toString("hex")
-  await client.query(
-    `insert into shares (id, token, "drawingId", audience, "createdAt")
-     values ($1, $2, $3, 'anyone', now())
-     on conflict ("drawingId") do update set token = excluded.token, audience = 'anyone'`,
-    [randomUUID(), token, rows[0].id],
-  )
-  console.log(`  minted an anyone-audience share for drawing ${rows[0].id}`)
-
+  let deleting: Promise<void> | undefined
   return {
     token,
-    cleanup: async () => {
-      await client.query(`delete from shares where token = $1`, [token])
-      await client.end()
+    // Shared by every caller, so none exits while another still deletes. A new
+    // connection, as the first may not outlive the checks.
+    cleanup: () => {
+      deleting ??= withDatabase(connectionString, (client) =>
+        deleteDisposableShare(client, drawingId),
+      ).catch((error: Error) => {
+        throw new Error(
+          `could not delete disposable drawing ${drawingId}, delete it by hand: ${error.message}`,
+        )
+      })
+      return deleting
     },
   }
 }
@@ -555,9 +564,27 @@ async function main() {
   const args = parseArgs(process.argv.slice(2))
   console.log(`ws smoke test against ${args.url}`)
 
-  const minted = args.token ? null : await mintToken()
-  const token = args.token ?? minted?.token
-  if (!token) throw new Error("no share token")
+  if (args.token)
+    console.warn("  ! --token: the checks write to this link's drawing")
+  const provisioning = args.token
+    ? Promise.resolve({ token: args.token, cleanup: async () => {} })
+    : provisionToken()
+
+  // These skip the `finally` below. Set before the drawing exists, so none is
+  // left behind.
+  const stop = () =>
+    provisioning
+      .then(({ cleanup }) => cleanup())
+      .catch((error: Error) => console.error(error.message))
+      .finally(() => process.exit(1))
+  process.once("SIGINT", stop)
+  process.once("SIGTERM", stop)
+  process.on("uncaughtException", (error) => {
+    console.error(error)
+    void stop()
+  })
+
+  const { token, cleanup } = await provisioning
 
   let failed = 0
   try {
@@ -583,7 +610,7 @@ async function main() {
       }
     }
   } finally {
-    await minted?.cleanup()
+    await cleanup()
   }
 
   if (failed > 0) {

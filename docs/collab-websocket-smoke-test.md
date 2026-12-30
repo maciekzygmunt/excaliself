@@ -37,9 +37,16 @@ instance:
 
 ## Running it
 
-The script needs a share token. With `DATABASE_URL` set it mints one for the
-most recently edited live drawing (audience `anyone`) and deletes the row
-afterwards; otherwise pass a token from the Share dialog's link.
+With `DATABASE_URL` set to the instance's database, the script creates its own
+drawing with a guest link, runs against it, and deletes both afterwards, also
+when a check fails or you stop it. That drawing is in no member's lists, and
+existing drawings and links are not touched. If it cannot create the drawing,
+it stops. If it cannot delete it, for example because it was killed, delete the
+drawing with the id it printed.
+
+`--token` takes a token from a Share dialog link instead. **The checks write to
+that link's drawing**, so only pass one you can afford to change. The link
+needs to be open to anyone and allow editing.
 
 ```sh
 # dev
@@ -51,8 +58,11 @@ pnpm build
 node .output/server/index.mjs
 pnpm smoke:ws
 
-# a different host/port, or a token you already have
-pnpm smoke:ws --url http://localhost:3000 --token <share-token>
+# a different host/port
+pnpm smoke:ws --url http://localhost:3100
+
+# a disposable drawing you shared yourself; it receives writes
+pnpm smoke:ws --token <share-token>
 ```
 
 ### Against the container
