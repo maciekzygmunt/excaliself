@@ -6,8 +6,8 @@
  * remote edit is echoed back or a local one is dropped on the floor.
  */
 
-import type { Collaborator } from "@excalidraw/excalidraw/types"
-import { act, cleanup, render } from "@testing-library/react"
+import type { AppState, Collaborator } from "@excalidraw/excalidraw/types"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SIGNED_OUT_CLOSE_CODE } from "@/features/list-updates/protocol"
 import { RECONNECT_MAX_DELAY_MS } from "@/lib/socket/backoff"
@@ -15,6 +15,7 @@ import {
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_TIMEOUT_MS,
 } from "@/lib/socket/heartbeat"
+import { ACTIVE_MS, INPUT_EVENTS } from "./activity"
 import { SLOW_ACK_MS } from "./delivery"
 import { PARTICIPANT_COLORS } from "./identity"
 import { SLOW_MERGES } from "./incoming"
@@ -214,7 +215,9 @@ function fakeExcalidraw(initial: SceneElement[] = [], files: FakeFiles = {}) {
     onChange: (_elements: readonly SceneElement[]) => {},
     getSceneElementsIncludingDeleted: () => scene,
     selectedElementIds: {} as Record<string, true>,
+    appState: {} as { [K in keyof AppState]?: unknown },
     getAppState: () => ({
+      ...api.appState,
       collaborators: new Map(),
       selectedElementIds: api.selectedElementIds,
     }),
@@ -1961,26 +1964,67 @@ test("a hidden tab never rests, as its timers are held back", () => {
   expect(versionsOf(api.scene())).toEqual({ a: 6 })
 })
 
-test.each([
-  "pointerdown",
-  "pointerup",
-  "keydown",
-  "copy",
-  "cut",
-  "paste",
-  "drop",
-])("a %s acts on a scene with the waiting edits", (type) => {
-  const { api, socket } = busyRoom()
-  let seen: unknown
-  const read = () => {
-    seen = versionsOf(api.scene())
+test.each(INPUT_EVENTS)(
+  "a %s acts on a scene with the waiting edits",
+  (type) => {
+    const { api, socket } = busyRoom()
+    let seen: unknown
+    const read = () => {
+      seen = versionsOf(api.scene())
+    }
+    document.body.addEventListener(type, read, { once: true })
+    act(() => {
+      socket.receive(update(element("a", 6)))
+      document.body.dispatchEvent(new Event(type, { bubbles: true }))
+    })
+    expect(seen).toEqual({ a: 6 })
+  },
+)
+
+/** Edits that come too fast for the canvas each show as they arrive. */
+function expectNoWait({ api, socket }: ReturnType<typeof joinedRoom>) {
+  for (let version = 6; version < 6 + 2 * SLOW_MERGES; version++) {
+    act(() => socket.receive(update(element("a", version))))
+    expect(versionsOf(api.scene())).toEqual({ a: version })
   }
-  document.body.addEventListener(type, read, { once: true })
-  act(() => {
-    socket.receive(update(element("a", 6)))
-    document.body.dispatchEvent(new Event(type, { bubbles: true }))
+}
+
+test("a shape held still takes the edits that arrive, so a drag on keeps them", () => {
+  const room = busyRoom()
+  fireEvent.pointerDown(document.body, { pointerId: 1 })
+  elapse(ACTIVE_MS)
+  expectNoWait(room)
+  // The release may be handled late too.
+  fireEvent.pointerUp(document.body, { pointerId: 1 })
+  act(() => room.socket.receive(update(element("a", 20))))
+  expect(versionsOf(room.api.scene())).toEqual({ a: 20 })
+})
+
+test.each([
+  { cursorButton: "down" },
+  { editingTextElement: {} },
+  { multiElement: {} },
+  { selectedLinearElement: { isEditing: true } },
+  { croppingElementId: "a" },
+  { editingFrame: "a" },
+])("no edit waits during %o", (appState) => {
+  const room = busyRoom()
+  room.api.appState = appState
+  elapse(REST_MS)
+  expectNoWait(room)
+})
+
+test("a merge that throws as the connection drops doesn't stop the next dial", () => {
+  const { api, socket, latest } = busyRoom()
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {})
+  act(() => socket.receive(update(element("a", 6))))
+  api.updateScene.mockImplementation(({ elements }) => {
+    if (elements) throw new Error("unreadable")
   })
-  expect(seen).toEqual({ a: 6 })
+  act(() => socket.close(1006))
+  expect(logged).toHaveBeenCalledOnce()
+  waitOutBackoff()
+  expect(latest()).not.toBe(socket)
 })
 
 test("an edit waiting as an image is stored doesn't undo its saved status", async () => {
@@ -2031,7 +2075,8 @@ test("the check of the scene counts the edits still waiting", () => {
 })
 
 test("a tab and its Room agree after edits cross in any order", () => {
-  for (let seed = 1; seed <= 100; seed++) {
+  let waits = 0
+  for (let seed = 1; seed <= 200; seed++) {
     let state = seed
     const below = (n: number) => {
       state = (state * 48271) % 2147483647
@@ -2055,8 +2100,37 @@ test("a tab and its Room agree after edits cross in any order", () => {
     slowMerges(api, () => (isSlow ? 20 + below(40) : below(10)))
     let read = 0
     let connected = false
+    // The person works for a while, then only watches.
+    let isWatching = false
+    let isPressed = false
+    let idleSince = 0
+    const input = (type: string) => {
+      idleSince = performance.now()
+      fireEvent(document.body, new PointerEvent(type, { bubbles: true }))
+    }
+    // What the Room sent this tab. On `main` it is all on the canvas.
+    const sent = new Map<string, SceneElement>()
+    const isBehind = (id: string) => {
+      const theirs = sent.get(id)
+      const mine = api.scene().find((e) => e.id === id)
+      return (
+        !!theirs &&
+        !!mine &&
+        mine.versionNonce !== theirs.versionNonce &&
+        !shouldDiscardRemoteElement({}, mine, theirs)
+      )
+    }
+    const editHere = (id: string) => {
+      const isActive =
+        isPressed || performance.now() - idleSince < ACTIVE_MS - 1
+      if (!isActive || below(3) === 0) input("keydown")
+      // Else it would undo what someone else did to the same element.
+      expect(isBehind(id), `seed ${seed}`).toBe(false)
+      change(api.scene().map((e) => (e.id === id ? edited(e) : e)))
+    }
     const join = () => {
       connected = true
+      for (const e of inRoom.values()) sent.set(e.id, e)
       read = latest().sent.length
       act(() =>
         latest().receive({
@@ -2096,15 +2170,27 @@ test("a tab and its Room agree after edits cross in any order", () => {
         const theirs = edited(inRoom.get(id) as SceneElement)
         byOthers.add(theirs.versionNonce)
         inRoom.set(id, theirs)
-        if (connected) act(() => latest().receive(update(theirs)))
-      } else if (action < 11)
-        change(api.scene().map((e) => (e.id === id ? edited(e) : e)))
-      else if (action < 15) act(() => vi.advanceTimersByTime(below(40)))
+        if (connected) {
+          sent.set(id, theirs)
+          act(() => latest().receive(update(theirs)))
+          if (isBehind(id)) waits++
+        }
+      } else if (action < 11) {
+        if (!isWatching) editHere(id)
+      } else if (action === 11) {
+        if (isWatching) continue
+        isPressed = !isPressed
+        input(isPressed ? "pointerdown" : "pointerup")
+      } else if (action < 15) act(() => vi.advanceTimersByTime(below(40)))
       else if (action < 18) {
         if (connected && read < latest().sent.length) roomReadsOne()
       } else if (action === 18) {
         hideTab(below(3) === 0)
         isSlow = below(3) > 0
+        isWatching = !isWatching
+        if (isPressed) input("pointerup")
+        isPressed = false
+        act(() => vi.advanceTimersByTime(ACTIVE_MS))
       } else if (!connected) rejoin()
       else {
         // What the Room hasn't read is lost.
@@ -2122,6 +2208,7 @@ test("a tab and its Room agree after edits cross in any order", () => {
     hideTab(false)
     sockets = []
   }
+  expect(waits).toBeGreaterThan(100)
 })
 
 test("a cursor carries the selection until the Room has it, and after a change", () => {

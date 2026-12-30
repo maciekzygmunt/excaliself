@@ -16,10 +16,14 @@ export const MAX_REST_MS = 200
  * the canvas has caught up, it rests after each merge for as long as that
  * took, and the edits that arrive meanwhile merge together.
  *
+ * Nothing waits while `mustMerge`. A change made here to an element beats an
+ * edit of it that still waits, so the two may never exist together.
+ *
  * Only the newest copy of an element waits, by the merge's own rule.
  */
 export function createIncomingEdits(
   merge: (sent: SceneElement[], restored: SceneElement[]) => void,
+  mustMerge: () => boolean,
 ) {
   const waiting = new Map<
     string,
@@ -55,10 +59,15 @@ export function createIncomingEdits(
     if (waiting.size === 0) return
     const edits = [...waiting.values()]
     waiting.clear()
-    merge(
-      edits.map((edit) => edit.sent),
-      edits.flatMap((edit) => edit.restored ?? []),
-    )
+    // Whoever asked goes on, such as a dropped connection that dials again.
+    try {
+      merge(
+        edits.map((edit) => edit.sent),
+        edits.flatMap((edit) => edit.restored ?? []),
+      )
+    } catch (error) {
+      console.error("[collab] could not merge the Room's edits", error)
+    }
   }
 
   const mergeWaiting = () => {
@@ -66,8 +75,10 @@ export function createIncomingEdits(
     timer = null
     if (waiting.size === 0) return
     const startedAt = performance.now()
-    // A hidden tab has nothing to keep smooth, and its timers are held back.
-    if (document.hidden) return flush()
+    if (mustMerge()) {
+      costs = []
+      return flush()
+    }
     if (startedAt < restUntil) {
       timer = setTimeout(mergeWaiting, restUntil - startedAt)
       return

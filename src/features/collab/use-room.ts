@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { SIGNED_OUT_CLOSE_CODE } from "@/features/list-updates/protocol"
 import { createReconnectBackoff } from "@/lib/socket/backoff"
 import { createHeartbeat, type Heartbeat } from "@/lib/socket/heartbeat"
+import { createActivity, INPUT_EVENTS } from "./activity"
 import { toCollaborators } from "./collaborators"
 import { createDelivery } from "./delivery"
 import { createIncomingEdits } from "./incoming"
@@ -60,16 +61,6 @@ const MAX_RECHECKS = 2
 
 /** How often `unsaved` is worked out. */
 const UNSAVED_CHECK_MS = 1_000
-
-const USER_ACTIONS = [
-  "pointerdown",
-  "pointerup",
-  "keydown",
-  "copy",
-  "cut",
-  "paste",
-  "drop",
-] as const
 
 /** Messages that act on the canvas, so they wait until it has its own scene. */
 type CanvasMessage = Extract<
@@ -155,8 +146,15 @@ export function useRoom(options: {
   const mergeUpdateRef = useRef<Parameters<typeof createIncomingEdits>[0]>(
     () => {},
   )
+  const activityRef = useRef(createActivity())
   const incomingRef = useRef(
-    createIncomingEdits((...edits) => mergeUpdateRef.current(...edits)),
+    createIncomingEdits(
+      (...edits) => mergeUpdateRef.current(...edits),
+      // A hidden tab has nothing to keep smooth, and its timers are held back.
+      () =>
+        document.hidden ||
+        activityRef.current.isGoingOn(apiRef.current?.getAppState()),
+    ),
   )
   /** Waiting in `flushScene`. */
   const flushedRef = useRef<(() => void)[]>([])
@@ -723,11 +721,15 @@ export function useRoom(options: {
   // scene with every edit that is here. Ahead of Excalidraw's own listeners.
   useEffect(() => {
     if (!room) return
-    for (const type of USER_ACTIONS)
-      window.addEventListener(type, mergeIncoming, true)
+    const onInput = (event: Event) => {
+      activityRef.current.saw(event)
+      mergeIncoming()
+    }
+    for (const type of INPUT_EVENTS)
+      window.addEventListener(type, onInput, true)
     return () => {
-      for (const type of USER_ACTIONS)
-        window.removeEventListener(type, mergeIncoming, true)
+      for (const type of INPUT_EVENTS)
+        window.removeEventListener(type, onInput, true)
     }
   }, [room, mergeIncoming])
 
