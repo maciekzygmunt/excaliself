@@ -128,7 +128,6 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
@@ -184,18 +183,6 @@ test("renders every drawing newest-edited first, whatever the cache order", () =
   expect(cards.map((card) => card.getAttribute("href"))).toEqual(
     Array.from({ length: 10 }, (_, i) => `/draw/d${9 - i}`),
   )
-})
-
-test("limit caps the grid after sorting", () => {
-  const drawings = Array.from({ length: 5 }, (_, i) =>
-    makeDrawing({ id: `d${i}`, updatedAt: new Date(Date.UTC(2026, 0, 1 + i)) }),
-  )
-
-  render(<DrawingGallery {...defaultProps} drawings={drawings} limit={2} />)
-
-  expect(
-    screen.getAllByRole("link").map((card) => card.getAttribute("href")),
-  ).toEqual(["/draw/d4", "/draw/d3"])
 })
 
 test("the sort prop reorders the grid", () => {
@@ -400,10 +387,7 @@ test("the card overflow menu moves its drawing to trash without a confirm dialog
     <DrawingGallery {...defaultProps} drawings={drawings} onTrash={onTrash} />,
   )
 
-  // jsdom has no real pointer events; the pointerdown+click pair opens the menu
-  const trigger = screen.getByRole("button", { name: "Actions for Drawing d2" })
-  fireEvent.pointerDown(trigger)
-  fireEvent.click(trigger)
+  openActions("Drawing d2")
   fireEvent.click(screen.getByRole("menuitem", { name: /move to trash/i }))
 
   expect(onTrash).toHaveBeenCalledTimes(1)

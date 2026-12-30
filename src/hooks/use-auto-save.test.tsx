@@ -425,28 +425,7 @@ test("a save re-renders its indicator, not the canvas that hosts it", async () =
 // Regression: flush() swallowed the rejection, so a handoff proceeded on a
 // save that never landed — the Room would then load the drawing from stale
 // data, and scene-level state and files are not something the socket carries.
-test("flush rejects when the write failed, so a handoff can stop", async () => {
-  const onSave = vi.fn(() => Promise.reject(new Error("network down")))
-  const onChangeRef = { current: null as ((data: string) => void) | null }
-  const flushRef = { current: null as (() => Promise<void>) | null }
-
-  render(
-    <Harness
-      onSave={onSave}
-      onChangeRef={onChangeRef}
-      flushRef={flushRef}
-      onError={() => {}}
-    />,
-    { wrapper: Wrapper },
-  )
-
-  act(() => onChangeRef.current?.("edit"))
-  await act(async () => {
-    await expect(flushRef.current?.()).rejects.toThrow("network down")
-  })
-})
-
-test("flush retries a failed save instead of rethrowing the old failure", async () => {
+test("flush rejects when the write failed, and the next one retries it", async () => {
   const onSave = vi.fn(async (_payload: string): Promise<SaveOutcome> => {
     throw new Error("network down")
   })

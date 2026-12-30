@@ -28,7 +28,6 @@ vi.mock("sonner", () => ({ toast: toastMock }))
 
 vi.mock("@/features/drawings/server", () => ({
   getDrawings: vi.fn(),
-  getDrawingWithFiles: vi.fn(),
   createDrawing: vi.fn(),
   updateDrawing: vi.fn(),
   setDrawingStarred: vi.fn(),
@@ -143,7 +142,6 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 test("the palette shows a This drawing section above Go to on the canvas", () => {

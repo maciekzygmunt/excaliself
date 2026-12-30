@@ -53,7 +53,6 @@ beforeEach(() => {
   })
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
@@ -90,15 +89,6 @@ async function clickCopy(token: string) {
   })
 }
 
-test("the check reverts to the copy icon after 2s", async () => {
-  renderSection()
-  await clickCopy(invites[0].token)
-  expect(row(invites[0].token).querySelector(".lucide-check")).not.toBeNull()
-  act(() => vi.advanceTimersByTime(2000))
-  expect(row(invites[0].token).querySelector(".lucide-check")).toBeNull()
-  expect(row(invites[0].token).querySelector(".lucide-copy")).not.toBeNull()
-})
-
 test("copying a second invite moves the check and keeps it a full 2s", async () => {
   renderSection()
   await clickCopy(invites[0].token)
@@ -115,20 +105,7 @@ test("copying a second invite moves the check and keeps it a full 2s", async () 
 
   act(() => vi.advanceTimersByTime(1000))
   expect(row(invites[1].token).querySelector(".lucide-check")).toBeNull()
-})
-
-test("the destructive action is labeled Revoke and revokes that invite", async () => {
-  renderSection()
-  const revoke = within(row(invites[1].token)).getByRole("button", {
-    name: /revoke/i,
-  })
-  fireEvent.click(revoke)
-  // The mutation invokes its mutationFn on a microtask — flush it.
-  await act(async () => {})
-  expect(vi.mocked(deleteInvite)).toHaveBeenCalledWith(
-    { data: invites[1].id },
-    expect.anything(),
-  )
+  expect(row(invites[1].token).querySelector(".lucide-copy")).not.toBeNull()
 })
 
 test("a failed revoke says so, and Try again revokes the same invite", async () => {

@@ -17,16 +17,7 @@ vi.mock("@/routes/_app/-components/ActiveSpace", () => ({
 beforeEach(() => {
   localStorage.clear()
   route = "/draw"
-  // jsdom has no matchMedia; at its 1024 px width the sidebar is desktop.
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn(() => ({
-      matches: false,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })),
-  )
-  // Nor ResizeObserver.
+  // jsdom has no ResizeObserver.
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -41,7 +32,6 @@ beforeEach(() => {
   )
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
   vi.useRealTimers()

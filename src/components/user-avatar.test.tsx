@@ -3,7 +3,6 @@ import { afterEach, expect, test } from "vitest"
 import { userInitials } from "@/features/account/display-name"
 import { UserAvatar } from "./user-avatar"
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 test("initials come from the first two words of the display name", () => {

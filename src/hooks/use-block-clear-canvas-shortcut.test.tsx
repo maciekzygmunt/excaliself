@@ -13,7 +13,6 @@ function Harness({ onKeyDown }: { onKeyDown: () => void }) {
   )
 }
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 test.each([

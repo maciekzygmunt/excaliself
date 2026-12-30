@@ -20,7 +20,6 @@ vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }))
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 beforeEach(async () => {

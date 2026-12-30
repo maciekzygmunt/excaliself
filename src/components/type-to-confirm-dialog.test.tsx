@@ -3,7 +3,6 @@ import { useState } from "react"
 import { afterEach, expect, test, vi } from "vitest"
 import { TypeToConfirmDialog } from "./type-to-confirm-dialog"
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 const flush = () => act(async () => {})

@@ -8,15 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import type { ReactNode } from "react"
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  expect,
-  test,
-  vi,
-} from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { currentUserQueryOptions } from "@/features/account/queries"
 import { getCurrentUser } from "@/features/account/server"
@@ -39,11 +31,9 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useParams: () => ({}),
-  useSearch: () => ({}),
   useNavigate: () => vi.fn(),
   // Not on Home or All drawings, nothing open: the sidebar's own state rules.
   useLocation: () => ({ pathname: "/trash", search: {} }),
-  useMatchRoute: () => () => false,
 }))
 
 vi.mock("@/features/collab/server", () => ({
@@ -52,7 +42,6 @@ vi.mock("@/features/collab/server", () => ({
 vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 vi.mock("@/features/drawings/server", () => ({
   getDrawings: vi.fn(),
-  getDrawingWithFiles: vi.fn(),
   updateDrawing: vi.fn(),
   setDrawingStarred: vi.fn(),
   duplicateDrawing: vi.fn(),
@@ -83,16 +72,6 @@ vi.mock("../CreateDialog", () => ({
   }),
 }))
 
-// SidebarProvider's useIsMobile needs matchMedia, which jsdom doesn't provide.
-beforeAll(() => {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: false,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }))
-})
-afterAll(() => vi.unstubAllGlobals())
 afterEach(() => {
   cleanup()
   vi.useRealTimers()

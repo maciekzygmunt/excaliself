@@ -96,7 +96,13 @@ test("only live anyone links project a scene in the token lookup", async () => {
 })
 
 test("room upgrades still omit the scene", async () => {
-  await resolveShareForRoom(db, "public")
+  const share = await resolveShareForRoom(db, "public")
+  expect(share?.drawing).toEqual({
+    id: "public",
+    space: "private",
+    createdBy: "owner",
+    deletedAt: null,
+  })
   expect(queries).toHaveLength(1)
   expect(queries[0]).not.toContain('"data"')
 })

@@ -13,19 +13,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   // Not on the draw page unless a test says so
   matchRoute.mockReturnValue(false)
-  // jsdom has no matchMedia; SidebarProvider's useIsMobile needs one.
-  // window.innerWidth is 1024 here, so the provider resolves to desktop.
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn(() => ({
-      matches: false,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })),
-  )
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()

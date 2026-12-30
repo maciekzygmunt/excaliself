@@ -87,7 +87,6 @@ vi.mock("@tanstack/react-router", () => ({
 // the server-function edge (the caches are seeded, so they are never called).
 vi.mock("@/features/drawings/server", () => ({
   getDrawings: vi.fn(),
-  getDrawingWithFiles: vi.fn(),
   // The gallery card menu (trash, star, rename, duplicate) binds these
   trashDrawing: vi.fn(),
   restoreDrawing: vi.fn(),
@@ -112,7 +111,6 @@ beforeEach(() => {
   })
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
   vi.useRealTimers()

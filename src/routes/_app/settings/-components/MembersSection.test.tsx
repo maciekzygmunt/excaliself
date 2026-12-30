@@ -177,7 +177,6 @@ beforeEach(() => {
   toastMock.success.mockReset()
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
   vi.useRealTimers()

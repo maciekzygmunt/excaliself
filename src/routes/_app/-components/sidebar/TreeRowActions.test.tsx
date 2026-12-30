@@ -14,9 +14,6 @@ import {
 } from "@/components/ui/collapsible"
 import { TreeRowActions } from "./TreeRowActions"
 
-// The move label reads the shared spaces off the current user.
-vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
-
 const render = (ui: ReactElement) => {
   const client = new QueryClient()
   return renderInDom(ui, {

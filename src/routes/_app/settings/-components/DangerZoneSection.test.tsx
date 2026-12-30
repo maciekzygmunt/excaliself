@@ -57,7 +57,6 @@ beforeEach(() => {
   window.location.href = ""
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
 })

@@ -48,7 +48,6 @@ beforeEach(() => {
   vi.mocked(updateProfile).mockReset().mockResolvedValue(undefined)
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 function renderSection(overrides: Partial<CurrentUser> = {}) {

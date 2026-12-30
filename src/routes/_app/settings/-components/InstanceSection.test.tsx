@@ -19,7 +19,6 @@ const stats = {
   storageBytes: 1572864,
 }
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
   vi.useRealTimers()

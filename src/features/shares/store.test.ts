@@ -448,7 +448,7 @@ test("anyone link opens without ever consulting the session", async () => {
   expect(hasSession).not.toHaveBeenCalled()
 })
 
-test("resolveShareForRoom reads by token and leaves the scene JSON on the server", async () => {
+test("resolveShareForRoom looks up by token", async () => {
   const row = {
     audience: "anyone" as const,
     drawing: { id: "d1", deletedAt: null },

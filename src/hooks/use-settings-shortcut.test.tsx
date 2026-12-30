@@ -14,7 +14,6 @@ function Harness() {
 
 beforeEach(() => navigate.mockClear())
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 test("Cmd+, opens /settings", () => {

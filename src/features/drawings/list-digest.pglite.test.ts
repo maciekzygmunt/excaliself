@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { and, eq } from "drizzle-orm"
-import { beforeAll, expect, test, vi } from "vitest"
+import { beforeAll, expect, test } from "vitest"
 import { demoAdmin } from "@/db/demo-content"
 import type { Db } from "@/db/index"
 import { createPreviewDb } from "@/db/preview"
@@ -14,8 +14,6 @@ import { insertDrawing } from "./create"
 import { listDrawingChanges, listDrawings } from "./list"
 import { applyChanges, digestList } from "./list-digest"
 import { updateDrawingFields } from "./update"
-
-vi.mock("@/db", () => ({ db: undefined }))
 
 const members = [demoAdmin.id, "ben", "cleo", "dan"]
 const shared = ["team", "class"]

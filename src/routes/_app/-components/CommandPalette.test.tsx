@@ -29,7 +29,6 @@ vi.mock("@tanstack/react-router", () => ({
 // the server-function edge (the caches are seeded, so they are never called).
 vi.mock("@/features/drawings/server", () => ({
   getDrawings: vi.fn(),
-  getDrawingWithFiles: vi.fn(),
 }))
 
 vi.mock("@/features/folders/server", () => ({
@@ -56,7 +55,6 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 function makeDrawing(overrides: Partial<Drawing> & { id: string }): Drawing {

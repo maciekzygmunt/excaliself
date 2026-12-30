@@ -2,7 +2,6 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { AuthPage } from "./auth-page"
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 afterEach(() => {
   window.localStorage.clear()

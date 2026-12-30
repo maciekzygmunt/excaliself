@@ -39,7 +39,6 @@ vi.mock("@/features/password-resets/server", () => ({
   resetPasswordWithToken: vi.fn(),
 }))
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 beforeEach(() => {
   navigateMock.mockReset()

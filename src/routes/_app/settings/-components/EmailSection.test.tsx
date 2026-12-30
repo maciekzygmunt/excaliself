@@ -48,7 +48,6 @@ beforeEach(async () => {
   vi.mocked(changeEmail).mockReset().mockResolvedValue({ ok: true })
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 function renderSection() {

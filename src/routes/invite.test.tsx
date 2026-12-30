@@ -43,7 +43,6 @@ vi.mock("@/features/invites/server", () => ({
   registerWithInvite: vi.fn(),
 }))
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 beforeEach(() => {
   navigateMock.mockReset()

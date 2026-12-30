@@ -37,7 +37,6 @@ vi.mock("@/features/account/server", () => ({ getCurrentUser: vi.fn() }))
 vi.mock("@/features/drawings/server", () => ({
   createDrawing: vi.fn(),
   getDrawings: vi.fn(),
-  getDrawingWithFiles: vi.fn(),
   updateDrawing: vi.fn(),
   setDrawingStarred: vi.fn(),
   duplicateDrawing: vi.fn(),

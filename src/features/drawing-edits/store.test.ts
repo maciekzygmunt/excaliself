@@ -36,7 +36,9 @@ test("the first decision wins, and only the member can make it", () => {
   const store = createEditStore()
   const edit = store.propose(proposal())
 
-  expect(store.decide(edit.id, "u2", "applied")).toBe(false)
+  // Decisions a pending edit takes from its own member.
+  expect(store.decide(edit.id, "u2", "applying")).toBe(false)
+  expect(store.decide(edit.id, "u2", "discarded")).toBe(false)
   expect(store.decide(edit.id, "u1", "discarded")).toBe(true)
   expect(store.decide(edit.id, "u1", "applied")).toBe(false)
   expect(store.get(edit.id, "u1")?.status).toBe("discarded")

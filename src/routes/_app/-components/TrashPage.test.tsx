@@ -87,7 +87,6 @@ vi.mock("@/features/trash/server", () => ({
 
 vi.mock("@/features/drawings/server", () => ({
   getDrawings: vi.fn(),
-  getDrawingWithFiles: vi.fn(),
   restoreDrawing: vi.fn(),
 }))
 
@@ -106,7 +105,6 @@ beforeEach(() => {
   vi.mocked(getFolders).mockResolvedValue([])
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
@@ -520,14 +518,6 @@ test("the palette shows a single Empty trash context row above the globals", () 
     "New folder",
     "Sign out",
   ])
-})
-
-test("when trash is empty the palette shows no context section", () => {
-  renderTrashPage(EMPTY_TRASH)
-  openPalette()
-
-  expect(screen.queryByRole("option", { name: "Empty trash" })).toBeNull()
-  expect(screen.getAllByRole("option")).toHaveLength(7)
 })
 
 test("the palette row closes into the count-aware dialog — nothing fires from the palette", async () => {

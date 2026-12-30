@@ -2,7 +2,6 @@ import { cleanup, render } from "@testing-library/react"
 import { afterEach, expect, test } from "vitest"
 import { Lockup, Mark } from "./identity"
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 function renderSvg(element: React.ReactElement) {

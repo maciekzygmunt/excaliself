@@ -47,7 +47,6 @@ vi.mock("@/features/auth/server", () => ({
   getSignInOptions: vi.fn(),
 }))
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 beforeEach(() => {

@@ -11,26 +11,12 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { toast } from "sonner"
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  expect,
-  test,
-  vi,
-} from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import type { Drawing } from "@/features/drawings/queries"
 import { drawingsQueryOptions } from "@/features/drawings/queries"
 import { getDrawings, setDrawingStarred } from "@/features/drawings/server"
 import { StarredSection } from "./StarredSection"
-
-// Cards and rows poll for live sessions (spec §1.5); these tests are not
-// about the badge, so the poll answers "nobody".
-vi.mock("@/features/collab/server", () => ({
-  getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
-}))
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -53,14 +39,12 @@ vi.mock("@tanstack/react-router", () => ({
       {children}
     </a>
   ),
-  useParams: () => ({}),
 }))
 
 // The query modules import the server functions, which import the db — stub
 // the server-function edge.
 vi.mock("@/features/drawings/server", () => ({
   getDrawings: vi.fn(),
-  getDrawingWithFiles: vi.fn(),
   setDrawingStarred: vi.fn(),
 }))
 
@@ -68,24 +52,11 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn() },
 }))
 
-// SidebarProvider's useIsMobile needs matchMedia, which jsdom doesn't provide.
-beforeAll(() => {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: false,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }))
-})
-
-afterAll(() => vi.unstubAllGlobals())
-
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(setDrawingStarred).mockResolvedValue(undefined)
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 function makeDrawing(overrides: Partial<Drawing> & { id: string }): Drawing {

@@ -8,7 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { type ComponentProps, type ReactNode, useState } from "react"
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { getCurrentUser } from "@/features/account/server"
 import type { Drawing } from "@/features/drawings/queries"
@@ -19,12 +19,6 @@ import { FolderItem } from "./FolderItem"
 import type { ActiveItem, TreeNode } from "./tree"
 import { SidebarDnDProvider } from "./use-sidebar-dnd"
 
-// Cards and rows poll for live sessions (spec §1.5); these tests are not
-// about the badge, so the poll answers "nobody".
-vi.mock("@/features/collab/server", () => ({
-  getLiveDrawings: vi.fn(async () => ({ drawings: [], spaceCounts: {} })),
-}))
-
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
     to,
@@ -33,7 +27,6 @@ vi.mock("@tanstack/react-router", () => ({
   }: ComponentProps<"a"> & { to: string; params?: { id: string } }) => (
     <a href={to.replace("$id", params?.id ?? "")} {...rest} />
   ),
-  useParams: () => ({}),
   useNavigate: () => vi.fn(),
   useSearch: () => ({}),
 }))
@@ -52,7 +45,6 @@ vi.mock("@/features/folders/server", () => ({
 
 vi.mock("@/features/drawings/server", () => ({
   getDrawings: vi.fn(),
-  getDrawingWithFiles: vi.fn(),
   createDrawing: vi.fn(),
   updateDrawing: vi.fn(),
   setDrawingStarred: vi.fn(),
@@ -60,18 +52,6 @@ vi.mock("@/features/drawings/server", () => ({
   trashDrawing: vi.fn(),
   restoreDrawing: vi.fn(),
 }))
-
-// SidebarProvider's useIsMobile needs matchMedia, which jsdom doesn't provide.
-beforeAll(() => {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: false,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }))
-})
-
-afterAll(() => vi.unstubAllGlobals())
 
 // Auto-cleanup needs vitest globals, which this repo leaves off; without it
 // Radix portals from the previous test linger in document.body.

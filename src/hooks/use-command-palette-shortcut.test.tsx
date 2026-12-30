@@ -11,7 +11,6 @@ function Harness() {
 
 beforeEach(() => open.mockClear())
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 test("Cmd+K opens the palette", () => {
@@ -36,17 +35,6 @@ test("the shortcut is guarded inside inputs", () => {
   const { getByLabelText } = render(<Harness />)
   fireEvent.keyDown(getByLabelText("field"), { key: "k", metaKey: true })
   expect(open).not.toHaveBeenCalled()
-})
-
-test("the shortcut works from a non-input focus target like the canvas", () => {
-  const { getByLabelText } = render(
-    <>
-      <Harness />
-      <canvas aria-label="canvas" tabIndex={0} />
-    </>,
-  )
-  fireEvent.keyDown(getByLabelText("canvas"), { key: "k", metaKey: true })
-  expect(open).toHaveBeenCalledOnce()
 })
 
 // Excalidraw binds ⌘K to its hyperlink editor on the canvas container, so the

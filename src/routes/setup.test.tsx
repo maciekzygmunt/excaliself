@@ -28,7 +28,6 @@ vi.mock("@/features/admin/server", () => ({
   setupAdmin: vi.fn(),
 }))
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
   signInOptions = { ssoOnly: false, ssoProviders: [] }

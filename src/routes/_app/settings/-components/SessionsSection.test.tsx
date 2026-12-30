@@ -72,7 +72,6 @@ beforeEach(() => {
   vi.mocked(listActiveSessions).mockReset()
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 function renderSection(sessions?: ActiveSession[]) {

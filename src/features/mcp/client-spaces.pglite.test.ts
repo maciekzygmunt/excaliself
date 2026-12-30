@@ -226,15 +226,12 @@ const refusals: Record<
           await confirmMove("move_drawing", "work-doc", space),
         ]),
   ],
-  move_folder: async (space) =>
-    space === "private"
-      ? []
-      : [
-          { id: `${space}-folder`, toSpace: "work" },
-          { id: "work-folder", toSpace: space },
-          await confirmMove("move_folder", `${space}-folder`, "work"),
-          await confirmMove("move_folder", "work-folder", space),
-        ],
+  move_folder: async (space) => [
+    { id: `${space}-folder`, toSpace: "work" },
+    { id: "work-folder", toSpace: space },
+    await confirmMove("move_folder", `${space}-folder`, "work"),
+    await confirmMove("move_folder", "work-folder", space),
+  ],
   trash_drawing: (space) => [{ id: `${space}-doc` }],
   trash_folder: (space) => [{ id: `${space}-folder` }],
   restore_drawing: (space) => [{ id: `${space}-old-doc` }],
@@ -277,10 +274,15 @@ const discardEdit = (drawingId: string) =>
 
 test.each(
   Object.keys(refusals).flatMap((tool) =>
-    ["secret", "private"].map((space) => [tool, space]),
+    // No client moves a folder into or out of Private: its own test is below.
+    (tool === "move_folder" ? ["secret"] : ["secret", "private"]).map(
+      (space) => [tool, space],
+    ),
   ),
 )("a limited client can't use %s in %s", async (tool, space) => {
-  for (const args of await refusals[tool](space)) {
+  const calls = await refusals[tool](space)
+  expect(calls).not.toHaveLength(0)
+  for (const args of calls) {
     const before = await state()
 
     const refused = await call(db, limited, tool, args)
@@ -305,6 +307,34 @@ test.each(
     ).rejects.toBe(undo)
   }
 })
+
+test.each([
+  [
+    "out of",
+    { id: "private-folder", toSpace: "work" },
+    "No folder has that id",
+  ],
+  [
+    "into",
+    { id: "work-folder", toSpace: "private" },
+    "No Space you can use has the id",
+  ],
+])(
+  "no client moves a folder %s Private, and a limited one isn't told why",
+  async (direction, args, hidden) => {
+    const before = await state()
+
+    const refused = await call(db, limited, "move_folder", args)
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0].text).toContain(hidden)
+
+    const unlimited = await call(db, null, "move_folder", args)
+    expect(unlimited.isError).toBe(true)
+    expect(unlimited.content[0].text).toContain(`${direction} "private"`)
+
+    expect(await state()).toEqual(before)
+  },
+)
 
 /** Calls a tool on work-doc, and runs `change` while it waits for the Room. */
 async function callDuringChange(

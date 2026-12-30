@@ -8,7 +8,6 @@ import { useOfflineSupport } from "./use-offline-support"
 
 vi.mock("@/features/drawings/server", () => ({
   getDrawings: vi.fn(async () => []),
-  getDrawingWithFiles: vi.fn(),
 }))
 vi.mock("./store", () => ({
   supportsDeviceDrawings: () => true,

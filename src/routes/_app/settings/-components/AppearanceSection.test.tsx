@@ -8,7 +8,6 @@ import {
 import { afterEach, expect, test, vi } from "vitest"
 import { AppearanceSection } from "./AppearanceSection"
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 afterEach(() => {
   document.documentElement.classList.remove("dark")

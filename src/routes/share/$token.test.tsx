@@ -83,10 +83,6 @@ vi.mock("@/lib/auth-client", () => ({
   },
 }))
 
-vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn() }),
-}))
-
 const OK: ShareResolution = {
   status: "ok",
   audience: "anyone",
@@ -112,7 +108,6 @@ function renderShare(resolution: ShareVisit) {
   )
 }
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(cleanup)
 
 beforeEach(() => {
@@ -164,21 +159,7 @@ test("a members-only link without a session gets the sign-in gate in place", asy
   expect(screen.queryByRole("link", { name: /sign in/i })).toBeNull()
 })
 
-test("signing in on the gate revalidates in place instead of navigating away", async () => {
-  signInEmail.mockResolvedValueOnce({ error: null })
-  renderShare(SIGNIN)
-  fireEvent.change(await screen.findByLabelText(/email/i), {
-    target: { value: "member@example.com" },
-  })
-  fireEvent.change(screen.getByLabelText(/^password$/i), {
-    target: { value: "hunter22" },
-  })
-  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
-  // The loader re-runs with the fresh session cookie and returns the canvas.
-  await waitFor(() => expect(invalidate).toHaveBeenCalled())
-})
-
-test("the gate stays pending until the revalidation it kicked off finishes", async () => {
+test("signing in on the gate revalidates in place, and stays pending until that finishes", async () => {
   signInEmail.mockResolvedValueOnce({ error: null })
   invalidate.mockReturnValueOnce(new Promise(() => {}))
   renderShare(SIGNIN)
@@ -189,6 +170,8 @@ test("the gate stays pending until the revalidation it kicked off finishes", asy
     target: { value: "hunter22" },
   })
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  // The loader re-runs with the fresh session cookie and returns the canvas.
+  await waitFor(() => expect(invalidate).toHaveBeenCalled())
   // Going idle here would offer a resubmit over a page about to be replaced.
   expect(
     await screen.findByRole("button", { name: "Signing in..." }),

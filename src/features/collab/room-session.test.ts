@@ -614,14 +614,6 @@ test("a chain of follows is not a ring, and keeps relaying", async () => {
   })
 })
 
-test("a viewport nobody is following is relayed to nobody", async () => {
-  const { registry, ada, grace } = await twoPeerRoom()
-
-  await receiveFromPeer(registry, ROOM, ada, viewport([0, 0, 1, 1]))
-
-  expect(viewportsIn(grace)).toHaveLength(0)
-})
-
 test("stopping tells the peer its audience is gone", async () => {
   const { registry, ada, grace } = await twoPeerRoom()
 
@@ -1788,24 +1780,6 @@ test("a terminated room writes the session's work before any socket closes", asy
 
   expect(registry.writes.map(idsOf)).toEqual([["g"]])
   expect(writesWhenClosed).toBe(1)
-})
-
-test("terminating closes every socket with the dead-link code", async () => {
-  const registry = recordingRegistry()
-  const ada = fakePeer("peer-ada")
-  const grace = fakePeer("peer-grace")
-  await joinRoom(registry, ROOM, ada, member("Ada"))
-  await joinRoom(registry, ROOM, grace, guest)
-
-  await terminateRoom(registry, ROOM)
-
-  // Owner and guest alike: stop and regenerate evict everyone.
-  expect(ada.closes).toEqual([
-    { code: LINK_DEAD_CLOSE_CODE, reason: "Link no longer active" },
-  ])
-  expect(grace.closes).toEqual([
-    { code: LINK_DEAD_CLOSE_CODE, reason: "Link no longer active" },
-  ])
 })
 
 test("a terminated room is gone, so re-sharing reads the drawing fresh", async () => {

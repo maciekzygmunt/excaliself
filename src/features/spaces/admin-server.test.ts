@@ -27,7 +27,6 @@ vi.mock("@tanstack/react-start", () => {
   return { createServerFn: () => chain() }
 })
 vi.mock("@/middleware/admin", () => ({ adminMiddleware: {} }))
-vi.mock("@/middleware/lists-changed", () => ({ listsChangedMiddleware: {} }))
 const rejoinUser = vi.hoisted(() => vi.fn())
 vi.mock("@/features/collab/room-session", async (original) => ({
   ...(await original()),

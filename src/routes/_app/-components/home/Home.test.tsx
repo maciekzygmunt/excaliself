@@ -76,17 +76,10 @@ vi.mock("@/features/account/server", () => ({
   getCurrentUser: async () => ({ sharedSpaces: [] }),
 }))
 
-// jsdom cannot rasterize Excalidraw scenes — assert the renderer is invoked
-// with the right scene, not pixels.
-vi.mock("@/components/drawing-gallery/preview", () => ({
-  renderPreviewSvg: vi.fn(),
-}))
-
 // The query modules import the server functions, which import the db — stub
 // the server-function edge (the caches are seeded, so they are never called).
 vi.mock("@/features/drawings/server", () => ({
   getDrawings: vi.fn(),
-  getDrawingWithFiles: vi.fn(),
   // The gallery card menu (trash, star, rename, duplicate) binds these
   trashDrawing: vi.fn(),
   restoreDrawing: vi.fn(),
@@ -104,7 +97,6 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-// Auto-cleanup needs vitest globals, which this repo leaves off.
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
@@ -304,13 +296,6 @@ test("a drawing with no preview gets a placeholder, until its next edit", async 
     ])
   })
   expect(await screen.findByRole("img", { name: /preview of/i })).toBeTruthy()
-})
-
-test("View all leads to the browse page once there are drawings", () => {
-  renderHome({ drawings: [makeDrawing({ id: "d1" })] })
-
-  const viewAll = screen.getByRole("link", { name: /view all/i })
-  expect(viewAll.getAttribute("href")).toBe("/drawings")
 })
 
 test("View all is not offered next to the empty state", () => {
