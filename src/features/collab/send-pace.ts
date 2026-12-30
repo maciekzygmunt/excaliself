@@ -7,8 +7,8 @@
 
 import { INBOUND_BYTE_BURST, INBOUND_BYTES_PER_SECOND } from "./inbound-budget"
 
-/** Above 50 dragged shapes at 60 Hz with a 150 ms round trip. */
-export const MAX_UNANSWERED_BYTES = 384 * 1024
+/** Above 50 dragged shapes, some 60 KB a step, at 60 Hz with a 150 ms round trip. */
+export const MAX_UNANSWERED_BYTES = 640 * 1024
 
 /**
  * The Room never answers a frame it refuses. Its answers count as lost after

@@ -968,7 +968,7 @@ test("ordinary edits leave at once, answered or not", () => {
   const { socket, change } = openedRoom()
   const shapes = (version: number) =>
     Array.from({ length: 50 }, (_, i) =>
-      element(`s${i}`, version, { index: `a${i}`, link: "x".repeat(700) }),
+      element(`s${i}`, version, { index: `a${i}`, link: "x".repeat(900) }),
     )
   // A 150 ms round trip at 60 changes a second.
   for (let step = 1; step <= 120; step++) {
