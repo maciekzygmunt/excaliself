@@ -24,6 +24,7 @@ import {
   MAX_ROOM_PARTICIPANTS,
   MAX_ROOM_SCENE_BYTES,
   MAX_SEAT_BUFFERED_BYTES,
+  MIN_CHECK_GAP_MS,
   moveRoomToSpace,
   PARTICIPANT_IDLE_TIMEOUT_MS,
   ROOM_FLUSH_INTERVAL_MS,
@@ -39,6 +40,7 @@ import {
   terminateRoom,
   trashRoom,
 } from "./room-session"
+import { hashScene } from "./scene-check"
 import type { StoredScene } from "./scene-store"
 
 const ROOM = "drawing-1"
@@ -2506,6 +2508,41 @@ test("a full sync relays only what the room lacked", async () => {
     ["b", 1],
     ["c", 2],
   ])
+})
+
+const sceneCheck = (elements: SceneElement[]) =>
+  JSON.stringify({
+    type: "SCENE_CHECK",
+    payload: { hashes: hashScene(elements, Date.now()) },
+  })
+
+test("a check is answered with what differs, to a view-only seat too", async () => {
+  const scene = [element("a", 1, { text: "hello" }), element("b", 1)]
+  const { registry } = await roomOf(scene)
+  const viewer = fakePeer("peer-viewer")
+  await joinRoom(registry, ROOM, viewer, { ...guest, canEdit: false })
+
+  await receiveFromPeer(registry, ROOM, viewer, sceneCheck([scene[1]]))
+
+  const [answer, ...others] = framesOf(viewer, "SCENE_CHECKED")
+  expect(others).toEqual([])
+  expect(elementsOf(answer)).toEqual([element("a", 1)])
+})
+
+test("checks sent faster than a tab ever would go unanswered", async () => {
+  vi.useFakeTimers()
+  try {
+    const { registry, ada } = await roomOf([element("a", 1)])
+    const check = () => receiveFromPeer(registry, ROOM, ada, sceneCheck([]))
+    await check()
+    await check()
+    expect(framesOf(ada, "SCENE_CHECKED")).toHaveLength(1)
+    vi.advanceTimersByTime(MIN_CHECK_GAP_MS)
+    await check()
+    expect(framesOf(ada, "SCENE_CHECKED")).toHaveLength(2)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test("sending an element to the back reorders the room's scene", async () => {

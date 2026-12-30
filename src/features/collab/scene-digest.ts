@@ -12,12 +12,12 @@
 import type { SceneElement } from "./protocol"
 import { orderByFractionalIndex } from "./reconcile"
 
-const BUCKETS = 64
+export const SCENE_BUCKETS = 64
 /** Per bucket. Short, as it goes in a URL: about 25 bits. */
 const BUCKET_CHARS = 5
 
 /** What a tab holds, in a few hundred characters that are safe in a URL. */
-export const DIGEST_CHARS = BUCKETS * BUCKET_CHARS
+export const DIGEST_CHARS = SCENE_BUCKETS * BUCKET_CHARS
 
 /** `SCENE_INIT` without what the tab holds. */
 export type PartialScene = {
@@ -39,21 +39,26 @@ function hash(text: string, seed: number, factor: number): number {
 }
 
 /** Which bucket an element is in, whatever its version. */
-const bucketOf = (id: string) =>
-  (hash(id, 0x811c9dc5, 0x01000193) >>> 0) % BUCKETS
+export const bucketOf = (id: string) =>
+  (hash(id, 0x811c9dc5, 0x01000193) >>> 0) % SCENE_BUCKETS
+
+/** Tells copies apart. The index can change without a new version. */
+export const stampOf = ({ id, version, versionNonce, index }: SceneElement) =>
+  `${version},${versionNonce},${index},${id}`
+export const hashStamp = (stamp: string) => hash(stamp, 0x9747b28c, 0x01000193)
 
 const toText = (n: number, chars: number) =>
   (n >>> 0).toString(36).padStart(chars, "0")
 
-/** Whatever the order. The index counts, as it can change without a new version. */
+/** Whatever the order. */
 export function digestScene(elements: readonly SceneElement[]) {
-  const buckets = new Int32Array(BUCKETS)
+  const buckets = new Int32Array(SCENE_BUCKETS)
   let high = 0
   let low = 0
-  for (const { id, version, versionNonce, index, isDeleted } of elements) {
-    const text = `${version},${versionNonce},${index},${id}`
-    const half = hash(text, 0x9747b28c, 0x01000193)
-    if (!isDeleted) buckets[bucketOf(id)] += half
+  for (const element of elements) {
+    const text = stampOf(element)
+    const half = hashStamp(text)
+    if (!element.isDeleted) buckets[bucketOf(element.id)] += half
     high = (high + half) | 0
     low = (low + hash(text, 0x41c6ce57, 0x5bd1e995)) | 0
   }
@@ -87,7 +92,7 @@ export function withoutHeld(
   if (have.length !== DIGEST_CHARS || !isInOrder(elements)) return null
   const { buckets, whole } = digestScene(elements)
   const same = new Set<number>()
-  for (let bucket = 0; bucket < BUCKETS; bucket++) {
+  for (let bucket = 0; bucket < SCENE_BUCKETS; bucket++) {
     const at = bucket * BUCKET_CHARS
     const end = at + BUCKET_CHARS
     if (buckets.slice(at, end) === have.slice(at, end)) same.add(bucket)
