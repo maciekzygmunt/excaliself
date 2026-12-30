@@ -214,8 +214,6 @@ export async function listThreads(
   })
 }
 
-export type CommentThread = Awaited<ReturnType<typeof listThreads>>[number]
-
 /** Starts a thread with its first comment. Returns the thread id. */
 export async function createThread(
   db: Db,

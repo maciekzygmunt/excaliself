@@ -9,7 +9,7 @@
   font-display: swap;
 }
 
-/* Whiteboard tokens: Excalidraw's canvas, stroke and default fills, plus the product's iris. */
+/* Whiteboard tokens: Excalidraw's canvas, stroke and violet fill, plus the product's iris. */
 :root {
   --ground: #ffffff;
   --ink: #1e1e1e;
@@ -18,10 +18,6 @@
   --iris: #6f66c9;
   --pen: #5f56c0;
   --well: #f4f4f6;
-  --sk-blue: #a5d8ff;
-  --sk-green: #b2f2bb;
-  --sk-yellow: #ffec99;
-  --sk-red: #ffc9c9;
   --sk-violet: #d0bfff;
   --gutter: clamp(1.25rem, 0.6rem + 2vw, 2.5rem);
   color-scheme: light;

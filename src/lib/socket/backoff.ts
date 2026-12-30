@@ -24,5 +24,3 @@ export function createReconnectBackoff(random: () => number = Math.random) {
     },
   }
 }
-
-export type ReconnectBackoff = ReturnType<typeof createReconnectBackoff>

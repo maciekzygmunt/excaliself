@@ -397,18 +397,15 @@ export function wireframe(html: string, width: number): Wireframe {
   // for every nested row. Use equal shares during the sizing pass.
   let measuring = false
 
-  const page: Style = {
-    ...defaults("div", {
-      fontSize: 16,
-      textAlign: "left",
-      color: TEXT_COLOR,
-      mono: false,
-    } as Style),
-  }
+  const page = defaults("div", {
+    fontSize: 16,
+    textAlign: "left",
+    color: TEXT_COLOR,
+    mono: false,
+  } as Style)
 
   const styleOf = (el: Tree.Element, parent: Style): Style => {
     const style = defaults(el.tagName, parent)
-    if (el.tagName === "body") style.margin = [0, 0, 0, 0]
     for (const rule of rules)
       if (matches(rule, el)) applyDeclarations(style, rule.declarations, parent)
     const inline = attr(el, "style")

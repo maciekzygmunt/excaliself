@@ -710,7 +710,6 @@ export function useRoom(options: {
       sendNow()
       socketRef.current?.close()
       socketRef.current = null
-      participantsRef.current = []
       forgetConnection()
       // A stopped share must not leave "Reconnecting…" up.
       setConnectionStatus("connecting")

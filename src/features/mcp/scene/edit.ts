@@ -549,7 +549,7 @@ export function planEdit(
     bounds = bounds ? union(bounds, box) : box
     if (kindOf(element) === "shape") targets.set(id, targetOf(element))
   }
-  let built: SceneElement[] = []
+  let built: SceneElement[]
   try {
     built = buildScene(
       {

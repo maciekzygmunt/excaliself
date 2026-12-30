@@ -196,7 +196,6 @@ export function InvitesSection() {
         </div>
       </form>
 
-      {/* Pending invites */}
       {[...lists].map(([madeAt, list]) => (
         <ul
           key={madeAt}

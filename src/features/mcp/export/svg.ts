@@ -118,9 +118,9 @@ const tag = (name: string, values: Attrs, children = "") =>
 
 /** rough.js's RoughSVG.draw, as a string, with Excalidraw's 2 decimals. */
 function drawable(shape: Drawable, values: Attrs, extra = "") {
-  const o = { ...shape.options, fixedDecimalPlaceDigits: 2 }
+  const o = shape.options
   const paths = shape.sets.map((set) => {
-    const d = generator.opsToPath(set, o.fixedDecimalPlaceDigits)
+    const d = generator.opsToPath(set, 2)
     switch (set.type) {
       case "path":
         return tag("path", {

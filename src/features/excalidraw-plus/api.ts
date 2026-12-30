@@ -39,9 +39,6 @@ const sceneSchema = z.object({
   }),
 })
 
-export type PlusCollection = z.infer<typeof collectionSchema>
-export type PlusScene = z.infer<typeof sceneSchema>["metadata"]
-
 const pageSchema = <T extends z.ZodType>(item: T) =>
   z.object({ data: z.array(item), hasNextPage: z.boolean() })
 

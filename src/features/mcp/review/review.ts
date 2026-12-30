@@ -224,7 +224,6 @@ function paintElements(
   box: Box,
   files: Map<string, ExportFile>,
 ): Raw[] {
-  const bottom = box.height
   const common = {
     frameId,
     angle: 0,
@@ -234,7 +233,7 @@ function paintElements(
   }
   return paints.flatMap((paint, index): Raw[] => {
     const id = `${fileId()}-${index}`
-    if (paint.y >= bottom || paint.x >= box.width) return []
+    if (paint.y >= box.height || paint.x >= box.width) return []
     if (paint.kind === "text") {
       const lineHeight = paint.fontSize * 1.25
       return [
@@ -281,7 +280,7 @@ function paintElements(
         x: box.x + paint.x,
         y: box.y + paint.y,
         width: Math.min(paint.width, box.width - paint.x),
-        height: Math.min(paint.height, bottom - paint.y),
+        height: Math.min(paint.height, box.height - paint.y),
         strokeColor: paint.stroke,
         backgroundColor: paint.fill,
         fillStyle: "solid",
@@ -403,11 +402,11 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
     : []
   const changes = union(focusBoxes)
   const view = input.view ?? "auto"
-  let area = all ? grow(all, 20) : changes && grow(changes, MARGIN)
+  let shown = all ? grow(all, 20) : changes && grow(changes, MARGIN)
   if (changes && view !== "all") {
     const around = grow(changes, MARGIN)
-    if (view === "changes" || (area && scaleFor(area) < READABLE_SCALE))
-      area = around
+    if (view === "changes" || (shown && scaleFor(shown) < READABLE_SCALE))
+      shown = around
   }
 
   const notes: string[] = []
@@ -466,7 +465,6 @@ export async function reviewScene(input: ReviewInput): Promise<Review> {
     issues.push(...styleMismatches(live, input.before, focus, refOf))
 
   // HTML screens, drawn from their content.
-  const shown = area
   const scale = shown ? scaleFor(shown) : 1
   const htmlScreens = live.flatMap((element) => {
     const embed = readEmbed(element)

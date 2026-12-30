@@ -5,7 +5,7 @@ import { arrow, cylinder, ellipse, fills, ink, line, pen, rect, type Part } from
 type Point = [number, number]
 
 /** Where one drawing travels. The page script reads these from data-routes. */
-export type Route = { start: Point; in: Point; boxIn: Point; boxOut: Point; dbIn: Point; dbTop: Point }
+export type Route = { in: Point; boxIn: Point; boxOut: Point; dbIn: Point; dbTop: Point }
 
 type Spec = {
   size: Point
@@ -115,13 +115,11 @@ export function heroDiagram(layout: "wide" | "tall") {
     const x = left + col * (slots.w + slots.gap)
     const y = slots.top + row * (slots.h + slots.gap)
     return {
-      center: [x + slots.w / 2, y + slots.h / 2] as Point,
       filled: k < slots.cols,
       parts: rect(x, y, slots.w, slots.h, { seed: 500 + k, fill: slotColors[k % slotColors.length], width: 1.4, r: 4 }),
     }
   })
-  const routes: Route[] = s.arrows.map((a, i) => ({
-    start: [s.cardAt[i][0], s.cardAt[i][1]],
+  const routes: Route[] = s.arrows.map((a) => ({
     in: a[0],
     boxIn: a[a.length - 1],
     boxOut,

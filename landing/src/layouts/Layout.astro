@@ -46,9 +46,8 @@ const canonical = new URL(Astro.url.pathname, Astro.site)
     <meta property="og:image:alt" content={ogImageAlt} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image:alt" content={ogImageAlt} />
-    <!-- Before first paint: flag JS and motion so undrawn states never flash. -->
+    <!-- Before first paint: flag motion so undrawn states never flash. -->
     <script is:inline>
-      document.documentElement.classList.add("js")
       if (!matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("motion")
     </script>
     <!-- Self-hosted OpenPanel analytics. The client ID is public. -->

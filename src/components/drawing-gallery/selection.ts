@@ -83,5 +83,3 @@ export function useGallerySelection(order: readonly string[]) {
 
   return { selected, toggle, selectAll, clear }
 }
-
-export type GallerySelection = ReturnType<typeof useGallerySelection>

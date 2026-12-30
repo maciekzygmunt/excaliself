@@ -18,19 +18,16 @@ export const fills = {
 /** One path. `draw` strokes animate in like a pen; the rest fade in. */
 export type Part = { d: string; stroke?: string; width?: number; fill?: string; draw: boolean }
 
-type ShapeOptions = { seed: number; fill?: string; hachure?: boolean; stroke?: string; width?: number; roughness?: number }
+type ShapeOptions = { seed: number; fill?: string; stroke?: string; width?: number; roughness?: number }
 
-function options({ seed, fill, hachure, stroke = ink, width = 2, roughness = 1 }: ShapeOptions): Options {
+function options({ seed, fill, stroke = ink, width = 2, roughness = 1 }: ShapeOptions): Options {
   return {
     seed,
     stroke,
     strokeWidth: width,
     roughness,
     fill,
-    fillStyle: hachure ? "hachure" : "solid",
-    hachureGap: 9,
-    hachureAngle: -41,
-    fillWeight: width / 2,
+    fillStyle: "solid",
     preserveVertices: true,
   }
 }
@@ -40,8 +37,6 @@ function parts(drawable: Drawable): Part[] {
   return drawable.sets.flatMap((set): Part[] => {
     const d = gen.opsToPath(set, 2)
     if (set.type === "fillPath") return [{ d, fill: o.fill, draw: false }]
-    if (set.type === "fillSketch") return [{ d, stroke: o.fill, width: o.fillWeight, draw: false }]
-    if (o.stroke === "none") return []
     // Each subpath is one pen pass, so it draws in on its own.
     return d.split(/(?=M)/).map((sub) => ({ d: sub.trim(), stroke: o.stroke, width: o.strokeWidth, draw: true }))
   })
@@ -83,12 +78,4 @@ export function cylinder(cx: number, top: number, bottom: number, rx: number, ry
     ...parts(gen.path(`M${l} ${top} L${l} ${bottom} A${rx} ${ry} 0 0 0 ${r} ${bottom} L${r} ${top}`, options(o))),
     ...ellipse(cx, top, rx * 2, ry * 2, { ...o, seed: o.seed + 1 }),
   ]
-}
-
-/** Hachure fill for the cylinder body, used as the rising "stored" level. */
-export function cylinderFill(cx: number, top: number, bottom: number, rx: number, ry: number, o: ShapeOptions) {
-  const l = cx - rx
-  const r = cx + rx
-  const body = `M${l} ${top} L${l} ${bottom} A${rx} ${ry} 0 0 0 ${r} ${bottom} L${r} ${top} A${rx} ${ry} 0 0 1 ${l} ${top} Z`
-  return parts(gen.path(body, { ...options({ ...o, hachure: true }), stroke: "none" }))
 }
