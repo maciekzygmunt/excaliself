@@ -11,15 +11,19 @@ import viteReact from "@vitejs/plugin-react"
 import { nitro } from "nitro/vite"
 import type { Plugin } from "vite"
 import { defineConfig } from "vite"
-import { MAX_FRAME_BYTES } from "./src/features/collab/frame-cap.ts"
 
 /**
  * Nitro builds its crossws node adapter with no ws options, so ws would buffer
- * frames up to its 100 MiB default before the room handler sees them. Wrap the
- * adapter so ws refuses oversized frames from the header and closes with 1009.
+ * frames up to its 100 MiB default before the room handler sees them. That ws
+ * is also a copy inside the crossws package, which the lockfile cannot update.
+ * Wrap the adapter so it runs on this project's own ws server, which refuses
+ * oversized frames from the header and closes with 1009.
  */
 function wsFrameCap(): Plugin {
   const wrapperId = "\0ws-frame-cap"
+  const socketServerId = fileURLToPath(
+    new URL("./src/features/collab/socket-server.ts", import.meta.url),
+  )
   let adapterId = ""
   return {
     name: "ws-frame-cap",
@@ -37,9 +41,10 @@ function wsFrameCap(): Plugin {
     load(id) {
       if (id !== wrapperId) return
       return `import nodeAdapter from ${JSON.stringify(adapterId)}
+import { createSocketServer } from ${JSON.stringify(socketServerId)}
 export default (options) => nodeAdapter({
   ...options,
-  serverOptions: { ...options?.serverOptions, maxPayload: ${MAX_FRAME_BYTES} },
+  wss: createSocketServer(options?.serverOptions),
 })`
     },
   }
