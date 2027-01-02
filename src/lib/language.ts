@@ -16,6 +16,7 @@ export const LANGUAGES = {
   "de-DE": "Deutsch",
   "es-ES": "Español",
   "pl-PL": "Polski",
+  "pt-BR": "Português (Brasil)",
   "zh-CN": "简体中文",
 } as const satisfies Record<Locale, string>
 
