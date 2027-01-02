@@ -24,7 +24,7 @@ the full check before opening a PR.
 
 ## UI text
 
-UI text goes through `m.*()` from `@/paraglide/messages`, in all 6 languages (`messages/*.json`), and `pnpm i18n:check` must pass. Rules and a Polish plural example: `docs/agents/i18n.md`.
+UI text goes through `m.*()` from `@/paraglide/messages`, in all 7 languages (`messages/*.json`), and `pnpm i18n:check` must pass. Rules and a Polish plural example: `docs/agents/i18n.md`.
 
 ## Keep the docs current
 
