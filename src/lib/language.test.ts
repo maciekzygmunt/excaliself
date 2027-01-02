@@ -12,6 +12,8 @@ test("matches the first supported tag by primary subtag", () => {
   expect(matchLanguage(["it-IT", "PL"])).toBe("pl-PL")
   expect(matchLanguage(["en-GB"])).toBe("en")
   expect(matchLanguage(["zh"])).toBe("zh-CN")
+  expect(matchLanguage(["pt"])).toBe("pt-BR")
+  expect(matchLanguage(["pt-PT"])).toBe("pt-BR")
 })
 
 test("falls back to English when nothing matches", () => {
@@ -36,6 +38,8 @@ test("a request uses the picked language, else the browser's", async () => {
   expect(await request({ "accept-language": "fr-CA,fr;q=0.9" })).toBe("fr-FR")
   expect(await request({ "accept-language": "en;q=0.1, pl" })).toBe("pl-PL")
   expect(await request({ "accept-language": "de;q=0, es" })).toBe("es-ES")
+  expect(await request({ "accept-language": "pt-PT,pt;q=0.9" })).toBe("pt-BR")
+  expect(await request({ cookie: "language=pt-BR" })).toBe("pt-BR")
   expect(
     await request({ cookie: "language=it-IT", "accept-language": "de" }),
   ).toBe("de-DE")
